@@ -56,12 +56,19 @@
 - .gitignore의 `.env*` 규칙 때문에 .env.local은 git에 올라가지 않는다. 예시 파일만 `!.env.local.example` 규칙으로 올린다.
 
 ## 자주 쓰는 명령어
-- `npm run dev`: 개발 서버 실행 (http://localhost:3000)
+- `npm run dev`: 개발 서버 실행 (http://localhost:3000, 튜터 시험은 /lab)
 - `npm run build`: 배포 전에 빌드가 되는지 확인
+- `npm run start`: 빌드 결과를 실제 서비스 모드로 실행 (접속 코드 잠금 시험용)
 - `npm run lint`: 코드 검사
 
 ## 기술 메모
-- Next.js 16.4.6 (App Router, Turbopack), React 19.3, TypeScript, Tailwind CSS 4.3, ESLint 9.
+- Next.js 16.4.6 (App Router, Turbopack), React 19.3, TypeScript, Tailwind CSS 4.3, ESLint 9, @anthropic-ai/sdk 1.10(공식 SDK), zod 4(형식 검사).
+- 튜터 호출은 lib/tutor.ts(서버 전용)에서만 한다. tutor.md의 "=== 시작 ===" ~ "=== 끝 ===" 사이를 시스템 프롬프트로 쓰고 [테스트] 부분은 보내지 않는다. 입력 변수 6개는 태그로 묶어 사용자 메시지로 보낸다. 개발 모드에서는 요청마다 tutor.md를 다시 읽는다.
+- 튜터 답 형식은 structured outputs(output_config.format + zodOutputFormat)로 보장한다. 거절(refusal)을 먼저 확인하고, 형식이 깨지면(길이 초과 등) 한 번만 다시 요청한다. effort는 medium이다(2026-11-19 /lab에서 low와 비교: 규칙을 더 잘 지키고, 응답은 평균 약 4.7초).
+- Anthropic 클라이언트는 공식 주소(baseURL)와 authToken: null을 고정한다. Claude 데스크톱 앱 안에서 켠 개발 서버에는 앱의 ANTHROPIC_* 환경변수가 섞여, 키가 맞아도 401이 났었다.
+- 접속 코드 잠금: proxy.ts + lib/access.ts. NODE_ENV=production(배포, npm run start)에서만 잠근다. 쿠키 nt_access에는 코드 자체가 아니라 코드로 만든 HMAC 확인값을 180일 저장한다. ACCESS_CODE가 비면 전부 막는다. API 라우트 안에서도 다시 확인한다.
+- 배포 결과에 docs/prompts/가 들어가도록 next.config.ts의 outputFileTracingIncludes에 넣어 두었다.
+- /lab 테스트 3번(교리 잠금)의 문장은 교리 내용이 없는 임시 문장이다(app/lab/test-cases.ts). 관리자가 실제 문장을 주면 바꾼다.
 - next.config.ts에 cacheComponents와 partialPrefetching이 켜져 있다 (create-next-app 기본값). 데이터를 읽는 코드는 node_modules/next/dist/docs/01-app/01-getting-started/08-caching.md를 보고 쓴다.
 - 글씨 크기: html 기본 글씨를 18px(112.5%)로 두고 크기는 rem 단위로 정한다. 본문은 text-base(18px) 이상, 버튼은 min-h-12(약 54px) 이상으로 만든다.
 - AGENTS.md는 `next dev`가 다시 써 넣는 파일이다. 지우지 않고 함께 커밋한다.
