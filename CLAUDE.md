@@ -70,6 +70,17 @@
 - 배포 결과에 docs/prompts/가 들어가도록 next.config.ts의 outputFileTracingIncludes에 넣어 두었다.
 - /lab 테스트 3번(교리 잠금)의 문장은 교리 내용이 없는 임시 문장이다(app/lab/test-cases.ts). 관리자가 실제 문장을 주면 바꾼다.
 - next.config.ts에 cacheComponents와 partialPrefetching이 켜져 있다 (create-next-app 기본값). 데이터를 읽는 코드는 node_modules/next/dist/docs/01-app/01-getting-started/08-caching.md를 보고 쓴다.
+- 주소 값(params)을 읽는 화면은 그 부분을 Suspense 안에서 읽고, 그 화면으로 가는 Link에는 prefetch를 켠다 (화면 전환이 바로 되게. instant-navigation.md 참고).
+- 화면은 테마·챕터·카드를 lib/content.ts의 함수로만 읽는다. 지금은 lib/sample-data.ts(themes, chapters, items 표 모양)를 읽고, Step 5에서 이 파일만 Supabase로 바꾼다.
+- 듣기는 lib/speech.ts(0.9배 속도). 일본어 음성이 없으면 한국어 음성이 엉터리로 읽지 않게 소리를 내지 않고 안내만 한다 (jlpt-n2-game speech.js에서 배운 점).
+- 배우기 카드의 [이전]/[다음]은 화면 아래에 붙어 있다. 문장은 27px로 써서 375×812 휴대폰에서 카드 전체가 한 화면에 들어온다.
+
+## 선교 콘텐츠 메모
+- 이 교회는 토요일(안식일)에 예배한다. 일요일 예배 표현은 쓰지 않는다 (tutor.md 예시와 /lab 테스트도 토요일).
+- tutor.md [규칙]에 "선교 상황극에서 예배는 토요일이다. 일요일 예배를 권하지 않는다."를 넣었다 (2026-11-20). "토요일은 일이 있어요" 시험에서 넣기 전 5번 중 3번 일요일을 권했고, 넣은 뒤 10번 중 0번이었다.
+- 교리 문장은 "우리 교회 성경진리"(ai_locked) 챕터에만 넣고, 그 챕터는 관리자가 채운다. 다른 챕터에는 교리 문장을 넣지 않는다.
+- 선교 문장·뜻·한글 발음은 ~/Desktop/jlpt-n2-game의 교회 선교 자료(공주 이미지들/300문장.txt, 5분스피치.txt, src/data/mission.js, mission-vocab.js)를 그대로 쓴다. 2026-11-19 관리자가 사용을 허락했다.
+- 단어 한글 발음은 jlpt-n2-game의 src/engine/romaji.js(kanaToKorean) 규칙으로 만든다. 문장은 조사(は→와 등)를 틀리게 읽어서 이 규칙을 쓰지 않고, 사람이 적은 발음을 쓴다.
 - 글씨 크기: html 기본 글씨를 18px(112.5%)로 두고 크기는 rem 단위로 정한다. 본문은 text-base(18px) 이상, 버튼은 min-h-12(약 54px) 이상으로 만든다.
 - AGENTS.md는 `next dev`가 다시 써 넣는 파일이다. 지우지 않고 함께 커밋한다.
 - docs/PLAN.md 맨 위의 진행 상황 표는 Step이 끝날 때마다 고친다.

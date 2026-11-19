@@ -1,0 +1,81 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { getChapters, getItems, getTheme, getThemes } from "@/lib/content";
+import { BACK_LINK, CARD_LINK } from "@/lib/ui";
+
+// 샘플 데이터의 테마는 모두 빌드 때 미리 만들어 둔다.
+export async function generateStaticParams() {
+  const themes = await getThemes();
+  return themes.map((theme) => ({ themeId: theme.id }));
+}
+
+export async function generateMetadata({ params }: PageProps<"/themes/[themeId]">): Promise<Metadata> {
+  const { themeId } = await params;
+  const theme = await getTheme(themeId);
+  return { title: theme ? `${theme.title} | 니혼고 토크` : "니혼고 토크" };
+}
+
+export default function ThemePage({ params }: PageProps<"/themes/[themeId]">) {
+  return (
+    <main className="mx-auto w-full max-w-md flex-1 px-4 pt-4 pb-12">
+      <Link href="/" className={BACK_LINK}>
+        ← 테마 고르기
+      </Link>
+      {/* 주소(테마)에 따라 바뀌는 부분은 Suspense 안에 둔다. 화면 틀이 먼저 바로 뜨고 내용이 이어서 채워진다. */}
+      <Suspense
+        fallback={<p className="mt-16 text-center text-base text-stone-600">불러오는 중…</p>}
+      >
+        <ThemeContent params={params} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function ThemeContent({ params }: Pick<PageProps<"/themes/[themeId]">, "params">) {
+  const { themeId } = await params;
+  const theme = await getTheme(themeId);
+  if (!theme) notFound();
+
+  const chapters = await getChapters(theme.id);
+  const rows = await Promise.all(
+    chapters.map(async (chapter) => {
+      const items = await getItems(chapter.id);
+      return {
+        chapter,
+        words: items.filter((item) => item.kind === "word").length,
+        sentences: items.filter((item) => item.kind === "sentence").length,
+      };
+    }),
+  );
+
+  return (
+    <>
+      <h1 className="mt-1 text-3xl font-bold">{theme.title}</h1>
+      <p className="mt-2 text-base text-stone-600">챕터를 골라 주세요.</p>
+
+      <ul className="mt-8 flex flex-col gap-4">
+        {rows.map(({ chapter, words, sentences }) => (
+          <li key={chapter.id}>
+            {words + sentences > 0 ? (
+              <Link href={`/chapters/${chapter.id}/learn`} prefetch className={CARD_LINK}>
+                <span className="text-xl font-bold">{chapter.title}</span>
+                <span className="mt-1 text-base text-stone-600">{chapter.description}</span>
+                <span className="mt-2 text-base font-semibold text-stone-700">
+                  단어 {words} · 문장 {sentences}
+                </span>
+              </Link>
+            ) : (
+              // 비어 있는 챕터(예: 관리자가 아직 채우지 않은 성경진리)는 열지 않는다.
+              <div className="flex min-h-24 w-full flex-col justify-center rounded-2xl border border-dashed border-stone-300 bg-stone-100 px-5 py-4 text-stone-600">
+                <span className="text-xl font-bold">{chapter.title}</span>
+                <span className="mt-1 text-base">준비 중 · 관리자가 문장을 넣으면 열려요</span>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

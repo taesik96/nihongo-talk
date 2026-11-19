@@ -1,0 +1,60 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { getAllChapters, getChapter, getItems, getTheme } from "@/lib/content";
+import { BACK_LINK } from "@/lib/ui";
+import LearnCards from "./LearnCards";
+
+// 샘플 데이터의 챕터는 모두 빌드 때 미리 만들어 둔다.
+export async function generateStaticParams() {
+  const chapters = await getAllChapters();
+  return chapters.map((chapter) => ({ chapterId: chapter.id }));
+}
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/chapters/[chapterId]/learn">): Promise<Metadata> {
+  const { chapterId } = await params;
+  const chapter = await getChapter(chapterId);
+  return { title: chapter ? `${chapter.title} 배우기 | 니혼고 토크` : "니혼고 토크" };
+}
+
+export default function LearnPage({ params }: PageProps<"/chapters/[chapterId]/learn">) {
+  return (
+    <main className="mx-auto w-full max-w-md flex-1 px-4 pt-4 pb-12">
+      {/* 주소(챕터)에 따라 바뀌는 부분은 Suspense 안에 둔다. 화면 틀이 먼저 바로 뜨고 내용이 이어서 채워진다. */}
+      <Suspense
+        fallback={<p className="mt-16 text-center text-base text-stone-600">불러오는 중…</p>}
+      >
+        <LearnContent params={params} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function LearnContent({ params }: Pick<PageProps<"/chapters/[chapterId]/learn">, "params">) {
+  const { chapterId } = await params;
+  const chapter = await getChapter(chapterId);
+  if (!chapter) notFound();
+
+  const [theme, items] = await Promise.all([getTheme(chapter.theme_id), getItems(chapter.id)]);
+  const backHref = `/themes/${chapter.theme_id}`;
+
+  return (
+    <>
+      <Link href={backHref} prefetch className={BACK_LINK}>
+        ← {theme?.title ?? "챕터 목록"}
+      </Link>
+      <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
+
+      {items.length > 0 ? (
+        <LearnCards items={items} backHref={backHref} />
+      ) : (
+        <p className="mt-8 rounded-2xl bg-stone-100 px-5 py-4 text-base text-stone-700">
+          아직 준비 중인 챕터예요. 관리자가 문장을 넣으면 열려요.
+        </p>
+      )}
+    </>
+  );
+}

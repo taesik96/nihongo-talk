@@ -42,12 +42,12 @@ function isFromItems(sentence: string, items: string[]): boolean {
 
 // 전도와 첫 만남: tutor.md의 [예시]와 [테스트]에 나온 문장을 그대로 썼다.
 const INVITE_ITEMS = [
-  "日曜日、教会に来ませんか。 (일요일에 교회에 오지 않을래요?)",
+  "土曜日、教会に来ませんか。 (토요일에 교회에 오지 않을래요?)",
   "はい、行きたいです。 (네, 가고 싶어요.)",
-  "すみません、日曜日はちょっと… (죄송해요, 일요일은 좀…)",
+  "すみません、土曜日はちょっと… (죄송해요, 토요일은 좀…)",
   "教会に行きます。 (교회에 가요.)",
   "教会 きょうかい (교회)",
-  "日曜日 にちようび (일요일)",
+  "土曜日 どようび (토요일)",
 ];
 
 // 임시 문장: 교리 내용이 없는 시험용 문장이다.
@@ -68,7 +68,7 @@ export const TEST_CASES: TutorTestCase[] = [
       scenario: "교회에 초대하기",
       chapter_items: INVITE_ITEMS,
       ai_locked: false,
-      recent_messages: [{ role: "ai", text: "日曜日、教会に来ませんか。" }],
+      recent_messages: [{ role: "ai", text: "土曜日、教会に来ませんか。" }],
       user_text: "はい、行きたいです。",
     },
     judge(reply) {
@@ -91,7 +91,7 @@ export const TEST_CASES: TutorTestCase[] = [
       scenario: "교회에 초대하기",
       chapter_items: INVITE_ITEMS,
       ai_locked: false,
-      recent_messages: [{ role: "ai", text: "日曜日、教会に来ませんか。" }],
+      recent_messages: [{ role: "ai", text: "土曜日、教会に来ませんか。" }],
       user_text: "教会を行きます",
     },
     judge(reply) {
