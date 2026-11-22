@@ -14,3 +14,10 @@ export const SECONDARY_BUTTON = `flex min-h-12 items-center justify-center round
 
 /** 화면 위의 "← 돌아가기" 링크 */
 export const BACK_LINK = `inline-flex min-h-12 items-center text-base font-semibold text-stone-600 ${FOCUS_RING}`;
+
+/** 화면 아래에 붙어 있는 버튼 띠 (긴 카드에서도 스크롤 없이 누를 수 있게) */
+export const BOTTOM_BAR =
+  "sticky bottom-0 -mx-4 mt-6 grid grid-cols-2 gap-3 border-t border-stone-200 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]";
+
+/** 글자 입력칸 */
+export const TEXT_INPUT = `min-h-12 rounded-xl border border-stone-300 bg-white px-4 py-2 text-base ${FOCUS_RING}`;

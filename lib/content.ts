@@ -66,6 +66,10 @@ export async function getChapter(id: string): Promise<Chapter | null> {
   return CHAPTERS.find((chapter) => chapter.id === id) ?? null;
 }
 
+export async function getItem(id: string): Promise<Item | null> {
+  return ITEMS.find((item) => item.id === id) ?? null;
+}
+
 export async function getItems(chapterId: string): Promise<Item[]> {
   return ITEMS.filter((item) => item.chapter_id === chapterId).sort(bySortOrder);
 }

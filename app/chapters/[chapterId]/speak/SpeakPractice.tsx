@@ -1,0 +1,378 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import ListenControl from "@/components/ListenControl";
+import type { Item } from "@/lib/content";
+import { SPEAK_FAILS_BEFORE_SKIP, SPEAK_PASS_RATIO } from "@/lib/settings";
+import { speakJa, stopSpeaking, useJapaneseVoice } from "@/lib/speech";
+import { canRecognize, listenOnce, type ListenFailure } from "@/lib/speech-recognition";
+import { BOTTOM_BAR, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
+
+type Judgement = {
+  heard: string;
+  heardReading: string;
+  targetReading: string;
+  ratio: number;
+  pass: boolean;
+};
+
+type Phase = "ready" | "listening" | "checking" | "passed" | "failed";
+
+const FAILURE_MESSAGE: Record<ListenFailure, string> = {
+  "not-supported":
+    "이 브라우저에서는 말하기(음성 인식)를 쓸 수 없어요. 크롬이나 사파리로 열어 주세요. 아래 칸에 글자로 적어도 돼요.",
+  "not-allowed":
+    "마이크 사용이 막혀 있어요. 브라우저 설정에서 이 사이트의 마이크를 허용해 주세요. 아래 칸에 글자로 적어도 돼요.",
+  "no-speech": "소리가 들리지 않았어요. [말하기]를 누른 뒤 문장을 소리 내어 말해 주세요.",
+  "no-mic": "마이크를 찾지 못했어요. 마이크가 연결되어 있는지 확인해 주세요.",
+  network: "인터넷 연결이 불안정해서 알아듣지 못했어요. 잠시 뒤 다시 해 주세요.",
+  aborted: "말하기를 멈췄어요.",
+  other: "알아듣지 못했어요. 다시 해 주세요.",
+};
+
+const PASS_PERCENT = Math.round(SPEAK_PASS_RATIO * 100);
+
+function subscribeNothing() {
+  return () => {};
+}
+
+type Props = {
+  /** 연습할 문장들 */
+  items: Item[];
+  /** 끝난 뒤 돌아갈 챕터 목록 주소 */
+  backHref: string;
+};
+
+/** 말하기: 듣기 → 마이크 → 인식 결과 → 일치 표시. 3번 실패하면 [넘어가기]가 나온다. */
+export default function SpeakPractice({ items, backHref }: Props) {
+  // 서버에서 그릴 때는 모름(null). 화면에서는 이 브라우저가 음성 인식을 쓸 수 있는지.
+  const recognitionSupported = useSyncExternalStore(subscribeNothing, canRecognize, () => null);
+  const voice = useJapaneseVoice();
+
+  const [index, setIndex] = useState(0);
+  const [phase, setPhase] = useState<Phase>("ready");
+  const [fails, setFails] = useState(0);
+  const [judgement, setJudgement] = useState<Judgement | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [typedFallback, setTypedFallback] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [passedCount, setPassedCount] = useState(0);
+  const [finished, setFinished] = useState(false);
+  const stopListeningRef = useRef<(() => void) | null>(null);
+  const feedbackRef = useRef<HTMLDivElement>(null);
+
+  const item = items[index];
+  const isLast = index === items.length - 1;
+  const typedOnly = recognitionSupported === false; // 음성 인식을 못 쓰는 브라우저 (카카오톡 안 등)
+  const showTyped = typedOnly || typedFallback;
+  const canSkip = fails >= SPEAK_FAILS_BEFORE_SKIP && phase !== "passed";
+  const busy = phase === "listening" || phase === "checking";
+
+  // 화면을 떠나면 듣기와 읽어 주기를 멈춘다.
+  useEffect(
+    () => () => {
+      stopListeningRef.current?.();
+      stopSpeaking();
+    },
+    [],
+  );
+
+  // 판정 결과나 안내가 나오면, 아래 버튼 띠에 가리지 않게 그 자리로 화면을 옮긴다.
+  useEffect(() => {
+    // 부드럽게 움직이기(smooth)는 기기에 따라 멈추는 일이 있어 바로 이동한다.
+    if (judgement || notice) feedbackRef.current?.scrollIntoView({ block: "nearest" });
+  }, [judgement, notice]);
+
+  async function check(candidates: string[]) {
+    setPhase("checking");
+    setNotice(null);
+    try {
+      const res = await fetch("/api/speak/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item_id: item.id, candidates }),
+      });
+      const data: unknown = await res.json().catch(() => null);
+      if (!res.ok || !data || typeof data !== "object" || !("ratio" in data)) {
+        const message =
+          data && typeof data === "object" && "error" in data && typeof data.error === "string"
+            ? data.error
+            : "판정하지 못했어요. 다시 해 주세요.";
+        throw new Error(message);
+      }
+      const result = data as Judgement;
+      setJudgement(result);
+      if (result.pass) {
+        setPhase("passed");
+        setPassedCount((count) => count + 1);
+      } else {
+        setPhase("failed");
+        setFails((count) => count + 1);
+      }
+    } catch (error) {
+      setPhase("ready");
+      setNotice(error instanceof Error ? error.message : "판정하지 못했어요. 다시 해 주세요.");
+    }
+  }
+
+  async function startListening() {
+    stopSpeaking(); // 읽어 주던 소리가 마이크에 들어가지 않게
+    setNotice(null);
+    setJudgement(null);
+    setPhase("listening");
+    const session = listenOnce();
+    stopListeningRef.current = session.stop;
+    const outcome = await session.result;
+    stopListeningRef.current = null;
+
+    if (outcome.ok) {
+      await check(outcome.candidates);
+      return;
+    }
+    // 소리를 못 들은 경우 등은 실패 횟수에 넣지 않는다.
+    setPhase("ready");
+    if (outcome.reason === "not-supported" || outcome.reason === "not-allowed") setTypedFallback(true);
+    if (outcome.reason !== "aborted") setNotice(FAILURE_MESSAGE[outcome.reason]);
+  }
+
+  function submitTyped(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const text = typed.trim();
+    if (!text || busy) return;
+    void check([text]);
+  }
+
+  function goNext() {
+    stopSpeaking();
+    if (isLast) {
+      setFinished(true);
+      return;
+    }
+    setIndex(index + 1);
+    setPhase("ready");
+    setFails(0);
+    setJudgement(null);
+    setNotice(null);
+    setTyped("");
+  }
+
+  if (finished) {
+    return (
+      <div className="mt-4">
+        <section className="rounded-2xl border border-stone-200 bg-white px-5 py-6 text-center shadow-sm">
+          <p className="text-2xl font-bold">말하기를 마쳤어요</p>
+          <p className="mt-2 text-lg text-stone-700">
+            통과 {passedCount} / {items.length}
+          </p>
+        </section>
+        <div className={BOTTOM_BAR}>
+          <Link href={backHref} prefetch className={`col-span-2 ${PRIMARY_BUTTON}`}>
+            챕터 목록으로
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const percent = judgement ? Math.round(judgement.ratio * 100) : 0;
+
+  return (
+    <div className="mt-4">
+      <section
+        aria-live="polite"
+        aria-label={`문장 ${index + 1} / ${items.length}`}
+        className="rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <span className="rounded-full bg-sky-100 px-3 py-1 text-base font-semibold text-sky-900">
+            말하기
+          </span>
+          <span className="text-base text-stone-600">
+            {index + 1} / {items.length}
+          </span>
+        </div>
+
+        <p lang="ja" className="mt-4 text-2xl leading-snug font-bold break-words">
+          {item.ja}
+        </p>
+        <p lang="ja" className="mt-2 text-lg text-stone-600">
+          {item.reading}
+        </p>
+        <p className="mt-2 text-lg">{item.pron_ko}</p>
+        <p className="mt-1 text-base text-stone-600">{item.meaning_ko}</p>
+
+        <ListenControl state={voice} onListen={() => speakJa(item.ja)} disabled={busy} />
+
+        {phase === "listening" && (
+          <p
+            role="status"
+            className="mt-4 flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-base font-semibold text-red-800"
+          >
+            <span aria-hidden="true" className="size-3 shrink-0 animate-pulse rounded-full bg-red-600" />
+            듣고 있어요. 문장을 소리 내어 말해 주세요.
+          </p>
+        )}
+
+        {phase === "checking" && (
+          <p role="status" className="mt-4 rounded-xl bg-stone-100 px-4 py-3 text-base">
+            판정하는 중…
+          </p>
+        )}
+
+        {/* 결과·안내 자리. scroll-mb는 아래 버튼 띠 높이만큼 여유를 둔다. */}
+        <div ref={feedbackRef} className="scroll-mb-28">
+        {judgement && (phase === "passed" || phase === "failed") && (
+          <div
+            role="status"
+            className={`mt-4 rounded-xl px-4 py-3 ${
+              judgement.pass ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"
+            }`}
+          >
+            <p className="text-lg font-bold">
+              {judgement.pass
+                ? `통과! 일치율 ${percent}%`
+                : `조금 달라요. 일치율 ${percent}% (통과 기준 ${PASS_PERCENT}%)`}
+            </p>
+            <p className="mt-1 text-base">
+              들린 말: <span lang="ja">{judgement.heard}</span>
+            </p>
+            {!judgement.pass && (
+              <p className="mt-1 text-base">
+                {canSkip
+                  ? "어려우면 [넘어가기]를 눌러도 괜찮아요."
+                  : "[듣기]로 한 번 더 듣고 따라 말해 보세요."}
+              </p>
+            )}
+          </div>
+        )}
+
+        {notice && (
+          <p role="status" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900">
+            {notice}
+          </p>
+        )}
+        </div>
+
+        {showTyped && phase !== "passed" && (
+          <form id="typed-answer" onSubmit={submitTyped} className="mt-4 flex flex-col gap-2">
+            {typedOnly && (
+              <p className="rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900">
+                이 브라우저에서는 말하기(음성 인식)를 쓸 수 없어요. 크롬이나 사파리로 열어 주세요.
+                지금은 아래 칸에 일본어로 적어서 확인할 수 있어요.
+              </p>
+            )}
+            <label className="flex flex-col gap-2">
+              <span className="text-base font-semibold">글자로 적기</span>
+              <input
+                lang="ja"
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+                className={TEXT_INPUT}
+              />
+            </label>
+            {!typedOnly && (
+              <button type="submit" disabled={busy || typed.trim() === ""} className={SECONDARY_BUTTON}>
+                글자로 확인
+              </button>
+            )}
+          </form>
+        )}
+      </section>
+
+      {!typedOnly && (
+        <p className="mt-3 text-base text-stone-500">
+          말한 소리는 저장하지 않아요. 음성 인식은 브라우저(구글·애플)가 처리해요.
+        </p>
+      )}
+
+      <div className={BOTTOM_BAR}>
+        {canSkip && (
+          <button type="button" onClick={goNext} disabled={busy} className={SECONDARY_BUTTON}>
+            넘어가기
+          </button>
+        )}
+        <PrimaryAction
+          className={canSkip ? "" : "col-span-2"}
+          showIcon={!canSkip}
+          phase={phase}
+          isLast={isLast}
+          typedOnly={typedOnly}
+          recognitionKnown={recognitionSupported !== null}
+          typedEmpty={typed.trim() === ""}
+          onListen={startListening}
+          onStop={() => stopListeningRef.current?.()}
+          onNext={goNext}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** 지금 상황에 맞는 주요 버튼 하나 */
+function PrimaryAction({
+  className,
+  showIcon,
+  phase,
+  isLast,
+  typedOnly,
+  recognitionKnown,
+  typedEmpty,
+  onListen,
+  onStop,
+  onNext,
+}: {
+  className: string;
+  /** 버튼이 화면 폭 전체일 때만 마이크 그림을 넣는다 (반쪽 폭이면 글자가 두 줄로 꺾여서) */
+  showIcon: boolean;
+  phase: Phase;
+  isLast: boolean;
+  typedOnly: boolean;
+  recognitionKnown: boolean;
+  typedEmpty: boolean;
+  onListen: () => void;
+  onStop: () => void;
+  onNext: () => void;
+}) {
+  const style = `${className} ${PRIMARY_BUTTON}`;
+
+  if (phase === "passed") {
+    return (
+      <button type="button" onClick={onNext} className={style}>
+        {isLast ? "말하기 끝내기" : "다음 문장"}
+      </button>
+    );
+  }
+  if (phase === "listening") {
+    return (
+      <button type="button" onClick={onStop} className={style}>
+        그만 듣기
+      </button>
+    );
+  }
+  if (phase === "checking") {
+    return (
+      <button type="button" disabled className={style}>
+        판정하는 중…
+      </button>
+    );
+  }
+  if (typedOnly) {
+    return (
+      <button type="submit" form="typed-answer" disabled={typedEmpty} className={style}>
+        확인
+      </button>
+    );
+  }
+  return (
+    <button type="button" onClick={onListen} disabled={!recognitionKnown} className={`gap-2 ${style}`}>
+      {showIcon && (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="9" y="3" width="6" height="11" rx="3" />
+          <path d="M5 11a7 7 0 0 0 14 0M12 18v3" strokeLinecap="round" />
+        </svg>
+      )}
+      {phase === "failed" ? "다시 말하기" : "말하기"}
+    </button>
+  );
+}

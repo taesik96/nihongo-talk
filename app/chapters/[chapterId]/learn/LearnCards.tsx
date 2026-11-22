@@ -2,18 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import ListenControl from "@/components/ListenControl";
 import type { Item } from "@/lib/content";
-import { speakJa, stopSpeaking, useJapaneseVoice, type VoiceState } from "@/lib/speech";
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
+import { speakJa, stopSpeaking, useJapaneseVoice } from "@/lib/speech";
+import { BOTTOM_BAR, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 
 type Props = {
   items: Item[];
-  /** 마지막 카드에서 돌아갈 챕터 목록 주소 */
-  backHref: string;
+  /** 마지막 카드에서 이어 갈 말하기 화면 주소 */
+  speakHref: string;
 };
 
-/** 배우기 카드: 한 장씩 보여 주고, 이전·다음으로 넘긴다. */
-export default function LearnCards({ items, backHref }: Props) {
+/** 배우기 카드: 한 장씩 보여 주고, 이전·다음으로 넘긴다. 마지막 카드에서 말하기로 이어진다. */
+export default function LearnCards({ items, speakHref }: Props) {
   const [index, setIndex] = useState(0);
   const voice = useJapaneseVoice();
 
@@ -71,7 +72,7 @@ export default function LearnCards({ items, backHref }: Props) {
       </section>
 
       {/* 긴 문장 카드에서도 스크롤 없이 누를 수 있게 화면 아래에 붙여 둔다. */}
-      <div className="sticky bottom-0 -mx-4 mt-6 grid grid-cols-2 gap-3 border-t border-stone-200 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className={BOTTOM_BAR}>
         <button
           type="button"
           onClick={() => setIndex(index - 1)}
@@ -81,8 +82,8 @@ export default function LearnCards({ items, backHref }: Props) {
           이전
         </button>
         {isLast ? (
-          <Link href={backHref} prefetch className={PRIMARY_BUTTON}>
-            챕터 목록으로
+          <Link href={speakHref} prefetch className={PRIMARY_BUTTON}>
+            말하기 시작
           </Link>
         ) : (
           <button type="button" onClick={() => setIndex(index + 1)} className={PRIMARY_BUTTON}>
@@ -91,33 +92,5 @@ export default function LearnCards({ items, backHref }: Props) {
         )}
       </div>
     </div>
-  );
-}
-
-/** 듣기 버튼. 일본어 음성이 없는 기기에서는 버튼 대신 안내 문구를 보여 준다. */
-function ListenControl({ state, onListen }: { state: VoiceState; onListen: () => void }) {
-  if (state === "none") {
-    return (
-      <p role="status" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900">
-        이 기기에는 일본어 읽어 주기 음성이 없어서 소리를 들려 드릴 수 없어요. 한국어 음성으로
-        읽으면 발음이 틀리기 때문이에요. 기기 설정에서 일본어 음성을 추가하거나, 크롬이나
-        사파리로 열어 주세요.
-      </p>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={onListen}
-      disabled={state !== "ok"}
-      className={`mt-4 w-full gap-2 ${SECONDARY_BUTTON}`}
-    >
-      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M11 5 6 9H3v6h3l5 4V5Z" strokeLinejoin="round" />
-        <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" strokeLinecap="round" />
-      </svg>
-      {state === "ok" ? "듣기" : "음성 준비 중…"}
-    </button>
   );
 }

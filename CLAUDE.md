@@ -84,3 +84,10 @@
 - 글씨 크기: html 기본 글씨를 18px(112.5%)로 두고 크기는 rem 단위로 정한다. 본문은 text-base(18px) 이상, 버튼은 min-h-12(약 54px) 이상으로 만든다.
 - AGENTS.md는 `next dev`가 다시 써 넣는 파일이다. 지우지 않고 함께 커밋한다.
 - docs/PLAN.md 맨 위의 진행 상황 표는 Step이 끝날 때마다 고친다.
+
+## 말하기 (Step 3) 메모
+- 판정은 서버(app/api/speak/check, lib/reading.ts)에서 한다. 인식된 말과 목표 문장을 kuroshiro + kuromoji로 히라가나로 바꾸고, 문장부호·띄어쓰기를 빼고, 숫자는 한자로 바꾼 뒤 글자 차이(편집 거리)로 일치율을 낸다.
+- 통과 기준 80%와 넘어가기까지 실패 3번은 lib/settings.ts에서 바꾼다.
+- kuromoji 사전(약 17MB)은 next.config.ts의 serverExternalPackages와 outputFileTracingIncludes("/api/speak/check")로 배포 결과에 넣는다.
+- 음성 인식은 lib/speech-recognition.ts(ja-JP, 후보 3개). 카카오톡·네이버·인스타그램 같은 앱 안 브라우저나 인식이 안 되는 브라우저는 "크롬이나 사파리로 열어 주세요" 안내와 글자 입력칸을 보여 준다.
+- 말한 소리는 저장하지 않는다. 인식은 브라우저(구글·애플) 서버가 처리한다고 화면에 알린다.
