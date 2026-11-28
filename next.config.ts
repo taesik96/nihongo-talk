@@ -15,6 +15,9 @@ const nextConfig: NextConfig = {
     "/api/talk/check": ["./docs/prompts/**/*", "./node_modules/kuromoji/dict/**/*"],
     "/api/describe": ["./node_modules/kuromoji/dict/**/*"],
     "/api/speak/check": ["./node_modules/kuromoji/dict/**/*"],
+    // 챕터 화면(배우기·말하기·대화)도 카드 후리가나를 서버에서 만들어 사전이 필요하다.
+    // 빠뜨렸더니 Vercel에서 챕터를 누르면 "This page couldn't load"가 났다 (2026-11-29).
+    "/chapters/**": ["./node_modules/kuromoji/dict/**/*"],
   },
   turbopack: {
     rules: {
