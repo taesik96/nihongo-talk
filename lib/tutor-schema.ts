@@ -3,10 +3,23 @@ import { z } from "zod";
 /** 튜터 레벨. 입문이 기본이고, N3·N2는 심화 모드(Step 9)용이다. */
 export const TUTOR_LEVELS = ["입문", "N3", "N2"] as const;
 
-/** /api/tutor 입력: tutor.md의 입력 변수 6개. 너무 긴 입력은 요금 보호를 위해 거절한다. */
+/** /api/tutor 입력: tutor.md의 입력 변수. 너무 긴 입력은 요금 보호를 위해 거절한다. */
 export const TutorRequestSchema = z.object({
   level: z.enum(TUTOR_LEVELS),
   scenario: z.string().trim().min(1).max(300),
+  /** 대화 목표: 이 결과가 나오면 대화를 마친다 (2026-11-23 추가, 없어도 된다) */
+  goal: z.string().trim().max(300).optional(),
+  /** 장면 순서 (2026-11-23 추가, 없어도 된다) */
+  steps: z.array(z.string().trim().min(1).max(200)).max(8).optional(),
+  /** 상황극 대본 본보기 (docs/scripts, 2026-11-23 추가, 없어도 된다) */
+  examples: z.string().trim().max(4000).optional(),
+  /** 서버가 다시 묻을 때 붙이는 주의 (예: 직전 답에서 학습자 문장을 말했다). 2026-11-29 추가 */
+  note: z.string().trim().max(300).optional(),
+  /**
+   * 학습자가 실제로 한 말 (user_text는 확인에서 고친 문장). 다를 때만 보낸다.
+   * 자연스러울 때만 대답 속에서 맞는 표현으로 되받아 말하게 한다 (메아리 코칭, 2026-11-29 관리자 결정).
+   */
+  user_original: z.string().trim().max(200).optional(),
   chapter_items: z.array(z.string().trim().min(1).max(200)).min(1).max(40),
   ai_locked: z.boolean(),
   recent_messages: z
@@ -26,23 +39,87 @@ const HintSchema = z.object({
   ko: z.string(),
 });
 
-/** 튜터 답: tutor.md의 출력 형식. Claude의 structured outputs로 이 모양을 보장받는다. */
+/**
+ * 튜터 답: tutor.md의 출력 형식. Claude의 structured outputs로 이 모양을 보장받는다.
+ * 2026-11-23: plan_ko(이번에 할 일)를 맨 앞에 두어 먼저 생각하고 말하게 했다.
+ * 내 말의 뜻과 교정은 보내기 전에 확인(check.md)으로 옮겼다.
+ */
 export const TutorReplySchema = z.object({
+  plan_ko: z.string(),
   reply_ja: z.string(),
   reading: z.string(),
   reply_ko: z.string(),
-  hints: z.object({ yes: HintSchema, no: HintSchema }),
+  /** 학습자가 할 수 있는 답 예시 2개. 예/아니오 질문이면 a가 긍정, b가 거절 */
+  hints: z.object({ a: HintSchema, b: HintSchema }),
+  /** 이 말을 한 뒤 대화가 와 있는 장면 번호 (steps의 1부터). steps가 없으면 0. 화면 진행 막대에 쓴다 (2026-11-29) */
+  step: z.number().int(),
+  /** 대화 목표의 결과가 나와서 끝인사까지 했으면 true */
+  done: z.boolean(),
+});
+
+export type TutorRequest = z.infer<typeof TutorRequestSchema>;
+export type TutorReply = z.infer<typeof TutorReplySchema>;
+
+/** 보내기 전 확인(check.md) 입력 */
+export const CheckRequestSchema = z.object({
+  scenario: z.string().trim().max(300),
+  chapter_items: z.array(z.string().trim().min(1).max(200)).max(40),
+  ai_locked: z.boolean(),
+  previous_ai: z.string().trim().max(300),
+  user_text: z.string().trim().min(1).max(200),
+});
+
+/** 보내기 전 확인 답: 내 말의 한국어 뜻과, 고칠 곳이 있으면 고친 문장 하나 */
+export const CheckReplySchema = z.object({
+  /**
+   * say: 상대에게 하는 말 / ask: 일본어로 어떻게 말하는지 묻는 한국어 질문 (2026-11-29 관리자 결정).
+   * ask면 상대에게 보내지 않고, correction에 알려 줄 일본어와 설명을 담는다.
+   */
+  kind: z.enum(["say", "ask"]),
+  user_ko: z.string(),
   correction: z
     .object({
-      original: z.string(),
       corrected: z.string(),
       reason_ko: z.string(),
     })
     .nullable(),
 });
 
-export type TutorRequest = z.infer<typeof TutorRequestSchema>;
-export type TutorReply = z.infer<typeof TutorReplySchema>;
+export type CheckRequest = z.infer<typeof CheckRequestSchema>;
+export type CheckReply = z.infer<typeof CheckReplySchema>;
+
+/** 마무리 학습 리포트(report.md) 입력: 대화 기록. 학습자 말에는 번호를 붙인다. */
+export const ReportRequestSchema = z.object({
+  scenario: z.string().trim().max(300),
+  goal_reached: z.boolean(),
+  lines: z
+    .array(
+      z.object({
+        role: z.enum(["ai", "user"]),
+        /** 학습자 말 번호 (user만) */
+        id: z.number().int().optional(),
+        text: z.string().trim().min(1).max(300),
+        /** 확인에서 고친 문장 (있으면) */
+        corrected: z.string().trim().max(300).optional(),
+      }),
+    )
+    .min(1)
+    .max(60),
+});
+
+/** 마무리 학습 리포트 답 (저장하지 않는다. 2026-11-29 관리자 결정으로 Step 8보다 먼저 보여 준다) */
+export const ReportReplySchema = z.object({
+  /** AI 총평: 한국어 3문장 */
+  summary_ko: z.array(z.string()),
+  /** 잘한 표현: 학습자 말 번호 (고칠 곳이 없던 말 중 최대 2개) */
+  good_ids: z.array(z.number().int()),
+  /** 다음에 해 볼 것: 한국어 한 문장 */
+  next_tip_ko: z.string(),
+});
+
+export type ReportRequest = z.infer<typeof ReportRequestSchema>;
+export type ReportReply = z.infer<typeof ReportReplySchema>;
+export type ReportResponse = { reply: ReportReply; meta: TutorMeta };
 
 /** /lab에서 보여 주는 시험용 정보 */
 export type TutorMeta = {
@@ -56,3 +133,4 @@ export type TutorMeta = {
 };
 
 export type TutorResponse = { reply: TutorReply; meta: TutorMeta };
+export type CheckResponse = { reply: CheckReply; meta: TutorMeta };

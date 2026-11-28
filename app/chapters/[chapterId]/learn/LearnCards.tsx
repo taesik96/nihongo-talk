@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import JaRuby from "@/components/JaRuby";
 import ListenControl from "@/components/ListenControl";
-import type { Item } from "@/lib/content";
+import type { ItemView } from "@/lib/ruby";
 import { speakJa, stopSpeaking, useJapaneseVoice } from "@/lib/speech";
 import { BOTTOM_BAR, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 
 type Props = {
-  items: Item[];
+  items: ItemView[];
   /** 마지막 카드에서 이어 갈 말하기 화면 주소 */
   speakHref: string;
 };
@@ -47,14 +48,10 @@ export default function LearnCards({ items, speakHref }: Props) {
         </div>
 
         {/* 긴 문장도 휴대폰 한 화면에 카드 전체가 들어오게 문장은 단어보다 조금 작게 쓴다. */}
-        <p
-          lang="ja"
-          className={`mt-4 font-bold break-words ${isWord ? "text-5xl leading-tight" : "text-2xl leading-snug"}`}
-        >
-          {item.ja}
-        </p>
-        <p lang="ja" className="mt-2 text-lg text-stone-600">
-          {item.reading}
+        {/* 모든 한자에 후리가나를 단다. 히라가나 줄은 후리가나와 겹쳐서 뺐다 (2026-11-23). */}
+        {/* 아주 긴 문장(30자 넘게)은 한 단계 작게 써서 휴대폰 한 화면에 카드가 들어오게 한다. */}
+        <p className={`mt-3 font-bold ${isWord ? "text-5xl" : item.ja.length > 30 ? "text-xl" : "text-2xl"}`}>
+          <JaRuby segments={item.ruby} />
         </p>
 
         <dl className="mt-4 flex flex-col gap-3 border-t border-stone-200 pt-3">

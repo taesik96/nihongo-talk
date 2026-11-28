@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { readChoicePref } from "./prefs";
 
 // 일본어 읽어 주기 (브라우저 speechSynthesis). 화면(클라이언트 컴포넌트)에서만 쓴다.
 //
@@ -14,8 +15,37 @@ import { useSyncExternalStore } from "react";
 /** 일본어 음성 상태: 준비 중 / 있음 / 없음 */
 export type VoiceState = "loading" | "ok" | "none";
 
-/** 입문자용으로 조금 느리게 읽는다 */
-const SPEECH_RATE = 0.9;
+/**
+ * 듣기 속도. 입문자용으로 기본은 조금 느리게(0.9) 읽는다.
+ * 2026-11-29 관리자 결정: 대화 화면 설정에서 느리게 0.75 / 보통 0.9 / 빠르게 1.1 중에 고른다 (이 기기에 기억).
+ */
+export const SPEECH_RATES = ["0.75", "0.9", "1.1"] as const;
+export type SpeechRate = (typeof SPEECH_RATES)[number];
+export const SPEECH_RATE_KEY = "nt_speech_rate";
+const DEFAULT_RATE: SpeechRate = "0.9";
+
+/** 지금 읽고 있는지 (대화 화면의 "말하는 중" 표시) */
+let speaking = false;
+const speakingListeners = new Set<() => void>();
+function setSpeaking(next: boolean) {
+  if (speaking === next) return;
+  speaking = next;
+  for (const listener of [...speakingListeners]) listener();
+}
+
+/** 읽어 주는 중인지 지켜보는 훅 */
+export function useSpeaking(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      speakingListeners.add(listener);
+      return () => {
+        speakingListeners.delete(listener);
+      };
+    },
+    () => speaking,
+    () => false,
+  );
+}
 
 let jaVoice: SpeechSynthesisVoice | null = null;
 let ready = false;
@@ -24,6 +54,23 @@ const listeners = new Set<() => void>();
 
 function canSpeak(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
+}
+
+/**
+ * 일본어 음성이 여러 개면 더 자연스러운 것을 고른다 (2026-11-23 관리자: 음성이 부자연스럽다).
+ * 앞에 있는 이름일수록 먼저 고른다. 기기에 없으면 다음 것으로 넘어간다.
+ *  - Google 日本語: 크롬(PC·안드로이드)의 온라인 음성. 윈도 기본 음성(Microsoft Haruka 등)보다 자연스럽다.
+ *  - "Natural"/"Online": 엣지의 신경망 음성 (Microsoft Nanami Online (Natural) 등)
+ *  - Kyoko·O-ren 등 "향상된/고급" 음성: 아이폰·맥 (설정에서 내려받은 경우)
+ */
+const PREFERRED_VOICES: RegExp[] = [/google/i, /natural|online/i, /(enhanced|premium|향상|고급)/i, /kyoko|o-ren|otoya/i];
+
+function pickBestVoice(japanese: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  for (const preferred of PREFERRED_VOICES) {
+    const voice = japanese.find((v) => preferred.test(v.name));
+    if (voice) return voice;
+  }
+  return japanese.find((v) => v.lang?.replace("_", "-").toLowerCase() === "ja-jp") ?? japanese[0] ?? null;
 }
 
 function markReady() {
@@ -39,10 +86,8 @@ function scan() {
   const voices = window.speechSynthesis.getVoices();
   if (voices.length === 0) return; // 아직 안 왔다
   // ja-JP, ja_JP, ja 를 모두 받는다. 기기마다 표기가 다르다.
-  const found =
-    voices.find((v) => v.lang?.replace("_", "-").toLowerCase() === "ja-jp") ??
-    voices.find((v) => v.lang?.toLowerCase().startsWith("ja")) ??
-    null;
+  const japanese = voices.filter((v) => v.lang?.replace("_", "-").toLowerCase().startsWith("ja"));
+  const found = pickBestVoice(japanese);
   const changed = found !== jaVoice;
   jaVoice = found;
   if (changed || !ready) markReady();
@@ -82,14 +127,35 @@ export function useJapaneseVoice(): VoiceState {
   return useSyncExternalStore(subscribe, getVoiceState, () => "loading");
 }
 
+/**
+ * 브라우저 음성이 틀리게 읽는 낱말. 읽기 전에 히라가나로 바꿔서 넘긴다.
+ * 화면에 보이는 글자는 그대로 두고, 소리로 읽을 때만 바꾼다.
+ * 過越祭: 2026-11-22 관리자가 "かこまつり"로 읽는다고 알려 줌 (바른 읽기 すぎこしさい).
+ * 새로 찾으면 여기에 더한다.
+ */
+const SPEECH_FIXES: [RegExp, string][] = [
+  [/過越祭/g, "すぎこしさい"],
+  [/過越/g, "すぎこし"],
+];
+
+/** 소리로 읽을 글: 틀리게 읽는 낱말을 히라가나로 바꾼다 */
+export function toSpeechText(text: string): string {
+  let out = text;
+  for (const [pattern, reading] of SPEECH_FIXES) out = out.replace(pattern, reading);
+  return out;
+}
+
 /** 일본어를 읽는다. 일본어 음성이 없으면 아무 소리도 내지 않고 false를 돌려준다. */
 export function speakJa(text: string): boolean {
   if (!canSpeak() || !text || !jaVoice) return false;
   window.speechSynthesis.cancel(); // 앞의 소리와 겹치지 않게
-  const utterance = new SpeechSynthesisUtterance(text);
+  const utterance = new SpeechSynthesisUtterance(toSpeechText(text));
   utterance.voice = jaVoice;
   utterance.lang = jaVoice.lang || "ja-JP";
-  utterance.rate = SPEECH_RATE;
+  utterance.rate = Number(readChoicePref(SPEECH_RATE_KEY, SPEECH_RATES, DEFAULT_RATE));
+  utterance.onstart = () => setSpeaking(true);
+  utterance.onend = () => setSpeaking(false);
+  utterance.onerror = () => setSpeaking(false);
   window.speechSynthesis.speak(utterance);
   return true;
 }
@@ -97,4 +163,5 @@ export function speakJa(text: string): boolean {
 /** 읽던 소리를 멈춘다 */
 export function stopSpeaking() {
   if (canSpeak()) window.speechSynthesis.cancel();
+  setSpeaking(false);
 }

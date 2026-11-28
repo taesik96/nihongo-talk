@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getAllChapters, getChapter, getItems, getTheme } from "@/lib/content";
+import { withRuby } from "@/lib/furigana";
 import { BACK_LINK } from "@/lib/ui";
 import LearnCards from "./LearnCards";
 
@@ -38,7 +39,8 @@ async function LearnContent({ params }: Pick<PageProps<"/chapters/[chapterId]/le
   const chapter = await getChapter(chapterId);
   if (!chapter) notFound();
 
-  const [theme, items] = await Promise.all([getTheme(chapter.theme_id), getItems(chapter.id)]);
+  const [theme, rawItems] = await Promise.all([getTheme(chapter.theme_id), getItems(chapter.id)]);
+  const items = await withRuby(rawItems);
   const backHref = `/themes/${chapter.theme_id}`;
 
   return (

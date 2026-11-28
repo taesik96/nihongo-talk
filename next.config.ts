@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
   // API가 실행 중에 읽는 파일을 배포 결과에 함께 넣는다.
   outputFileTracingIncludes: {
     "/api/tutor": ["./docs/prompts/**/*"],
+    "/api/check": ["./docs/prompts/**/*"],
+    // AI 대화: 프롬프트, 상황극 대본, 후리가나용 사전
+    "/api/talk": ["./docs/prompts/**/*", "./docs/scripts/**/*", "./node_modules/kuromoji/dict/**/*"],
+    "/api/talk/check": ["./docs/prompts/**/*", "./node_modules/kuromoji/dict/**/*"],
+    "/api/describe": ["./node_modules/kuromoji/dict/**/*"],
     "/api/speak/check": ["./node_modules/kuromoji/dict/**/*"],
   },
   turbopack: {

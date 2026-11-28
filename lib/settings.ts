@@ -5,3 +5,9 @@ export const SPEAK_PASS_RATIO = 0.8;
 
 /** 말하기: 한 문장에서 이만큼 실패하면 [넘어가기]를 보여 준다 */
 export const SPEAK_FAILS_BEFORE_SKIP = 3;
+
+/** AI 대화: 내 말이 이만큼 지나면 [마무리] 버튼을 보여 준다 */
+export const TALK_TURNS_BEFORE_FINISH = 8;
+
+/** AI 대화: 튜터에게 보내는 최근 대화 수 (내 말과 AI 말을 합쳐서, 튜터 입력은 20개까지) */
+export const TALK_RECENT_MESSAGES = 10;

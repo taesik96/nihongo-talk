@@ -4,28 +4,39 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import type { AutoParseableOutputFormat } from "@anthropic-ai/sdk/lib/parser";
 import {
+  CheckReplySchema,
+  ReportReplySchema,
   TutorReplySchema,
-  type TutorReply,
+  type CheckRequest,
+  type CheckResponse,
+  type ReportRequest,
+  type ReportResponse,
+  type TutorMeta,
   type TutorRequest,
   type TutorResponse,
 } from "./tutor-schema";
 
 // 모델 ID와 요금은 2026-11-19 공식 문서에서 확인한 값이다 (CLAUDE.md 참고).
 export const TUTOR_MODEL = "claude-haiku-5-5";
-// 생각 깊이(effort). 응답 속도를 위해 low에서 시작하고, 테스트가 실패하면 올린다.
+// 생각 깊이(effort). 2026-11-19 /lab에서 low와 비교해 medium이 규칙을 더 잘 지켰다.
 const TUTOR_EFFORT = "medium" as const;
+// 보내기 전 확인(check.md)은 뜻과 교정만 하므로 빠르게 low로 한다 (2026-11-23).
+const CHECK_EFFORT = "low" as const;
 // claude-haiku-5-5, 프롬프트 10만 토큰 이하 요금 (100만 토큰당 달러)
 const PRICE_PER_MTOK = { input: 0.1, output: 0.5 };
 // 생각 단계도 이 한도에 들어간다. 답이 잘리면 한도를 올려 한 번만 다시 요청한다.
 const MAX_TOKENS = [4096, 8192];
 
-const PROMPT_PATH = path.join(process.cwd(), "docs", "prompts", "tutor.md");
+const PROMPTS_DIR = path.join(process.cwd(), "docs", "prompts");
 const START_MARK = "=== 시작 ===";
 const END_MARK = "=== 끝 ===";
 const TEST_MARK = "\n[테스트]";
 
 const replyFormat = zodOutputFormat(TutorReplySchema);
+const checkFormat = zodOutputFormat(CheckReplySchema);
+const reportFormat = zodOutputFormat(ReportReplySchema);
 
 /** 화면에 그대로 보여 줘도 되는 한국어 오류 */
 export class TutorError extends Error {
@@ -38,41 +49,41 @@ export class TutorError extends Error {
   }
 }
 
-let cachedPrompt: string | null = null;
+type PromptName = "tutor.md" | "check.md" | "report.md";
+const cachedPrompts = new Map<PromptName, string>();
 
 /**
- * tutor.md에서 "=== 시작 ===" ~ "=== 끝 ===" 사이를 읽어 시스템 프롬프트로 쓴다.
+ * docs/prompts의 프롬프트 파일에서 "=== 시작 ===" ~ "=== 끝 ===" 사이를 읽어 시스템 프롬프트로 쓴다.
  * [테스트] 부분은 /lab 시험용이라 모델에게 보내지 않는다.
- * 개발 모드에서는 매번 다시 읽어서, tutor.md를 고치면 바로 반영된다.
+ * 개발 모드에서는 매번 다시 읽어서, 파일을 고치면 바로 반영된다.
  */
-async function loadTutorPrompt(): Promise<string> {
-  if (cachedPrompt && process.env.NODE_ENV === "production") return cachedPrompt;
+async function loadPrompt(name: PromptName): Promise<string> {
+  const cached = cachedPrompts.get(name);
+  if (cached && process.env.NODE_ENV === "production") return cached;
 
   let raw: string;
   try {
-    raw = (await readFile(PROMPT_PATH, "utf8")).replace(/\r\n/g, "\n");
+    raw = (await readFile(path.join(PROMPTS_DIR, name), "utf8")).replace(/\r\n/g, "\n");
   } catch {
-    throw new TutorError("docs/prompts/tutor.md 파일을 읽지 못했어요.", 500);
+    throw new TutorError(`docs/prompts/${name} 파일을 읽지 못했어요.`, 500);
   }
 
   const start = raw.indexOf(START_MARK);
   const end = raw.indexOf(END_MARK);
   if (start === -1 || end === -1 || end < start) {
-    throw new TutorError(
-      "tutor.md에서 '=== 시작 ===', '=== 끝 ===' 표시를 찾지 못했어요.",
-      500,
-    );
+    throw new TutorError(`${name}에서 '=== 시작 ===', '=== 끝 ===' 표시를 찾지 못했어요.`, 500);
   }
 
   let prompt = raw.slice(start + START_MARK.length, end);
   const testAt = prompt.indexOf(TEST_MARK);
   if (testAt !== -1) prompt = prompt.slice(0, testAt);
-  cachedPrompt = prompt.trim();
-  return cachedPrompt;
+  const trimmed = prompt.trim();
+  cachedPrompts.set(name, trimmed);
+  return trimmed;
 }
 
-/** 입력 변수 6개를 태그로 묶어 사용자 메시지로 보낸다. 프롬프트 글 자체는 바꾸지 않는다. */
-function buildUserMessage(input: TutorRequest): string {
+/** 튜터 입력 변수를 태그로 묶어 사용자 메시지로 보낸다. 프롬프트 글 자체는 바꾸지 않는다. */
+function buildTutorMessage(input: TutorRequest): string {
   const recent = input.recent_messages.length
     ? input.recent_messages
         .map((m) => `${m.role === "ai" ? "상대" : "학습자"}: ${m.text}`)
@@ -82,10 +93,43 @@ function buildUserMessage(input: TutorRequest): string {
   return [
     `<level>${input.level}</level>`,
     `<scenario>${input.scenario}</scenario>`,
+    // 목표·장면·대본은 있는 챕터만 보낸다 (2026-11-23).
+    ...(input.goal ? [`<goal>${input.goal}</goal>`] : []),
+    ...(input.steps?.length
+      ? [`<steps>\n${input.steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}\n</steps>`]
+      : []),
+    ...(input.examples ? [`<examples>\n${input.examples}\n</examples>`] : []),
     `<chapter_items>\n${input.chapter_items.join("\n")}\n</chapter_items>`,
     `<ai_locked>${input.ai_locked}</ai_locked>`,
     `<recent_messages>\n${recent}\n</recent_messages>`,
     `<user_text>${input.user_text}</user_text>`,
+    ...(input.user_original ? [`<user_original>${input.user_original}</user_original>`] : []),
+    ...(input.note ? [`<note>${input.note}</note>`] : []),
+  ].join("\n");
+}
+
+/** 보내기 전 확인 입력 변수 */
+function buildCheckMessage(input: CheckRequest): string {
+  return [
+    `<scenario>${input.scenario || "(없음)"}</scenario>`,
+    `<chapter_items>\n${input.chapter_items.join("\n") || "(없음)"}\n</chapter_items>`,
+    `<ai_locked>${input.ai_locked}</ai_locked>`,
+    `<previous_ai>${input.previous_ai || "(없음)"}</previous_ai>`,
+    `<user_text>${input.user_text}</user_text>`,
+  ].join("\n");
+}
+
+/** 마무리 리포트 입력: 대화 기록을 줄마다 적는다. 학습자 말에는 [번호]를 붙인다. */
+function buildReportMessage(input: ReportRequest): string {
+  const lines = input.lines.map((line) =>
+    line.role === "ai"
+      ? `상대: ${line.text}`
+      : `학습자[${line.id ?? 0}]: ${line.text}${line.corrected ? ` (고친 문장: ${line.corrected})` : " (고칠 곳 없음)"}`,
+  );
+  return [
+    `<scenario>${input.scenario || "(없음)"}</scenario>`,
+    `<goal_reached>${input.goal_reached}</goal_reached>`,
+    `<conversation>\n${lines.join("\n")}\n</conversation>`,
   ].join("\n");
 }
 
@@ -141,11 +185,18 @@ function toTutorError(error: unknown): TutorError {
   return new TutorError("Claude 호출 중 알 수 없는 오류가 났어요.", 500);
 }
 
-/** 튜터 프롬프트로 Claude를 한 번 부른다. 답은 tutor.md의 출력 형식(JSON)으로 보장된다. */
-export async function runTutor(input: TutorRequest): Promise<TutorResponse> {
-  const system = await loadTutorPrompt();
+/**
+ * 프롬프트 하나로 Claude를 한 번 부른다. 답은 정해진 형식(JSON)으로 보장된다.
+ * 거절(refusal)을 먼저 확인하고, 형식이 깨지면(길이 초과 등) 한 번만 다시 요청한다.
+ */
+async function runStructured<T>(options: {
+  prompt: PromptName;
+  content: string;
+  effort: "low" | "medium";
+  format: AutoParseableOutputFormat<T>;
+}): Promise<{ reply: T; meta: TutorMeta }> {
+  const system = await loadPrompt(options.prompt);
   const client = getClient();
-  const content = buildUserMessage(input);
   const startedAt = Date.now();
   let inputTokens = 0;
   let outputTokens = 0;
@@ -157,8 +208,8 @@ export async function runTutor(input: TutorRequest): Promise<TutorResponse> {
         model: TUTOR_MODEL,
         max_tokens: MAX_TOKENS[attempt - 1],
         system,
-        messages: [{ role: "user", content }],
-        output_config: { effort: TUTOR_EFFORT, format: replyFormat },
+        messages: [{ role: "user", content: options.content }],
+        output_config: { effort: options.effort, format: options.format },
       });
     } catch (error) {
       throw toTutorError(error);
@@ -179,9 +230,9 @@ export async function runTutor(input: TutorRequest): Promise<TutorResponse> {
       .flatMap((block) => (block.type === "text" ? [block.text] : []))
       .join("");
 
-    let reply: TutorReply | null = null;
+    let reply: T | null = null;
     try {
-      reply = replyFormat.parse(text);
+      reply = options.format.parse(text);
     } catch {
       // 길이 제한(max_tokens)에 걸려 잘린 경우 등. 아래에서 한 번만 다시 요청한다.
     }
@@ -191,7 +242,7 @@ export async function runTutor(input: TutorRequest): Promise<TutorResponse> {
         reply,
         meta: {
           model: TUTOR_MODEL,
-          effort: TUTOR_EFFORT,
+          effort: options.effort,
           ms: Date.now() - startedAt,
           inputTokens,
           outputTokens,
@@ -204,9 +255,39 @@ export async function runTutor(input: TutorRequest): Promise<TutorResponse> {
     }
 
     console.warn(
-      `[tutor] 형식에 맞지 않는 답 (stop_reason: ${message.stop_reason}, 시도 ${attempt})`,
+      `[${options.prompt}] 형식에 맞지 않는 답 (stop_reason: ${message.stop_reason}, 시도 ${attempt})`,
     );
   }
 
   throw new TutorError("답이 정해진 형식으로 오지 않았어요. 다시 시도해 주세요.", 502);
+}
+
+/** 튜터(tutor.md): 상황극 상대의 다음 말과 답 예시(힌트) */
+export async function runTutor(input: TutorRequest): Promise<TutorResponse> {
+  return runStructured({
+    prompt: "tutor.md",
+    content: buildTutorMessage(input),
+    effort: TUTOR_EFFORT,
+    format: replyFormat,
+  });
+}
+
+/** 보내기 전 확인(check.md): 내 말의 한국어 뜻과, 고칠 곳이 있으면 고친 문장 */
+export async function runCheck(input: CheckRequest): Promise<CheckResponse> {
+  return runStructured({
+    prompt: "check.md",
+    content: buildCheckMessage(input),
+    effort: CHECK_EFFORT,
+    format: checkFormat,
+  });
+}
+
+/** 마무리 학습 리포트(report.md): AI 총평, 잘한 표현 번호, 다음에 해 볼 것 (저장하지 않는다) */
+export async function runReport(input: ReportRequest): Promise<ReportResponse> {
+  return runStructured({
+    prompt: "report.md",
+    content: buildReportMessage(input),
+    effort: CHECK_EFFORT,
+    format: reportFormat,
+  });
 }

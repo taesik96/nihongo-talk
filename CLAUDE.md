@@ -16,10 +16,12 @@
 ## 앱 요약
 - 한국인 일본어 입문자용 회화 앱. 주 사용자는 40대 여성과 입문자, 관리자는 나.
 - 테마 3개: 생활 일본어, 비즈니스 일본어, 선교 일본어. 테마 아래 챕터, 챕터 아래 레슨.
-- 선교 챕터: 전도와 첫 만남, 예배와 기도, 교회 생활과 봉사, 우리 교회 성경진리(ai_locked).
+- 선교 챕터(상황극 1개 = 챕터 1개, 2026-11-22 관리자가 정함): ① 첫 만남과 발표 부탁 ② 유월절 이야기(잠금) ③ 교회 가는 길 ④ 침례 권면(잠금) ⑤ 카페에서 ⑥ 연락처 교환과 약속 ⑦ 예배와 기도 설명(잠금), 그리고 비워 둔 우리 교회 성경진리(잠금).
+- 앱 구조 (2026-11-29 관리자 기획, 맥스AI 본뜸): 아래 탭 HOME·PT·MATE·MY. PT는 테마·챕터 레슨, MATE는 캐릭터 3명과 자유 대화(Step 4.5). 코인은 '천국의 집'(초가집 → … → 행성)을 키우는 데만 쓴다(Step 10). 연속 학습일은 교회 모임(그룹) 단위로 본다(Step 7 뒤). 자세한 순서는 docs/PLAN.md '맥스AI 구조 로드맵'.
 - 레슨 흐름: ① 배우기(문장과 단어 카드) ② 말하기(받아쓰기 일치로 발음 확인) ③ AI 대화(자막, 해석 보기, 힌트, 교정) ④ 마무리(오늘의 교정, 다시 말해 볼 문장).
-- 힌트: 상대 질문에 대한 긍정 답 1개와 거절 답 1개. AI 답변과 함께 미리 받아 두고, 고르면 들려준 뒤 따라 말하게 한다.
-- 콘텐츠: AI가 초안을 만들고 관리자가 고친다. ai_locked 챕터는 관리자가 넣은 문장만 쓰고 AI가 교리 문장을 만들지 않는다.
+- 힌트: 상대 말에 이어서 할 수 있는 답 예시 2개 (예/아니오 질문이면 긍정 1개, 거절 1개). AI 답변과 함께 미리 받아 두고, 고르면 들려준 뒤 따라 말하게 한다.
+- 콘텐츠: AI가 초안을 만들고 관리자가 고친다. ai_locked(잠금) 챕터에서 AI는 교리 내용을 챕터 문장으로만 말하고 새로 만들지 않는다. 인사와 짧은 대답은 써도 된다.
+- 후리가나 원칙 (2026-11-23 관리자): 앱의 모든 한자에 후리가나를 단다. 일본어 아래에는 한글 발음과 뜻을 보여 준다. 히라가나 읽기 줄은 따로 두지 않는다.
 - 화면 원칙: 모바일 우선, 본문 18px 이상, 버튼 높이 48px 이상, 한 화면에 주요 버튼 하나, 안내 문구는 한국어, 아바타 없음.
 - 스택: Next.js + Vercel, Supabase(Step 5부터), Claude API(대화 claude-haiku-5-5, 콘텐츠 초안 claude-sonnet-5-5), 브라우저 Web Speech API(인식 ja-JP, 읽어주기 speechSynthesis).
 - 테이블: themes, chapters, items, scenarios, users, progress, sessions, messages, mistakes.
@@ -51,7 +53,7 @@
 - 출처: https://platform.claude.com/docs/en/about-claude/models/overview , https://platform.claude.com/docs/en/about-claude/pricing
 
 ## 환경변수
-- .env.local.example에는 이름만 적는다: ANTHROPIC_API_KEY, ACCESS_CODE.
+- .env.local.example에는 이름만 적는다: ANTHROPIC_API_KEY, ACCESS_CODE, OPENAI_API_KEY(음성 인식, 2026-11-29 추가. 비우면 브라우저 음성 인식).
 - 실제 값은 .env.local에만 둔다. 값은 내가 직접 넣는다.
 - .gitignore의 `.env*` 규칙 때문에 .env.local은 git에 올라가지 않는다. 예시 파일만 `!.env.local.example` 규칙으로 올린다.
 
@@ -63,12 +65,12 @@
 
 ## 기술 메모
 - Next.js 16.4.6 (App Router, Turbopack), React 19.3, TypeScript, Tailwind CSS 4.3, ESLint 9, @anthropic-ai/sdk 1.10(공식 SDK), zod 4(형식 검사).
-- 튜터 호출은 lib/tutor.ts(서버 전용)에서만 한다. tutor.md의 "=== 시작 ===" ~ "=== 끝 ===" 사이를 시스템 프롬프트로 쓰고 [테스트] 부분은 보내지 않는다. 입력 변수 6개는 태그로 묶어 사용자 메시지로 보낸다. 개발 모드에서는 요청마다 tutor.md를 다시 읽는다.
+- 튜터 호출은 lib/tutor.ts(서버 전용)에서만 한다. tutor.md의 "=== 시작 ===" ~ "=== 끝 ===" 사이를 시스템 프롬프트로 쓰고 [테스트] 부분은 보내지 않는다. 입력 변수는 태그로 묶어 사용자 메시지로 보낸다 (goal·steps·examples는 있는 챕터만). 개발 모드에서는 요청마다 tutor.md를 다시 읽는다.
 - 튜터 답 형식은 structured outputs(output_config.format + zodOutputFormat)로 보장한다. 거절(refusal)을 먼저 확인하고, 형식이 깨지면(길이 초과 등) 한 번만 다시 요청한다. effort는 medium이다(2026-11-19 /lab에서 low와 비교: 규칙을 더 잘 지키고, 응답은 평균 약 4.7초).
 - Anthropic 클라이언트는 공식 주소(baseURL)와 authToken: null을 고정한다. Claude 데스크톱 앱 안에서 켠 개발 서버에는 앱의 ANTHROPIC_* 환경변수가 섞여, 키가 맞아도 401이 났었다.
 - 접속 코드 잠금: proxy.ts + lib/access.ts. NODE_ENV=production(배포, npm run start)에서만 잠근다. 쿠키 nt_access에는 코드 자체가 아니라 코드로 만든 HMAC 확인값을 180일 저장한다. ACCESS_CODE가 비면 전부 막는다. API 라우트 안에서도 다시 확인한다.
-- 배포 결과에 docs/prompts/가 들어가도록 next.config.ts의 outputFileTracingIncludes에 넣어 두었다.
-- /lab 테스트 3번(교리 잠금)의 문장은 교리 내용이 없는 임시 문장이다(app/lab/test-cases.ts). 관리자가 실제 문장을 주면 바꾼다.
+- 배포 결과에 docs/prompts/, docs/scripts/, kuromoji 사전이 들어가도록 next.config.ts의 outputFileTracingIncludes에 API별로 넣어 두었다.
+- /lab 테스트 6번(교리 잠금)은 "유월절 이야기" 챕터 문장을 쓴다(app/lab/test-cases.ts). 챕터 문장 밖의 문장에 교리 낱말이 있으면 "확인 필요"로 표시한다.
 - next.config.ts에 cacheComponents와 partialPrefetching이 켜져 있다 (create-next-app 기본값). 데이터를 읽는 코드는 node_modules/next/dist/docs/01-app/01-getting-started/08-caching.md를 보고 쓴다.
 - 주소 값(params)을 읽는 화면은 그 부분을 Suspense 안에서 읽고, 그 화면으로 가는 Link에는 prefetch를 켠다 (화면 전환이 바로 되게. instant-navigation.md 참고).
 - 화면은 테마·챕터·카드를 lib/content.ts의 함수로만 읽는다. 지금은 lib/sample-data.ts(themes, chapters, items 표 모양)를 읽고, Step 5에서 이 파일만 Supabase로 바꾼다.
@@ -78,7 +80,10 @@
 ## 선교 콘텐츠 메모
 - 이 교회는 토요일(안식일)에 예배한다. 일요일 예배 표현은 쓰지 않는다 (tutor.md 예시와 /lab 테스트도 토요일).
 - tutor.md [규칙]에 "선교 상황극에서 예배는 토요일이다. 일요일 예배를 권하지 않는다."를 넣었다 (2026-11-20). "토요일은 일이 있어요" 시험에서 넣기 전 5번 중 3번 일요일을 권했고, 넣은 뒤 10번 중 0번이었다.
-- 교리 문장은 "우리 교회 성경진리"(ai_locked) 챕터에만 넣고, 그 챕터는 관리자가 채운다. 다른 챕터에는 교리 문장을 넣지 않는다.
+- 교리 문장은 잠금(ai_locked) 챕터에만 넣는다. 잠금이 아닌 챕터에는 교리 문장을 넣지 않는다. "우리 교회 성경진리" 챕터는 관리자가 채운다.
+- tutor.md [규칙]의 잠금 문장을 "교리 내용은 chapter_items의 문장만 쓰고 … 인사와 짧은 대답 같은 일상 표현은 써도 된다"로 바꿨다 (2026-11-22, 관리자 허락). 잠금 챕터에서도 상대역으로 대답할 수 있게 하려고.
+- tutor.md [처리 단계] 2번을 "chapter_items는 학습자가 연습하는 말이다 … 네가 대신 말하지 않는다"로 바꿨다 (2026-11-23, 관리자 허락). AI(상대)가 성도 대사를 대신 말해서. 시험: 선교 7챕터 42번 중 챕터 문장을 쓴 AI 말 16 → 8 (남은 것은 대부분 학습자가 답하게 묻는 질문).
+- 상황극은 lib/sample-data.ts의 SCENARIOS(scenarios 표 모양). 누가 먼저 말하는지(first_speaker), 내가 먼저면 첫 문장 카드(opening_item_id), 시작할 때 고르는 상대 반응(reactions: 수락/거절)을 적는다.
 - 선교 문장·뜻·한글 발음은 ~/Desktop/jlpt-n2-game의 교회 선교 자료(공주 이미지들/300문장.txt, 5분스피치.txt, src/data/mission.js, mission-vocab.js)를 그대로 쓴다. 2026-11-19 관리자가 사용을 허락했다.
 - 단어 한글 발음은 jlpt-n2-game의 src/engine/romaji.js(kanaToKorean) 규칙으로 만든다. 문장은 조사(は→와 등)를 틀리게 읽어서 이 규칙을 쓰지 않고, 사람이 적은 발음을 쓴다.
 - 글씨 크기: html 기본 글씨를 18px(112.5%)로 두고 크기는 rem 단위로 정한다. 본문은 text-base(18px) 이상, 버튼은 min-h-12(약 54px) 이상으로 만든다.
@@ -90,4 +95,40 @@
 - 통과 기준 80%와 넘어가기까지 실패 3번은 lib/settings.ts에서 바꾼다.
 - kuromoji 사전(약 17MB)은 next.config.ts의 serverExternalPackages와 outputFileTracingIncludes("/api/speak/check")로 배포 결과에 넣는다.
 - 음성 인식은 lib/speech-recognition.ts(ja-JP, 후보 3개). 카카오톡·네이버·인스타그램 같은 앱 안 브라우저나 인식이 안 되는 브라우저는 "크롬이나 사파리로 열어 주세요" 안내와 글자 입력칸을 보여 준다.
+- kuromoji가 틀리게 읽는 낱말(過越祭→かえつさい, 日本→にっぽん, 七日目, 何です, 숫자+分)은 lib/reading.ts의 READING_FIXES 등에서 고친다. 카드를 더하면 모든 문장의 ja를 판정 API에 넣어 일치율 100%가 나오는지 확인한다.
 - 말한 소리는 저장하지 않는다. 인식은 브라우저(구글·애플) 서버가 처리한다고 화면에 알린다.
+
+## AI 대화 (Step 4) 메모
+- 화면 app/chapters/[chapterId]/talk, API app/api/talk. 화면은 챕터 id, 고른 상대 반응, 최근 대화 10개, 내 말만 보낸다. 상황극과 챕터 문장은 서버(lib/talk.ts)가 채운다.
+- lib/talk.ts가 상황 설명에 "너는 상대 역할로만 말한다", 잠금 챕터에는 "교리 낱말이 든 말은 chapter_items 문장을 그대로 쓴다"를 붙이고, 챕터 문장은 "일본어 [읽기] (뜻)"으로 보낸다. AI 읽기 줄의 過越祭 오독은 fixReplyReadings로 고친다.
+- 힌트는 AI 답과 함께 받은 것만 쓴다(추가 호출 없음). 힌트 따라 말하기는 /api/speak/check에 target_ja로 보내고, 서버가 같은 방법으로 읽기를 만들어 비교한다.
+- 후리가나와 한글 발음은 lib/furigana.ts(서버 전용)가 만든다. 카드는 사람이 적은 읽기를 한자에 나눠 붙이고(사전 분할이 같으면 사전 분할), AI 말·내 말은 kuromoji로 만든다. 사전 오독 낱말은 FIXED_WORDS. 한글 발음 규칙은 lib/korean-pron.ts(jlpt-n2-game romaji.js를 옮김). 화면은 components/JaRuby.tsx.
+- 대화를 자연스럽게 (2026-11-23 관리자 허락): 관리자 대화에서 상대가 학습자 말(「時間はありますか」)을 거꾸로 묻고, 매번 예/아니오 질문만 하고, 끝없이 「始めましょうか」를 되풀이했다. 그래서
+  - 상황극(SCENARIOS)에 goal(대화 목표)과 steps(장면 순서)를 더했다. lib/talk.ts의 buildGoalText가 고른 반응("정해진 반응은 거절이다")을 goal 맨 앞에 적는다 (상황 설명 끝에만 적었을 때 거절인데 수락한 적이 있다).
+  - tutor.md 답 형식: plan_ko(이번에 할 일, 맨 앞) → reply → hints {a, b}(답 예시 2개) → done(목표 결과가 나오면 true). goal이 없으면 done은 false. 화면은 done이면 "대화 목표를 이뤘어요"와 [마무리]를 보여 준다.
+  - 상황극 대본: docs/scripts/<챕터 id>.md (사람이 읽는 표). lib/scripts.ts가 "학습자:/상대:" 줄로 바꿔 <examples>로 보낸다. 대본 제목의 (수락)/(거절)로 고른 반응에 맞는 대본만 보낸다. 상황극 11개 모두 대본이 있다 (첫 만남과 발표 부탁 5개, 나머지 2~3개. 2026-11-29 Claude 초안, 관리자 확인 전). 잠금 챕터 대본은 교리 문장을 카드 문장으로만 쓰고, 상대 말에는 교리 설명을 넣지 않는다. 반응이 없는 상황극은 대본 제목에 "수락/거절"을 쓰지 않는다.
+  - 시험 결과는 docs/PLAN.md Step 4 완료 조건에 적었다.
+- 교정은 보낸 뒤 카드로 보여 준다 (2026-11-29 관리자가 맥스AI 방식으로 바꿈. 처음에는 보내기 전 확인이었다): 말하거나 적으면 바로 보내고, /api/talk/check(docs/prompts/check.md, effort low, 약 1~2초)가 한국어 뜻과 고친 문장을 준다. 내 말풍선 아래에 "교정할 내용이 없어요" 또는 교정 카드(내가 말한 문장 / 고친 문장 / AI 피드백 + [듣기][따라 말하기])를 보여 준다. 따라 말하기는 연습이라 맞아도 보내지 않는다. AI에게는 check가 끝난 뒤 고친 문장을 보낸다. 튜터 답에는 user_ko·correction이 없다. 문장부호·띄어쓰기만 다른 교정은 lib/talk.ts에서 뺀다. 고친 문장은 틀린 곳만 고치게 했다 (처음에는 「あの、すみません」과 「わたしたち」를 빼고 카드 문장으로 바꿔 버렸다).
+- /lab: tutor 시험(/api/tutor)과 check 시험(/api/check)을 함께 한다 (app/lab/test-cases.ts, 8개. 7번은 잘못 들린 낱말, 8번은 한국어 질문).
+- 잘못 들린 말 추측 (2026-11-29 관리자 요청): 음성 인식이 「信仰生活」을 「進行性課長」으로 듣자, check가 엉뚱한 카드 문장(「バプテスマは水で受けます」)으로 바꿔치기했다. 원인은 "ai_locked면 교리는 카드 문장으로만 고친다" 규칙. 그래서 check.md를 "하려던 말을 소리가 비슷하고 문맥에 맞는 낱말로 추측해, 내 말을 바탕으로 고친다. 카드 문장으로 바꿔치기하지 않는다. 카드 문장과 다르다는 이유로 고치지 않는다"로 바꿨다 (관리자 요청이라 잠금 챕터에서도 학습자 말의 뜻을 지켜 고친다. 새 교리를 더하지는 않는다). 시험 18번 중 18번 통과. 고친 문장이 있으면 AI에게는 고친 문장을 보낸다 (TalkClient의 aiText). 그대로 보내면 AI가 "잘 모르겠어요"라고만 했다.
+- Windows Git Bash에서 curl로 일본어를 보내면 글자가 깨져 AI가 "잘 알아듣지 못했어요"라고 한다. API 시험은 node fetch로 한다.
+- Claude 호출은 lib/tutor.ts의 runTutor(tutor.md)와 runCheck(check.md)뿐이다. 둘 다 runStructured로 같은 방식(형식 보장, 거절 확인, 한 번 다시 요청)을 쓴다.
+- 대화 화면(2026-11-29 맥스AI 본뜸, 관리자가 고른 것): 위에 뒤로·제목·설정(톱니: 한글 발음/자동 듣기) 띠와 대화 목표 장면 진행 막대(튜터 답의 step, 상황극 steps 수). 상대 말풍선은 왼쪽에 "日" 글자 동그라미와 상대 역할 이름 (아바타 없음 원칙은 그대로, 그림 대신 글자). 내 말풍선은 오른쪽 보라색. 힌트는 마이크 위 "이렇게 대답해 보세요!" 카드(새 AI 말마다 펼침, X로 닫고 말풍선의 [힌트]로 다시 엶). 아래 띠는 왼쪽 [한국어], 가운데 큰 마이크, 오른쪽 [글자]. 포인트 색은 보라색(violet). 학습 점수·북마크·남은 시간은 저장이 필요해서 Step 5·8에서 한다.
+- 한국어로 말하기 (2026-11-29 관리자 요청): ja-JP 인식으로 한국어를 말하면 「Gmail 版の番号」처럼 엉터리가 되어서, [한국어]를 켜면 lib/speech-recognition.ts의 listenOnce("ko-KR")로 듣는다. 한국어(한글이 든 말, 글자로 적어도 같음)는 check.md가 이 상황에 맞는 일본어로 옮기고, 화면은 "일본어로는 이렇게 말해요" 카드에 그 일본어(후리가나·발음)와 [듣기][따라 말하기]를 보여 준다. AI에게는 옮긴 일본어를 바로 보낸다 (따라 말해야 보내지게 하지 않는다, 2026-11-29 관리자 결정).
+- 내 말의 후리가나·발음은 /api/describe(AI 안 부름). 한국어 말에는 붙이지 않는다.
+- 녹음 방식 (2026-11-29 관리자 요청): 누르면 듣기 시작, 가운데 버튼을 다시 누르면 끝. 잠깐 쉬어도 끊기지 않는다. 듣는 동안 왼쪽 [취소](버림), 오른쪽 [다시](버리고 처음부터). 브라우저 인식은 lib/speech-recognition.ts의 listenUntilStopped(continuous, 브라우저가 스스로 멈추면 다시 켠다, 60초까지). 말하기 Step 3 화면은 그대로 listenOnce.
+- 서버 음성 인식 (2026-11-29 관리자 결정): .env.local에 OPENAI_API_KEY가 있으면 대화 화면은 lib/recorder.ts(MediaRecorder, webm/mp4 자동 선택, 60초까지)로 녹음해 /api/transcribe로 보낸다. 모델은 OpenAI gpt-transcribe(1분 $0.0045), languages[]=ja·ko, keywords[]=챕터 단어, 일본어 prompt. 한국어·일본어를 섞어 말해도 되고 [한국어] 버튼이 없다. 녹음은 저장하지 않는다. gpt-4o-mini-transcribe·whisper-1은 2027-02-26에 끝나서 쓰지 않는다. 출처: https://developers.openai.com/api/docs/models/gpt-transcribe , https://developers.openai.com/api/docs/guides/speech-to-text . 키가 없으면 501을 돌려주고, 화면은 브라우저 음성 인식과 [한국어] 버튼을 쓴다. 2026-11-29 시험(PC 음성으로 만든 소리): 일본어, 한국어, 「あの、すみません。」+한국어 섞인 말 모두 바르게 인식(약 1.5초). 過越祭도 바르게 나오고, 잘못 들려도 check가 고친다. 키가 없거나 크레딧이 없으면 OpenAI가 429를 준다 (서버 기록에 이유가 남는다). serverStt는 화면을 만들 때 OPENAI_API_KEY가 있는지로 정해서, 배포 환경변수에도 넣어야 한다.
+- 상대가 학습자 카드 문장을 말하지 않게 (2026-11-29): tutor.md 처리 단계 4에 "chapter_items는 학습자가 연습하는 말이다. 너는 그 문장을 말하지 않는다"를 다시 넣었다 (11-23에 넣었던 규칙이 프롬프트를 다시 쓰면서 빠졌었다). /api/talk는 상대 말에 카드 문장(6글자 이상)이 있으면 note를 붙여 한 번 다시 요청한다 (lib/talk.ts findLearnerLine). 시험 6번 대화에서 0번.
+- 힌트(답 예시)는 상대 질문에 맞는 대답부터 만든다 (2026-11-29): "어디"면 장소, "얼마나"면 시간. 카드 문장은 그 질문의 답일 때만 쓴다. 이미 말한 사실에 "いいえ" 답을 만들지 않는다.
+- 맥스AI 가이드 반영 (2026-11-29 관리자가 질문에 답해 정함):
+  - 메아리 코칭: AI에게 고친 문장(user_text)과 내가 실제로 한 말(user_original)을 함께 보낸다. tutor.md 처리 단계 3에서 자연스러울 때만 바른 표현으로 되받아 말한다 (잘못 들린 낱말, 질문, 한국어일 때는 하지 않는다). 시험 8번 중 4번 메아리, 억지 메아리 0번.
+  - 한국어 질문: check.md가 kind를 정한다 (say: 상대에게 하는 말 / ask: "~는 일본어로 뭐야?"). ask면 상대에게 보내지 않고 "선생님" 카드(일본어, 설명, [듣기][따라 말하기 → 맞게 말하면 상대에게 보냄])를 보여 준다. ask는 AI 대화 기록과 내 말 수에서 뺀다. 시험 6번 중 6번 맞게 구분.
+  - 듣기 속도: ⚙ 설정의 [느리게 0.75 / 보통 0.9 / 빠르게 1.1]. lib/prefs.ts useChoicePref, 키 nt_speech_rate, lib/speech.ts가 읽을 때마다 본다 (모든 화면에 적용).
+  - 튜터 모습: 글자 동그라미 유지 (아바타 없음 원칙 그대로). 이름 옆에 "생각하는 중… / 말하는 중 / 듣고 있어요" 표시 (lib/speech.ts useSpeaking).
+  - 학습 리포트: [마무리]를 누르면 /api/talk/report(docs/prompts/report.md, effort low)가 AI 총평 3문장, 잘한 표현(내 말 번호 최대 2개), 다음에 해 볼 것을 준다. 다시 말해 볼 문장은 화면이 교정 카드에서 모은다. 아무것도 저장하지 않는다 (저장·단어장은 Step 5·8). 잘못 들린 낱말은 실수로 평가하지 않게 했다.
+  - 그대로 두기로 한 것: 상대 목소리는 브라우저 음성 (휴대폰에서 써 보고 다시 정함), 저장소는 Step 5에서 Supabase·Firebase 무료 조건을 공식 문서로 비교해 정함, LLM은 Claude 유지.
+  - 나중에 할 일: 자유 대화(MATE) 모드 (docs/PLAN.md "다음에 할 일")
+- 한글 발음·자동 듣기 설정은 lib/prefs.ts(이 기기 localStorage, 막히면 이번 방문만). 대화 내용은 저장하지 않는다.
+- 브라우저 음성은 Google 日本語 → Natural/Online → 향상된 음성 → Kyoko 순으로 고른다 (lib/speech.ts PREFERRED_VOICES).
+- 소리로 읽을 때 틀리는 낱말은 lib/speech.ts의 SPEECH_FIXES(過越祭 → すぎこしさい)에 더한다.
+- lib/settings.ts를 고친 뒤 개발 서버가 새 값을 못 읽은 적이 있다(2026-11-23). 이상하면 개발 서버를 껐다 켠다.

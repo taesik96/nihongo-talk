@@ -7,7 +7,8 @@
 //  - 카카오톡 같은 앱 안 브라우저는 기능이 있어도 마이크 권한 때문에 실패하는 일이 많아 따로 안내한다.
 
 type RecognitionAlternative = { transcript: string };
-type RecognitionEvent = { results: ArrayLike<ArrayLike<RecognitionAlternative>> };
+type RecognitionResultLike = ArrayLike<RecognitionAlternative> & { isFinal?: boolean };
+type RecognitionEvent = { results: ArrayLike<RecognitionResultLike>; resultIndex?: number };
 type RecognitionErrorEvent = { error: string };
 
 interface RecognitionLike {
@@ -20,6 +21,7 @@ interface RecognitionLike {
   onend: (() => void) | null;
   start(): void;
   stop(): void;
+  abort?(): void;
 }
 
 type RecognitionConstructor = new () => RecognitionLike;
@@ -76,19 +78,22 @@ function toFailure(error: string): ListenFailure {
   }
 }
 
+/** 듣는 말: 일본어(기본) 또는 한국어. 한국어는 AI 대화에서 "한국어로 말하기"를 켰을 때만 쓴다 (2026-11-29). */
+export type ListenLang = "ja-JP" | "ko-KR";
+
 /**
- * 일본어 한 문장을 듣는다. 말이 끝나면 저절로 멈춘다.
+ * 한 문장을 듣는다 (기본 일본어). 말이 끝나면 저절로 멈춘다.
  * stop()을 부르면 지금까지 들은 것으로 끝낸다.
  * 반드시 버튼을 누른 순간(사용자 동작) 안에서 불러야 마이크가 켜진다.
  */
-export function listenOnce(): { result: Promise<ListenResult>; stop: () => void } {
+export function listenOnce(lang: ListenLang = "ja-JP"): { result: Promise<ListenResult>; stop: () => void } {
   const Recognition = getRecognitionConstructor();
   if (!Recognition) {
     return { result: Promise.resolve({ ok: false, reason: "not-supported" }), stop: () => {} };
   }
 
   const recognition = new Recognition();
-  recognition.lang = "ja-JP";
+  recognition.lang = lang;
   recognition.continuous = false;
   recognition.interimResults = false;
   recognition.maxAlternatives = 3; // 후보 여러 개 중 가장 비슷한 것으로 판정한다
@@ -129,6 +134,134 @@ export function listenOnce(): { result: Promise<ListenResult>; stop: () => void 
       } catch {
         // 이미 끝났으면 무시한다.
       }
+    },
+  };
+}
+
+/**
+ * 누르면 듣기 시작하고, stop()을 부를 때까지 계속 듣는다 (2026-11-29 관리자 요청).
+ * 말하다가 잠깐 쉬어도 끊기지 않게, 브라우저가 스스로 멈추면 다시 켠다.
+ * cancel()은 들은 것을 버린다. 들은 조각들을 이어 붙여 한 문장으로 돌려준다.
+ * 반드시 버튼을 누른 순간(사용자 동작) 안에서 불러야 마이크가 켜진다.
+ */
+export function listenUntilStopped(lang: ListenLang = "ja-JP"): {
+  result: Promise<ListenResult>;
+  stop: () => void;
+  cancel: () => void;
+} {
+  const Recognition = getRecognitionConstructor();
+  if (!Recognition) {
+    return { result: Promise.resolve({ ok: false, reason: "not-supported" }), stop: () => {}, cancel: () => {} };
+  }
+
+  const MAX_MS = 60_000;
+  const MAX_RESTARTS = 30;
+  /** 인식기마다 확정된 조각(후보 목록)을 순서대로 모은다 */
+  const sessions: string[][][] = [];
+  let current: RecognitionLike | null = null;
+  let userStopped = false;
+  let cancelled = false;
+  let fatal: ListenFailure | null = null;
+  let restarts = 0;
+  let done = false;
+  let resolveResult: (value: ListenResult) => void = () => {};
+  const result = new Promise<ListenResult>((resolve) => {
+    resolveResult = resolve;
+  });
+
+  const joiner = lang === "ko-KR" ? " " : "";
+  const finish = (value: ListenResult) => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    resolveResult(value);
+  };
+  const collected = (): ListenResult => {
+    const segments = sessions.flat().filter((alts) => alts.length > 0);
+    if (segments.length === 0) return { ok: false, reason: "no-speech" };
+    const best = segments.map((alts) => alts[0]).join(joiner).trim();
+    // 조각이 하나뿐이면 다른 후보도 함께 돌려준다 (따라 말하기 판정에서 가장 비슷한 것을 고른다).
+    const candidates = segments.length === 1 ? segments[0] : [best];
+    return { ok: true, candidates };
+  };
+
+  function startOne() {
+    const recognition = new Recognition!();
+    recognition.lang = lang;
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 3;
+    const mine: string[][] = [];
+    sessions.push(mine);
+
+    recognition.onresult = (event) => {
+      // 같은 결과가 여러 번 올 수 있어서(안드로이드 크롬) 순서 번호 자리에 덮어쓴다.
+      for (let i = event.resultIndex ?? 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        if (res.isFinal === false) continue;
+        const alts: string[] = [];
+        for (let j = 0; j < res.length; j++) {
+          const text = res[j]?.transcript?.trim();
+          if (text) alts.push(text);
+        }
+        mine[i] = alts;
+      }
+    };
+    recognition.onerror = (event) => {
+      // 소리가 없어서 멈춘 것은 다시 켜면 된다.
+      if (event.error === "no-speech" || event.error === "aborted") return;
+      fatal = toFailure(event.error);
+    };
+    recognition.onend = () => {
+      if (cancelled) return finish({ ok: false, reason: "aborted" });
+      if (fatal) return finish(collected().ok ? collected() : { ok: false, reason: fatal });
+      if (userStopped || restarts >= MAX_RESTARTS) return finish(collected());
+      // 잠깐 쉬어서 브라우저가 멈췄다: 다시 켜서 계속 듣는다.
+      restarts++;
+      try {
+        startOne();
+      } catch {
+        finish(collected());
+      }
+    };
+    current = recognition;
+    recognition.start();
+  }
+
+  const timer = setTimeout(() => {
+    userStopped = true;
+    try {
+      current?.stop();
+    } catch {
+      finish(collected());
+    }
+  }, MAX_MS);
+
+  try {
+    startOne();
+  } catch {
+    finish({ ok: false, reason: "other" });
+  }
+
+  return {
+    result,
+    stop: () => {
+      userStopped = true;
+      try {
+        current?.stop();
+      } catch {
+        finish(collected());
+      }
+    },
+    cancel: () => {
+      cancelled = true;
+      try {
+        if (current?.abort) current.abort();
+        else current?.stop();
+      } catch {
+        // 이미 끝났으면 무시한다.
+      }
+      finish({ ok: false, reason: "aborted" });
     },
   };
 }

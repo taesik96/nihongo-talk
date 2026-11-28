@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getAllChapters, getChapter, getItems, getTheme } from "@/lib/content";
+import { withRuby } from "@/lib/furigana";
 import { BACK_LINK } from "@/lib/ui";
 import SpeakPractice from "./SpeakPractice";
 
@@ -40,7 +41,7 @@ async function SpeakContent({ params }: Pick<PageProps<"/chapters/[chapterId]/sp
 
   const [theme, items] = await Promise.all([getTheme(chapter.theme_id), getItems(chapter.id)]);
   // 말하기는 문장만 연습한다 (짧은 단어는 음성 인식이 엇갈리기 쉽다).
-  const sentences = items.filter((item) => item.kind === "sentence");
+  const sentences = await withRuby(items.filter((item) => item.kind === "sentence"));
   const backHref = `/themes/${chapter.theme_id}`;
 
   return (
@@ -51,7 +52,7 @@ async function SpeakContent({ params }: Pick<PageProps<"/chapters/[chapterId]/sp
       <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
 
       {sentences.length > 0 ? (
-        <SpeakPractice items={sentences} backHref={backHref} />
+        <SpeakPractice items={sentences} backHref={backHref} talkHref={`/chapters/${chapter.id}/talk`} />
       ) : (
         <p className="mt-8 rounded-2xl bg-stone-100 px-5 py-4 text-base text-stone-700">
           아직 준비 중인 챕터예요. 관리자가 문장을 넣으면 열려요.

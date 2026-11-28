@@ -16,13 +16,16 @@ const Kuroshiro = interopDefault(KuroshiroImport);
 const KuromojiAnalyzer = interopDefault(KuromojiAnalyzerImport);
 
 let kuroshiroReady: Promise<InstanceType<typeof Kuroshiro>> | null = null;
+let analyzerInstance: InstanceType<typeof KuromojiAnalyzer> | null = null;
 
 /** 사전은 서버가 처음 판정할 때 한 번만 읽는다 (약 0.2초). */
 function getKuroshiro() {
   if (!kuroshiroReady) {
     kuroshiroReady = (async () => {
       const kuroshiro = new Kuroshiro();
-      await kuroshiro.init(new KuromojiAnalyzer());
+      const analyzer = new KuromojiAnalyzer();
+      await kuroshiro.init(analyzer);
+      analyzerInstance = analyzer;
       return kuroshiro;
     })();
     // 읽기에 실패하면 다음 요청에서 다시 시도한다.
@@ -33,6 +36,12 @@ function getKuroshiro() {
   return kuroshiroReady;
 }
 
+/** 형태소 분석기 (후리가나·한글 발음을 만들 때 쓴다). 판정과 같은 사전을 쓴다. */
+export async function getAnalyzer() {
+  await getKuroshiro();
+  return analyzerInstance!;
+}
+
 /** 비교할 때 무시하는 글자: 공백과 문장부호 */
 const IGNORED = /[\s、。，．,.!！?？…・「」『』（）()〜~：:；;"'“”‘’]/g;
 
@@ -41,9 +50,43 @@ export function katakanaToHiragana(text: string): string {
   return text.replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
 }
 
+/**
+ * 둘 다 맞는 읽기를 하나로 맞춘다 (목표 읽기와 들린 말 양쪽에 똑같이 쓴다).
+ * 10분은 「じっぷん」과 「じゅっぷん」 둘 다 쓴다.
+ */
+const SAME_READINGS: [RegExp, string][] = [[/じっぷん/g, "じゅっぷん"]];
+
 /** 비교용 읽기: 전각/반각을 맞추고, 가타카나를 히라가나로, 공백과 문장부호를 지운다. */
 export function normalizeReading(text: string): string {
-  return katakanaToHiragana(text.normalize("NFKC")).replace(IGNORED, "");
+  let out = katakanaToHiragana(text.normalize("NFKC")).replace(IGNORED, "");
+  for (const [pattern, replacement] of SAME_READINGS) out = out.replace(pattern, replacement);
+  return out;
+}
+
+/**
+ * 사전(IPADIC)이 이 앱의 문장에서 틀리게 읽는 낱말. 변환 전에 읽기로 바꿔 둔다.
+ * 2026-11-22 선교 문장 35개를 검사해서 찾았다. 새 문장에서 또 나오면 여기에 더한다.
+ */
+const READING_FIXES: [RegExp, string][] = [
+  [/過越祭/g, "すぎこしさい"], // 사전: かえつさい
+  // 음성 인식이 유월절을 모르는 말로 적는 경우 (2026-11-22 관리자가 「過ぎ越しサイン」으로 들린 것을 알려 줌)
+  [/(過ぎ越し|過越し|すぎこし|スギコシ)(サイン|さいん|祭|際|さい|サイ)/g, "すぎこしさい"],
+  [/過越/g, "すぎこし"],
+  [/日本/g, "にほん"], // 사전: にっぽん (둘 다 맞지만 문장은 にほん으로 적는다)
+  [/七日目/g, "なのかめ"], // 사전: ななにちめ
+  [/何(です|でしょう)/g, "なん$1"], // 사전: なにです
+];
+
+const KANA_DIGITS = ["", "いち", "に", "さん", "よん", "ご", "ろく", "なな", "はち", "きゅう"];
+const MINUTE_ENDINGS = ["", "いっぷん", "にふん", "さんぷん", "よんぷん", "ごふん", "ろっぷん", "ななふん", "はっぷん", "きゅうふん"];
+
+/** 「10分」처럼 숫자로 적힌 분을 읽기로 바꾼다. 한자로 바꾸면 「十分(じゅうぶん, 충분히)」으로 읽혀 버린다. */
+function minutesReading(value: number): string | null {
+  if (value <= 0 || value >= 100) return null;
+  const tens = Math.floor(value / 10);
+  const ones = value % 10;
+  const tensPart = tens === 0 ? "" : (tens === 1 ? "" : KANA_DIGITS[tens]) + (ones === 0 ? "じゅっぷん" : "じゅう");
+  return tensPart + (ones === 0 ? "" : MINUTE_ENDINGS[ones]);
 }
 
 const KANJI_DIGITS = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
@@ -69,9 +112,11 @@ function toKanjiNumber(value: number): string {
 /** 인식된 문장을 비교용 히라가나 읽기로 바꾼다. */
 export async function toHiragana(text: string): Promise<string> {
   const kuroshiro = await getKuroshiro();
-  const prepared = text
+  let prepared = text
     .normalize("NFKC")
+    .replace(/(\d+)分/g, (whole, digits: string) => minutesReading(Number(digits)) ?? whole)
     .replace(/\d+/g, (digits) => toKanjiNumber(Number(digits)));
+  for (const [pattern, replacement] of READING_FIXES) prepared = prepared.replace(pattern, replacement);
   const converted = await kuroshiro.convert(prepared, { to: "hiragana" });
   return normalizeReading(converted);
 }

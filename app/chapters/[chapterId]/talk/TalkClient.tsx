@@ -1,0 +1,1561 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import JaRuby from "@/components/JaRuby";
+import { useBooleanPref, useChoicePref } from "@/lib/prefs";
+import type { JaDisplay } from "@/lib/ruby";
+import { SPEAK_PASS_RATIO, TALK_RECENT_MESSAGES, TALK_TURNS_BEFORE_FINISH } from "@/lib/settings";
+import { SPEECH_RATE_KEY, SPEECH_RATES, speakJa, stopSpeaking, useJapaneseVoice, useSpeaking, type SpeechRate } from "@/lib/speech";
+import { canRecord, fileNameFor, RecordError, startRecording, type RecordFailure } from "@/lib/recorder";
+import { canRecognize, listenUntilStopped, type ListenFailure, type ListenLang } from "@/lib/speech-recognition";
+import { FOCUS_RING, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
+
+// AI 대화 화면 (레슨 ③). AI 호출은 서버(/api/talk, /api/talk/check)에서만 한다.
+// 대화 내용은 이 화면에만 있고 저장하지 않는다 (저장은 Step 5부터).
+// 일본어는 모두 후리가나를 달고, 아래에 한글 발음과 뜻을 보여 준다 (2026-11-23 관리자 원칙).
+// 2026-11-29 관리자 요청으로 맥스AI(AI 영어 회화 앱)를 본떠 바꿨다:
+//  - 아래 가운데 큰 마이크, 왼쪽 [한국어], 오른쪽 [글자] 버튼
+//  - 말하면 바로 보내고, 내 말 아래에 교정 카드(내가 말한 문장 / 고친 문장 / AI 피드백)
+//  - "이렇게 대답해 보세요!" 힌트 카드, 위쪽 대화 목표(장면) 진행 막대, 보라색 포인트
+//  - 한국어로 말하면 일본어로 옮겨 보내고, 그 일본어를 카드로 보여 준다
+
+type Sentence = { ja: string; reading: string; ko: string };
+
+type AiReply = {
+  /** AI가 이번에 할 일 (화면에는 보이지 않는다) */
+  plan_ko: string;
+  reply_ja: string;
+  reading: string;
+  reply_ko: string;
+  /** 답 예시 2개 */
+  hints: { a: Sentence; b: Sentence };
+  /** 지금 장면 번호 (진행 막대) */
+  step: number;
+  /** 대화 목표의 결과가 나와서 대화가 끝났으면 true */
+  done: boolean;
+};
+
+/** 서버가 붙여 주는 후리가나·한글 발음 */
+type AiDisplay = { reply: JaDisplay; a: JaDisplay; b: JaDisplay };
+
+type Correction = { corrected: string; reason_ko: string };
+
+type AiMessage = { id: number; role: "ai"; reply: AiReply; display: AiDisplay };
+
+type UserMessage = {
+  id: number;
+  role: "user";
+  /** 내가 말한(적은) 그대로 */
+  text: string;
+  /**
+   * AI에게 보내는 말. 고친 문장(한국어면 일본어로 옮긴 문장)이 있으면 그것을 보낸다.
+   * 음성 인식이 잘못 들은 말을 그대로 보내면 AI가 "잘 모르겠어요"라고만 했다 (2026-11-29).
+   */
+  aiText: string;
+  /** 한국어로 말했는지 */
+  korean: boolean;
+  display: JaDisplay | null;
+  ko: string;
+  correction: Correction | null;
+  correctionDisplay: JaDisplay | null;
+  /** 확인 중 / 끝 / 확인 실패 */
+  status: "checking" | "done" | "failed";
+  /** 고친 문장 따라 말하기 결과 */
+  practice: { ratio: number } | null;
+  /**
+   * say: 상대에게 한 말 / ask: "~는 일본어로 뭐야?" 같은 한국어 질문 (2026-11-29 관리자 결정).
+   * ask는 상대에게 보내지 않고 선생님 카드로 일본어를 알려 준다. AI에게 보내는 대화 기록에서도 뺀다.
+   */
+  kind: "say" | "ask";
+};
+
+/** 마무리 학습 리포트 (저장하지 않는다) */
+type Report =
+  | { status: "loading" }
+  | { status: "failed"; message: string }
+  | { status: "done"; summary: string[]; goodIds: number[]; tip: string };
+
+const SPEED_LABEL: Record<SpeechRate, string> = { "0.75": "느리게", "0.9": "보통", "1.1": "빠르게" };
+
+type Message = AiMessage | UserMessage;
+
+type Reaction = "accept" | "refuse";
+
+type Props = {
+  chapterId: string;
+  /**
+   * 서버 음성 인식(OpenAI gpt-transcribe)을 쓸 수 있는지 (.env.local에 OPENAI_API_KEY가 있으면 true).
+   * true면 한국어·일본어를 섞어 말해도 알아듣고 [한국어] 버튼이 없다. false면 브라우저 음성 인식을 쓴다.
+   */
+  serverStt: boolean;
+  chapterTitle: string;
+  backHref: string;
+  backLabel: string;
+  scenario: {
+    description_ko: string;
+    learner_role: string;
+    ai_role: string;
+    first_speaker: "ai" | "user";
+    has_reactions: boolean;
+    /** 장면 수 (진행 막대). 0이면 막대를 숨긴다. */
+    steps_total: number;
+  };
+  /** 내가 먼저 말하는 상황극의 첫 문장 */
+  opening: { ja: string; ko: string; display: JaDisplay } | null;
+};
+
+/**
+ * 따라 말하기 목표.
+ *  - send: 힌트나 첫 문장. 맞게 말하면 그 문장을 내 답으로 보낸다.
+ *  - practice: 교정 카드의 고친 문장. 맞게 말하면 연습 성공만 표시한다 (보내지 않는다).
+ */
+type FollowTarget = {
+  ja: string;
+  ko: string;
+  display: JaDisplay | null;
+  label: string;
+  mode: "send" | "practice";
+  messageId?: number;
+};
+
+/** 마이크 상태: 쉼 / 듣는 중 / 따라 말하기 판정 중 */
+/** 마이크 상태: 쉼 / 듣는 중(녹음 중) / 서버가 글자로 바꾸는 중 / 따라 말하기 판정 중 */
+type MicPhase = "idle" | "listening" | "transcribing" | "checking";
+
+const FAILURE_MESSAGE: Record<ListenFailure, string> = {
+  "not-supported":
+    "이 브라우저에서는 말하기(음성 인식)를 쓸 수 없어요. 크롬이나 사파리로 열어 주세요. 글자로 적어도 돼요.",
+  "not-allowed":
+    "마이크 사용이 막혀 있어요. 브라우저 설정에서 이 사이트의 마이크를 허용해 주세요. 글자로 적어도 돼요.",
+  "no-speech": "소리가 들리지 않았어요. 마이크 버튼을 누른 뒤 소리 내어 말해 주세요.",
+  "no-mic": "마이크를 찾지 못했어요. 마이크가 연결되어 있는지 확인해 주세요.",
+  network: "인터넷 연결이 불안정해서 알아듣지 못했어요. 잠시 뒤 다시 해 주세요.",
+  aborted: "말하기를 멈췄어요.",
+  other: "알아듣지 못했어요. 다시 해 주세요.",
+};
+
+const PASS_PERCENT = Math.round(SPEAK_PASS_RATIO * 100);
+const HANGUL = /[가-힣]/;
+
+function subscribeNothing() {
+  return () => {};
+}
+
+async function postJson(url: string, body: unknown): Promise<unknown> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const message =
+      data && typeof data === "object" && "error" in data && typeof data.error === "string"
+        ? data.error
+        : "잠시 문제가 생겼어요. 다시 시도해 주세요.";
+    throw new Error(message);
+  }
+  return data;
+}
+
+/* ---------------- 작은 그림(아이콘) ---------------- */
+
+function Icon({ children, className = "size-6" }: { children: ReactNode; className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className={`shrink-0 ${className}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {children}
+    </svg>
+  );
+}
+const ArrowLeftIcon = () => (
+  <Icon className="size-7">
+    <path d="M19 12H5M11 6l-6 6 6 6" />
+  </Icon>
+);
+const SettingsIcon = () => (
+  <Icon className="size-7">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+  </Icon>
+);
+const MicIcon = ({ className = "size-9" }: { className?: string }) => (
+  <Icon className={className}>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+  </Icon>
+);
+const StopIcon = () => (
+  <Icon className="size-8">
+    <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
+  </Icon>
+);
+const KeyboardIcon = () => (
+  <Icon>
+    <rect x="2.5" y="6" width="19" height="12" rx="2" />
+    <path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9" />
+  </Icon>
+);
+const SpeakerIcon = () => (
+  <Icon className="size-5">
+    <path d="M4 10v4h4l5 4V6L8 10H4z" />
+    <path d="M16.5 8.5a5 5 0 0 1 0 7" />
+  </Icon>
+);
+const TranslateIcon = () => (
+  <Icon className="size-5">
+    <path d="M4 5h8M8 3v2M6 5c0 4 2.5 7 6 8M10 5c-.5 3.5-3 6.5-6 7.5" />
+    <path d="M13 21l4-9 4 9M14.5 18h5" />
+  </Icon>
+);
+const BulbIcon = () => (
+  <Icon className="size-5">
+    <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />
+  </Icon>
+);
+const CheckIcon = () => (
+  <Icon className="size-5">
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Icon>
+);
+const RetryIcon = () => (
+  <Icon>
+    <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" />
+  </Icon>
+);
+const CloseIcon = () => (
+  <Icon>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </Icon>
+);
+
+/* ---------------- 작은 조각 ---------------- */
+
+/** 후리가나 단 일본어 + (켜져 있으면) 한글 발음 + 뜻 */
+function JaBlock({
+  display,
+  fallback,
+  ko,
+  showPron,
+  size = "text-xl",
+}: {
+  display: JaDisplay | null;
+  fallback: string;
+  ko?: string;
+  showPron: boolean;
+  size?: string;
+}) {
+  return (
+    <>
+      <p className={`font-bold ${size}`}>
+        {display ? <JaRuby segments={display.ruby} /> : <span lang="ja" className="break-words">{fallback}</span>}
+      </p>
+      {showPron && display?.pron && <p className="mt-1 text-lg">{display.pron}</p>}
+      {ko && <p className="mt-1 text-base text-stone-600">{ko}</p>}
+    </>
+  );
+}
+
+/** 카드 안의 작은 제목표 */
+function Chip({ tone, children }: { tone: "dark" | "violet"; children: ReactNode }) {
+  return (
+    <span
+      className={`inline-block rounded-lg px-2.5 py-0.5 text-base font-bold ${
+        tone === "dark" ? "bg-stone-900 text-white" : "bg-violet-600 text-white"
+      }`}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** 말풍선 아래의 작은 버튼 (아이콘 + 글자, 높이 48px 이상) */
+function PillButton({
+  icon,
+  label,
+  pressed,
+  disabled,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  pressed?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+      className={`flex min-h-12 items-center gap-1.5 rounded-full border px-4 text-base font-semibold disabled:text-stone-400 ${FOCUS_RING} ${
+        pressed
+          ? "border-violet-600 bg-violet-600 text-white"
+          : "border-stone-300 bg-white text-stone-800 active:bg-stone-100"
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function ToggleButton({ label, on, onChange }: { label: string; on: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={() => onChange(!on)}
+      className={`flex min-h-12 items-center justify-center rounded-xl border px-3 text-base font-semibold ${FOCUS_RING} ${
+        on ? "border-violet-600 bg-violet-600 text-white" : "border-stone-300 bg-white text-stone-600"
+      }`}
+    >
+      {label} {on ? "켜짐" : "꺼짐"}
+    </button>
+  );
+}
+
+/* ---------------- 화면 ---------------- */
+
+export default function TalkClient({ chapterId, serverStt, chapterTitle, backHref, backLabel, scenario, opening }: Props) {
+  const recognitionSupported = useSyncExternalStore(subscribeNothing, serverStt ? canRecord : canRecognize, () => null);
+  const typedOnly = recognitionSupported === false;
+  const voice = useJapaneseVoice();
+  const [showPron, setShowPron] = useBooleanPref("nt_talk_pron", true);
+  const [autoListen, setAutoListen] = useBooleanPref("nt_talk_autoplay", true);
+
+  const [stage, setStage] = useState<"intro" | "talk" | "finished">("intro");
+  const [reaction, setReaction] = useState<Reaction | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [waiting, setWaiting] = useState(false);
+  /** AI 호출이 실패했을 때 다시 보낼 내용 */
+  const [failedSend, setFailedSend] = useState<{ text: string; history: Message[]; original?: string } | null>(null);
+  const [speechRate, setSpeechRate] = useChoicePref<SpeechRate>(SPEECH_RATE_KEY, SPEECH_RATES, "0.9");
+  const speaking = useSpeaking();
+  const [report, setReport] = useState<Report | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [openKo, setOpenKo] = useState<number[]>([]);
+  const [hintsOpen, setHintsOpen] = useState(false);
+  const [follow, setFollow] = useState<FollowTarget | null>(null);
+  const [followResult, setFollowResult] = useState<{ ratio: number; heard: string } | null>(null);
+  const [mic, setMic] = useState<MicPhase>("idle");
+  const [typing, setTyping] = useState(false);
+  const [typed, setTyped] = useState("");
+  /** 한국어로 말하기: 한국어로 듣고 일본어로 옮겨 보낸다 (2026-11-29 관리자 요청) */
+  const [koreanMode, setKoreanMode] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const nextId = useRef(1);
+  /** 지금 듣는(녹음하는) 것을 끝내거나 취소하는 함수 */
+  const captureRef = useRef<{ stop: () => void; cancel: () => void } | null>(null);
+  /** [다시]를 눌렀다: 취소한 뒤 바로 다시 듣는다 */
+  const restartRef = useRef(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  /** 상대에게 한 말 수 (한국어 질문은 세지 않는다) */
+  const userTurns = messages.filter((m) => m.role === "user" && m.kind === "say").length;
+  const lastAi = [...messages].reverse().find((m): m is AiMessage => m.role === "ai");
+  /** AI가 대화 목표의 결과가 나왔다고 알렸다 */
+  const goalReached = lastAi?.reply.done === true;
+  const canFinish = goalReached || userTurns >= TALK_TURNS_BEFORE_FINISH;
+  const checkingUser = messages.some((m) => m.role === "user" && m.status === "checking");
+  const busy = waiting || checkingUser || mic !== "idle";
+  const typedMode = typedOnly || typing;
+  const stepsTotal = scenario.steps_total;
+  const currentStep = goalReached
+    ? stepsTotal
+    : Math.min(stepsTotal, Math.max(0, ...messages.map((m) => (m.role === "ai" ? m.reply.step : 0))));
+
+  // 화면을 떠나면 듣기와 읽어 주기를 멈춘다.
+  useEffect(
+    () => () => {
+      captureRef.current?.cancel();
+      stopSpeaking();
+    },
+    [],
+  );
+
+  // 새 말, 힌트, 안내가 나오면 아래 버튼 띠에 가리지 않게 맨 아래로 옮긴다.
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ block: "nearest" });
+  }, [messages, waiting, hintsOpen, follow, followResult, mic, notice, failedSend, typing]);
+
+  function newId() {
+    return nextId.current++;
+  }
+
+  function resetInput() {
+    setHintsOpen(false);
+    setFollow(null);
+    setFollowResult(null);
+    setMic("idle");
+    setTyped("");
+  }
+
+  /** AI에게 보낸다. history는 이번 말을 넣기 전까지의 대화다. */
+  async function requestReply(text: string, history: Message[], chosen: Reaction | null, original?: string) {
+    setWaiting(true);
+    setFailedSend(null);
+    setNotice(null);
+    try {
+      // 한국어 질문(선생님 카드)은 상대와 나눈 말이 아니라서 대화 기록에서 뺀다.
+      const dialogue = history.filter((m) => m.role === "ai" || m.kind === "say");
+      const recent = dialogue.slice(-TALK_RECENT_MESSAGES).map((m) => ({
+        role: m.role,
+        text: (m.role === "ai" ? m.reply.reply_ja : m.aiText).slice(0, 300),
+      }));
+      const data = (await postJson("/api/talk", {
+        chapter_id: chapterId,
+        reaction: chosen,
+        recent_messages: recent,
+        user_text: text,
+        // 내가 실제로 한 말 (고친 문장을 보낼 때만). 자연스러울 때만 상대가 메아리처럼 바르게 되받아 말한다.
+        ...(original && original !== text ? { user_original: original.slice(0, 200) } : {}),
+      })) as { reply: AiReply; display: AiDisplay };
+      const { reply, display } = data;
+      setMessages((current) => [...current, { id: newId(), role: "ai", reply, display }]);
+      // 힌트 카드는 새 말마다 다시 펼친다 (맥스AI처럼). 대화가 끝났으면 펼치지 않는다.
+      setHintsOpen(!reply.done);
+      if (autoListen) speakJa(reply.reply_ja);
+    } catch (error) {
+      setFailedSend({ text, history, original });
+      setNotice(error instanceof Error ? error.message : "잠시 문제가 생겼어요. 다시 시도해 주세요.");
+    } finally {
+      setWaiting(false);
+    }
+  }
+
+  function start(chosen: Reaction | null) {
+    setReaction(chosen);
+    setStage("talk");
+    if (scenario.first_speaker === "ai") void requestReply("", [], chosen);
+  }
+
+  /** 이미 맞는 문장(힌트, 첫 문장)을 보낸다. 확인 없이 바로 보낸다. */
+  function sendKnown(text: string, display: JaDisplay | null, ko: string) {
+    const clean = text.trim().slice(0, 200);
+    if (!clean || waiting) return;
+    stopSpeaking();
+    const history = messages;
+    setMessages([
+      ...history,
+      {
+        id: newId(),
+        role: "user",
+        text: clean,
+        aiText: clean,
+        korean: false,
+        display,
+        ko,
+        correction: null,
+        correctionDisplay: null,
+        status: "done",
+        practice: null,
+        kind: "say",
+      },
+    ]);
+    resetInput();
+    void requestReply(clean, history, reaction);
+  }
+
+  /**
+   * 말하거나 적은 말을 바로 보낸다 (맥스AI처럼).
+   * 먼저 확인(/api/talk/check)으로 뜻·고친 문장(한국어면 일본어로 옮긴 문장)을 받아 내 말 아래에 보여 주고,
+   * AI에게는 고친 문장을 보낸다.
+   */
+  async function sendSpoken(raw: string) {
+    const clean = raw.trim().slice(0, 200);
+    if (!clean) return;
+    stopSpeaking();
+    const korean = HANGUL.test(clean);
+    const id = newId();
+    const history = messages;
+    const previousAi = lastAi ? lastAi.reply.reply_ja.slice(0, 300) : "";
+    const pending: UserMessage = {
+      id,
+      role: "user",
+      text: clean,
+      aiText: clean,
+      korean,
+      display: null,
+      ko: "",
+      correction: null,
+      correctionDisplay: null,
+      status: "checking",
+      practice: null,
+      kind: "say",
+    };
+    setMessages([...history, pending]);
+    resetInput();
+    setNotice(null);
+
+    const [described, checked] = await Promise.allSettled([
+      korean ? Promise.resolve(null) : postJson("/api/describe", { text: clean }),
+      postJson("/api/talk/check", { chapter_id: chapterId, previous_ai: previousAi, user_text: clean }),
+    ]);
+    const finished: UserMessage = { ...pending, status: "failed" };
+    if (described.status === "fulfilled" && described.value) finished.display = described.value as JaDisplay;
+    if (checked.status === "fulfilled") {
+      const { reply, display } = checked.value as {
+        reply: { kind?: "say" | "ask"; user_ko: string; correction: Correction | null };
+        display: { correction: JaDisplay | null };
+      };
+      finished.status = "done";
+      finished.ko = reply.user_ko;
+      finished.correction = reply.correction;
+      finished.correctionDisplay = display.correction;
+      finished.aiText = (reply.correction?.corrected.trim() || clean).slice(0, 200);
+      // 한국어 질문이고 알려 줄 일본어가 있으면 상대에게 보내지 않는다 (선생님 카드).
+      if (reply.kind === "ask" && reply.correction) finished.kind = "ask";
+    }
+    setMessages((current) => current.map((m) => (m.id === id ? finished : m)));
+    if (finished.kind === "ask") {
+      setHintsOpen(false);
+      return;
+    }
+    await requestReply(finished.aiText, history, reaction, finished.correction ? clean : undefined);
+  }
+
+  /**
+   * 누르면 듣기 시작해서, 가운데 버튼을 다시 누를 때까지 듣는다 (잠깐 쉬어도 끊기지 않는다).
+   * 서버 음성 인식이 있으면 녹음해서 /api/transcribe로 글자를 받고, 없으면 브라우저 음성 인식을 쓴다.
+   * 취소했거나 실패하면 null. [다시]를 누르면 restartRef가 켜진 채로 null을 돌려준다.
+   */
+  async function capture(lang: ListenLang): Promise<string[] | null> {
+    stopSpeaking(); // 읽어 주던 소리가 마이크에 들어가지 않게
+    setNotice(null);
+    setMic("listening");
+
+    if (serverStt) {
+      let session;
+      try {
+        session = await startRecording();
+      } catch (error) {
+        const reason: RecordFailure = error instanceof RecordError ? error.reason : "other";
+        setMic("idle");
+        if (reason === "not-supported" || reason === "not-allowed") setTyping(true);
+        setNotice(FAILURE_MESSAGE[reason]);
+        return null;
+      }
+      captureRef.current = { stop: session.stop, cancel: session.cancel };
+      const blob = await session.result;
+      captureRef.current = null;
+      if (!blob) {
+        setMic("idle");
+        return null;
+      }
+      setMic("transcribing");
+      try {
+        const form = new FormData();
+        form.append("file", blob, fileNameFor(blob));
+        form.append("chapter_id", chapterId);
+        const res = await fetch("/api/transcribe", { method: "POST", body: form });
+        const data = (await res.json().catch(() => null)) as { text?: string; error?: string } | null;
+        if (!res.ok) throw new Error(data?.error ?? "말을 글자로 바꾸지 못했어요. 다시 말해 주세요.");
+        const text = data?.text?.trim() ?? "";
+        if (!text) {
+          setMic("idle");
+          setNotice(FAILURE_MESSAGE["no-speech"]);
+          return null;
+        }
+        return [text];
+      } catch (error) {
+        setMic("idle");
+        setNotice(error instanceof Error ? error.message : "말을 글자로 바꾸지 못했어요. 다시 말해 주세요.");
+        return null;
+      }
+    }
+
+    const session = listenUntilStopped(lang);
+    captureRef.current = { stop: session.stop, cancel: session.cancel };
+    const outcome = await session.result;
+    captureRef.current = null;
+    if (outcome.ok) return outcome.candidates;
+    setMic("idle");
+    if (outcome.reason === "not-supported" || outcome.reason === "not-allowed") setTyping(true);
+    if (outcome.reason !== "aborted") setNotice(FAILURE_MESSAGE[outcome.reason]);
+    return null;
+  }
+
+  /** [다시]를 눌러 취소된 것이면 true를 돌려주고 표시를 지운다 */
+  function takeRestart(): boolean {
+    if (!restartRef.current) return false;
+    restartRef.current = false;
+    return true;
+  }
+
+  /** 마이크로 자유롭게 말하기 (한국어로 말하기가 켜져 있으면 한국어로 듣는다) */
+  async function speakFree() {
+    setHintsOpen(false);
+    const candidates = await capture(koreanMode ? "ko-KR" : "ja-JP");
+    if (!candidates) {
+      if (takeRestart()) void speakFree();
+      return;
+    }
+    setMic("idle");
+    await sendSpoken(candidates[0]);
+  }
+
+  /** 힌트·첫 문장·고친 문장을 고른다: 들려주고 따라 말하게 한다. */
+  function chooseFollow(target: FollowTarget) {
+    stopSpeaking();
+    setNotice(null);
+    setFollowResult(null);
+    setMic("idle");
+    if (typedOnly) {
+      // 마이크를 못 쓰면: 보낼 문장은 글자 칸에 넣어 주고, 연습은 듣기만 한다.
+      if (target.mode === "send") {
+        setTyped(target.ja);
+        setTyping(true);
+        setHintsOpen(false);
+      } else {
+        speakJa(target.ja);
+      }
+      return;
+    }
+    setFollow(target);
+    speakJa(target.ja);
+  }
+
+  /** 따라 말하기: 목표 문장과 일치하면 보내거나(힌트) 연습 성공으로 표시한다(고친 문장). */
+  async function speakFollow() {
+    if (!follow) return;
+    const target = follow;
+    setFollowResult(null);
+    const candidates = await capture("ja-JP");
+    if (!candidates) {
+      if (takeRestart()) void speakFollow();
+      return;
+    }
+    setMic("checking");
+    try {
+      const result = (await postJson("/api/speak/check", {
+        target_ja: target.ja,
+        candidates,
+      })) as { ratio: number; pass: boolean; heard: string };
+      if (result.pass) {
+        if (target.mode === "practice") {
+          setMessages((current) =>
+            current.map((m) =>
+              m.id === target.messageId && m.role === "user" ? { ...m, practice: { ratio: result.ratio } } : m,
+            ),
+          );
+          setFollow(null);
+          setMic("idle");
+          return;
+        }
+        sendKnown(target.ja, target.display, target.ko);
+        return;
+      }
+      setFollowResult({ ratio: result.ratio, heard: result.heard });
+      setMic("idle");
+    } catch (error) {
+      setMic("idle");
+      setNotice(error instanceof Error ? error.message : "판정하지 못했어요. 다시 해 주세요.");
+    }
+  }
+
+  function submitTyped(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const text = typed;
+    if (!typedOnly) setTyping(false);
+    void sendSpoken(text);
+  }
+
+  function finish() {
+    captureRef.current?.cancel();
+    stopSpeaking();
+    setStage("finished");
+    void loadReport();
+  }
+
+  function onMic() {
+    if (mic === "listening") {
+      captureRef.current?.stop(); // 다 말했어요
+      return;
+    }
+    if (follow) void speakFollow();
+    else void speakFree();
+  }
+
+  /** 마무리 학습 리포트를 받아 온다 (저장하지 않는다). 내 말 번호는 메시지 id를 쓴다. */
+  async function loadReport() {
+    const said = messages.filter((m): m is UserMessage => m.role === "user" && m.kind === "say");
+    if (said.length === 0) {
+      setReport(null);
+      return;
+    }
+    setReport({ status: "loading" });
+    const lines = messages
+      .filter((m) => m.role === "ai" || m.kind === "say")
+      .slice(-60)
+      .map((m) =>
+        m.role === "ai"
+          ? { role: "ai" as const, text: m.reply.reply_ja.slice(0, 300) }
+          : {
+              role: "user" as const,
+              id: m.id,
+              text: m.text.slice(0, 300),
+              ...(m.correction ? { corrected: m.correction.corrected.slice(0, 300) } : {}),
+            },
+      );
+    try {
+      const data = (await postJson("/api/talk/report", {
+        chapter_id: chapterId,
+        goal_reached: goalReached,
+        lines,
+      })) as { reply: { summary_ko: string[]; good_ids: number[]; next_tip_ko: string } };
+      setReport({
+        status: "done",
+        summary: data.reply.summary_ko,
+        goodIds: data.reply.good_ids,
+        tip: data.reply.next_tip_ko,
+      });
+    } catch (error) {
+      setReport({
+        status: "failed",
+        message: error instanceof Error ? error.message : "리포트를 만들지 못했어요.",
+      });
+    }
+  }
+
+  /** 말하다 실수했을 때: 들은 것을 버린다 */
+  function onCancelCapture() {
+    restartRef.current = false;
+    captureRef.current?.cancel();
+  }
+
+  /** 말하다 실수했을 때: 들은 것을 버리고 처음부터 다시 듣는다 */
+  function onRetryCapture() {
+    restartRef.current = true;
+    captureRef.current?.cancel();
+  }
+
+  /* ---------------- 위쪽 띠: 뒤로, 제목, 설정, 진행 막대 ---------------- */
+  const header = (
+    <header className="sticky top-0 z-20 -mx-4 bg-background/95 px-4 pt-2 pb-3 backdrop-blur">
+      <div className="grid grid-cols-[3rem_1fr_3rem] items-center">
+        <Link
+          href={backHref}
+          prefetch
+          aria-label={`${backLabel}(으)로 돌아가기`}
+          className={`flex size-12 items-center justify-center rounded-full active:bg-stone-200 ${FOCUS_RING}`}
+        >
+          <ArrowLeftIcon />
+        </Link>
+        <h1 className="truncate text-center text-xl font-bold">{chapterTitle}</h1>
+        <button
+          type="button"
+          aria-label="보기 설정"
+          aria-expanded={settingsOpen}
+          onClick={() => setSettingsOpen((open) => !open)}
+          className={`flex size-12 items-center justify-center rounded-full ${FOCUS_RING} ${
+            settingsOpen ? "bg-violet-100 text-violet-800" : "active:bg-stone-200"
+          }`}
+        >
+          <SettingsIcon />
+        </button>
+      </div>
+      {settingsOpen && (
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <ToggleButton label="한글 발음" on={showPron} onChange={setShowPron} />
+          <ToggleButton label="자동 듣기" on={autoListen} onChange={setAutoListen} />
+          <div className="col-span-2">
+            <p className="text-base font-semibold text-stone-600">듣기 속도</p>
+            <div className="mt-1 grid grid-cols-3 gap-2" role="group" aria-label="듣기 속도">
+              {SPEECH_RATES.map((rate) => (
+                <button
+                  key={rate}
+                  type="button"
+                  aria-pressed={speechRate === rate}
+                  onClick={() => setSpeechRate(rate)}
+                  className={`flex min-h-12 items-center justify-center rounded-xl border px-2 text-base font-semibold ${FOCUS_RING} ${
+                    speechRate === rate
+                      ? "border-violet-600 bg-violet-600 text-white"
+                      : "border-stone-300 bg-white text-stone-600"
+                  }`}
+                >
+                  {SPEED_LABEL[rate]} {rate}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {stage !== "intro" && stepsTotal > 0 && (
+        <div className="mt-2">
+          <div
+            role="progressbar"
+            aria-label="대화 목표 진행"
+            aria-valuemin={0}
+            aria-valuemax={stepsTotal}
+            aria-valuenow={currentStep}
+            className="h-2.5 overflow-hidden rounded-full bg-stone-200"
+          >
+            <div
+              className="h-full rounded-full bg-violet-500 transition-[width] duration-500"
+              style={{ width: `${(currentStep / stepsTotal) * 100}%` }}
+            />
+          </div>
+          <p className={`mt-1 text-base font-semibold ${goalReached ? "text-violet-700" : "text-stone-600"}`}>
+            {goalReached ? "대화 목표 달성!" : `대화 목표 장면 ${Math.max(1, currentStep)} / ${stepsTotal}`}
+          </p>
+        </div>
+      )}
+    </header>
+  );
+
+  /* ---------------- 시작 화면 ---------------- */
+  if (stage === "intro") {
+    return (
+      <>
+        {header}
+        <section className="mt-2 rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm">
+          <span className="rounded-full bg-violet-100 px-3 py-1 text-base font-semibold text-violet-900">
+            AI 대화
+          </span>
+          <p className="mt-4 text-lg">{scenario.description_ko}</p>
+          <dl className="mt-4 flex flex-col gap-3 border-t border-stone-200 pt-3">
+            <div>
+              <dt className="text-base font-semibold text-stone-500">나</dt>
+              <dd className="mt-1 text-lg">{scenario.learner_role}</dd>
+            </div>
+            <div>
+              <dt className="text-base font-semibold text-stone-500">상대 (AI)</dt>
+              <dd className="mt-1 text-lg">{scenario.ai_role}</dd>
+            </div>
+            <div>
+              <dt className="text-base font-semibold text-stone-500">먼저 말하는 사람</dt>
+              <dd className="mt-1 text-lg">{scenario.first_speaker === "user" ? "나" : "상대"}</dd>
+            </div>
+          </dl>
+        </section>
+
+        {scenario.has_reactions ? (
+          <>
+            <p className="mt-6 text-lg font-semibold">상대가 어떻게 답할지 골라 주세요</p>
+            <div className="mt-3 flex flex-col gap-3 pb-8">
+              <button type="button" onClick={() => start("accept")} className={`w-full ${SECONDARY_BUTTON}`}>
+                상대가 수락해요
+              </button>
+              <button type="button" onClick={() => start("refuse")} className={`w-full ${SECONDARY_BUTTON}`}>
+                상대가 거절해요
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="sticky bottom-0 -mx-4 mt-6 border-t border-stone-200 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <button type="button" onClick={() => start(null)} className={`w-full ${PRIMARY_BUTTON}`}>
+              대화 시작
+            </button>
+          </div>
+        )}
+        <p className="mt-4 pb-6 text-base text-stone-500">
+          대화 내용과 말한 소리는 저장하지 않아요.{" "}
+          {serverStt
+            ? "말한 소리는 OpenAI가 글자로 바꾸는 데만 쓰고 바로 버려요."
+            : "음성 인식은 브라우저(구글·애플)가 처리해요."}
+        </p>
+      </>
+    );
+  }
+
+  /* ---------------- 마친 화면 ---------------- */
+  if (stage === "finished") {
+    return (
+      <>
+        {header}
+        <section className="mt-4 rounded-2xl border border-stone-200 bg-white px-5 py-6 text-center shadow-sm">
+          <p className="text-2xl font-bold">대화를 마쳤어요</p>
+          {goalReached && <p className="mt-2 text-lg font-semibold text-violet-700">대화 목표를 이뤘어요!</p>}
+          <p className="mt-2 text-lg text-stone-700">내 말 {userTurns}번</p>
+        </section>
+        <FinishReport
+          report={report}
+          messages={messages}
+          showPron={showPron}
+          canListen={voice === "ok"}
+          onRetry={() => void loadReport()}
+        />
+        <div className="sticky bottom-0 -mx-4 mt-6 border-t border-stone-200 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <Link href={backHref} prefetch className={`w-full ${PRIMARY_BUTTON}`}>
+            챕터 목록으로
+          </Link>
+        </div>
+      </>
+    );
+  }
+
+  /* ---------------- 대화 화면 ---------------- */
+  const waitingForFirstUserLine = scenario.first_speaker === "user" && messages.length === 0;
+  const showHintCard = lastAi && hintsOpen && !busy && !follow && !goalReached;
+
+  let status: string;
+  if (waiting) status = "상대가 말하는 중…";
+  else if (checkingUser) status = "내 말을 확인하는 중…";
+  else if (mic === "listening") status = "다 말하면 가운데 버튼을 눌러 주세요. 쉬어도 계속 들어요.";
+  else if (mic === "transcribing") status = "알아듣는 중…";
+  else if (mic === "checking") status = "판정하는 중…";
+  else if (follow) status = "버튼을 누르고 따라 말해 보세요";
+  else if (serverStt) status = "버튼을 누르고 말하세요 (한국어를 섞어도 돼요)";
+  else if (koreanMode) status = "버튼을 누르고 한국어로 말하세요";
+  else status = "버튼을 누르고 일본어로 대답하세요";
+
+  return (
+    <>
+      {header}
+      {voice === "none" && (
+        <p role="status" className="mt-2 rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900">
+          이 기기에는 일본어 읽어 주기 음성이 없어서 소리를 들려 드릴 수 없어요. 자막을 보고 대화해 주세요.
+        </p>
+      )}
+
+      <ol className="mt-3 flex flex-col gap-5" aria-live="polite">
+        {waitingForFirstUserLine && opening && (
+          <li className="rounded-2xl border border-dashed border-violet-300 bg-white px-5 py-4">
+            <p className="mb-1 text-base font-semibold text-violet-800">먼저 말을 걸어 보세요</p>
+            <JaBlock display={opening.display} fallback={opening.ja} ko={opening.ko} showPron={showPron} />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => chooseFollow({ ...opening, label: "첫 마디", mode: "send" })}
+              className={`mt-3 w-full ${SECONDARY_BUTTON}`}
+            >
+              이 문장 따라 말하기
+            </button>
+          </li>
+        )}
+
+        {messages.map((message) =>
+          message.role === "ai" ? (
+            <AiBubble
+              key={message.id}
+              message={message}
+              aiName={scenario.ai_role}
+              showPron={showPron}
+              koOpen={openKo.includes(message.id)}
+              onToggleKo={() =>
+                setOpenKo((ids) =>
+                  ids.includes(message.id) ? ids.filter((id) => id !== message.id) : [...ids, message.id],
+                )
+              }
+              canListen={voice === "ok"}
+              showHintButton={message === lastAi && !hintsOpen && !busy && !goalReached}
+              state={message === lastAi ? (speaking ? "speaking" : mic === "listening" ? "listening" : null) : null}
+              onOpenHints={() => setHintsOpen(true)}
+            />
+          ) : (
+            <UserBubble
+              key={message.id}
+              message={message}
+              showPron={showPron}
+              canListen={voice === "ok"}
+              disabled={busy}
+              practicing={follow?.mode === "practice" && follow.messageId === message.id}
+              onPractice={() =>
+                message.correction &&
+                chooseFollow(
+                  message.kind === "ask"
+                    ? {
+                        // 배운 말로 바로 대화를 이어 간다: 맞게 말하면 상대에게 보낸다.
+                        ja: message.correction.corrected,
+                        ko: "",
+                        display: message.correctionDisplay,
+                        label: "배운 말로 대답하기",
+                        mode: "send",
+                      }
+                    : {
+                        ja: message.correction.corrected,
+                        ko: message.ko,
+                        display: message.correctionDisplay,
+                        label: message.korean ? "일본어로 말하기" : "고친 문장",
+                        mode: "practice",
+                        messageId: message.id,
+                      },
+                )
+              }
+            />
+          ),
+        )}
+
+        {waiting && (
+          <li role="status" className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              lang="ja"
+              className="flex size-10 items-center justify-center rounded-full bg-violet-100 text-lg font-bold text-violet-800"
+            >
+              日
+            </span>
+            <StateBadge state="thinking" />
+          </li>
+        )}
+      </ol>
+
+      {/* 이렇게 대답해 보세요! (힌트 카드: AI 답과 함께 미리 받아 둔 것이라 바로 뜬다) */}
+      {showHintCard && lastAi && (
+        <section className="mt-5 rounded-2xl border border-violet-200 bg-violet-50 px-5 pt-3 pb-4">
+          <div className="flex items-center justify-between">
+            <p className="text-lg font-bold text-violet-900">이렇게 대답해 보세요!</p>
+            <button
+              type="button"
+              aria-label="힌트 닫기"
+              onClick={() => setHintsOpen(false)}
+              className={`-mr-3 flex size-12 items-center justify-center rounded-full text-stone-500 active:bg-violet-100 ${FOCUS_RING}`}
+            >
+              <CloseIcon />
+            </button>
+          </div>
+          <p className="text-base text-stone-600">누르면 들려 드려요. 따라 말하면 그 말이 보내져요.</p>
+          <div className="mt-3 flex flex-col gap-2">
+            {(
+              [
+                ["답 예시 1", lastAi.reply.hints.a, lastAi.display.a],
+                ["답 예시 2", lastAi.reply.hints.b, lastAi.display.b],
+              ] as const
+            ).map(([label, hint, hintDisplay]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => chooseFollow({ ja: hint.ja, ko: hint.ko, display: hintDisplay, label, mode: "send" })}
+                className={`rounded-xl border border-violet-200 bg-white px-4 py-3 text-left active:bg-violet-100 ${FOCUS_RING}`}
+              >
+                <span className="block text-lg font-bold">
+                  <JaRuby segments={hintDisplay.ruby} />
+                </span>
+                {showPron && <span className="block text-base">{hintDisplay.pron}</span>}
+                <span className="block text-base text-stone-600">{hint.ko}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 따라 말하기 */}
+      {follow && (
+        <section className="mt-5 rounded-2xl border border-violet-300 bg-white px-5 pt-3 pb-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <p className="text-base font-bold text-violet-800">따라 말하기 · {follow.label}</p>
+            <button
+              type="button"
+              aria-label="따라 말하기 그만하기"
+              disabled={mic !== "idle"}
+              onClick={() => {
+                setFollow(null);
+                setFollowResult(null);
+              }}
+              className={`-mr-3 flex size-12 items-center justify-center rounded-full text-stone-500 active:bg-stone-100 ${FOCUS_RING}`}
+            >
+              <CloseIcon />
+            </button>
+          </div>
+          <JaBlock display={follow.display} fallback={follow.ja} ko={follow.ko} showPron={showPron} />
+          <button
+            type="button"
+            disabled={mic !== "idle" || voice !== "ok"}
+            onClick={() => speakJa(follow.ja)}
+            className={`mt-3 w-full gap-2 ${SECONDARY_BUTTON}`}
+          >
+            <SpeakerIcon />한 번 더 듣기
+          </button>
+          {follow.mode === "practice" && (
+            <p className="mt-2 text-base text-stone-600">연습이라서 맞게 말해도 보내지 않아요.</p>
+          )}
+          {followResult && (
+            <p role="status" className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900">
+              조금 달라요. 일치율 {Math.round(followResult.ratio * 100)}% (통과 기준 {PASS_PERCENT}%)
+              <br />
+              들린 말: <span lang="ja">{followResult.heard}</span>
+            </p>
+          )}
+        </section>
+      )}
+
+      {goalReached && !waiting && (
+        <p role="status" className="mt-5 rounded-xl bg-violet-100 px-4 py-3 text-base font-semibold text-violet-900">
+          대화 목표를 이뤘어요! [마무리]를 눌러 대화를 마쳐 주세요.
+        </p>
+      )}
+
+      {notice && (
+        <div role="status" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900">
+          <p>{notice}</p>
+          {failedSend && (
+            <button
+              type="button"
+              onClick={() => void requestReply(failedSend.text, failedSend.history, reaction, failedSend.original)}
+              className={`mt-3 w-full ${SECONDARY_BUTTON}`}
+            >
+              다시 시도
+            </button>
+          )}
+        </div>
+      )}
+
+      <div ref={bottomRef} className="scroll-mb-56" />
+      <div className="flex-1" />
+
+      {/* ---------------- 아래 띠: 한국어 · 마이크 · 글자 ---------------- */}
+      <div className="sticky bottom-0 z-20 -mx-4 mt-6 border-t border-stone-200 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {typedMode ? (
+          <form onSubmit={submitTyped}>
+            {typedOnly && (
+              <p className="mb-2 rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900">
+                이 브라우저에서는 말하기(음성 인식)를 쓸 수 없어요. 크롬이나 사파리로 열어 주세요. 지금은 글자로
+                대화할 수 있어요.
+              </p>
+            )}
+            <label className="block text-base font-semibold" htmlFor="talk-typed">
+              일본어나 한국어로 적어 주세요
+            </label>
+            <div className="mt-2 flex gap-2">
+              <input
+                id="talk-typed"
+                value={typed}
+                maxLength={200}
+                autoComplete="off"
+                onChange={(event) => setTyped(event.target.value)}
+                className={`min-w-0 flex-1 ${TEXT_INPUT}`}
+              />
+              <button type="submit" disabled={busy || typed.trim() === ""} className={PRIMARY_BUTTON}>
+                보내기
+              </button>
+            </div>
+            <div className="mt-2 flex justify-between">
+              {!typedOnly ? (
+                <button
+                  type="button"
+                  onClick={() => setTyping(false)}
+                  className={`min-h-12 text-base font-semibold text-stone-600 underline ${FOCUS_RING}`}
+                >
+                  말하기로 돌아가기
+                </button>
+              ) : (
+                <span />
+              )}
+              {canFinish && (
+                <button
+                  type="button"
+                  onClick={finish}
+                  className={`min-h-12 text-base font-semibold text-violet-700 underline ${FOCUS_RING}`}
+                >
+                  마무리
+                </button>
+              )}
+            </div>
+          </form>
+        ) : goalReached && mic === "idle" && !follow ? (
+          <div className="grid grid-cols-[auto_1fr] items-center gap-3">
+            <button
+              type="button"
+              aria-label="더 말하기"
+              disabled={busy || recognitionSupported === null}
+              onClick={onMic}
+              className={`flex size-14 items-center justify-center rounded-full border border-stone-300 bg-white active:bg-stone-100 disabled:text-stone-400 ${FOCUS_RING}`}
+            >
+              <MicIcon className="size-7" />
+            </button>
+            <button
+              type="button"
+              onClick={finish}
+              className={`flex min-h-14 items-center justify-center rounded-xl bg-violet-700 px-5 text-lg font-bold text-white active:bg-violet-800 ${FOCUS_RING}`}
+            >
+              마무리
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+              <div className="flex justify-start">
+                {mic === "listening" ? (
+                  <button
+                    type="button"
+                    onClick={onCancelCapture}
+                    className={`flex min-h-12 items-center gap-1 rounded-full border border-stone-300 bg-white px-4 text-base font-bold text-stone-700 active:bg-stone-100 ${FOCUS_RING}`}
+                  >
+                    <CloseIcon />
+                    취소
+                  </button>
+                ) : !follow && !serverStt && (
+                  <button
+                    type="button"
+                    aria-pressed={koreanMode}
+                    disabled={busy}
+                    onClick={() => setKoreanMode((on) => !on)}
+                    className={`flex min-h-12 items-center rounded-full border px-4 text-base font-bold disabled:opacity-50 ${FOCUS_RING} ${
+                      koreanMode
+                        ? "border-violet-600 bg-violet-600 text-white"
+                        : "border-stone-300 bg-white text-stone-700 active:bg-stone-100"
+                    }`}
+                  >
+                    한국어
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label={mic === "listening" ? "다 말했어요" : follow ? "따라 말하기" : koreanMode ? "한국어로 말하기" : "말하기"}
+                disabled={(busy && mic !== "listening") || recognitionSupported === null}
+                onClick={onMic}
+                className={`flex size-20 items-center justify-center rounded-full text-white shadow-lg disabled:bg-stone-400 ${FOCUS_RING} ${
+                  mic === "listening"
+                    ? "animate-pulse bg-red-600"
+                    : follow
+                      ? "bg-violet-700 active:bg-violet-800"
+                      : "bg-stone-900 active:bg-stone-700"
+                }`}
+              >
+                {mic === "listening" ? <StopIcon /> : <MicIcon />}
+              </button>
+              <div className="flex justify-end">
+                {mic === "listening" ? (
+                  <button
+                    type="button"
+                    onClick={onRetryCapture}
+                    className={`flex min-h-12 items-center gap-1 rounded-full border border-stone-300 bg-white px-4 text-base font-bold text-stone-700 active:bg-stone-100 ${FOCUS_RING}`}
+                  >
+                    <RetryIcon />
+                    다시
+                  </button>
+                ) : !follow && (
+                  <button
+                    type="button"
+                    aria-label="글자로 적기"
+                    disabled={busy}
+                    onClick={() => setTyping(true)}
+                    className={`flex min-h-12 items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 text-base font-bold text-stone-700 active:bg-stone-100 disabled:opacity-50 ${FOCUS_RING}`}
+                  >
+                    <KeyboardIcon />
+                    글자
+                  </button>
+                )}
+              </div>
+            </div>
+            <p role="status" className="mt-2 text-center text-base font-semibold text-stone-700">
+              {status}
+            </p>
+            {canFinish && !goalReached && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={finish}
+                  disabled={mic !== "idle"}
+                  className={`min-h-12 text-base font-semibold text-violet-700 underline ${FOCUS_RING}`}
+                >
+                  마무리하기
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/* ---------------- 상대 말풍선 ---------------- */
+
+function AiBubble(props: {
+  message: AiMessage;
+  aiName: string;
+  showPron: boolean;
+  koOpen: boolean;
+  onToggleKo: () => void;
+  canListen: boolean;
+  showHintButton: boolean;
+  onOpenHints: () => void;
+  /** 글자 동그라미 옆 상태: 말하는 중 / 듣고 있어요 (2026-11-29 관리자 결정) */
+  state: "speaking" | "listening" | null;
+}) {
+  const { reply, display } = props.message;
+  return (
+    <li className="mr-4">
+      <div className="flex items-center gap-2">
+        <span
+          aria-hidden="true"
+          lang="ja"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-violet-100 text-lg font-bold text-violet-800"
+        >
+          日
+        </span>
+        <span className="text-base font-semibold text-stone-700">{props.aiName}</span>
+        {props.state && <StateBadge state={props.state} />}
+      </div>
+      <div className="mt-2 rounded-2xl rounded-tl-sm border border-stone-200 bg-white px-5 py-4 shadow-sm">
+        <JaBlock display={display.reply} fallback={reply.reply_ja} showPron={props.showPron} />
+        {props.koOpen && <p className="mt-2 rounded-xl bg-stone-100 px-3 py-2 text-lg">{reply.reply_ko}</p>}
+        <div className="mt-3 flex flex-wrap gap-2 border-t border-stone-200 pt-3">
+          <PillButton icon={<TranslateIcon />} label="해석" pressed={props.koOpen} onClick={props.onToggleKo} />
+          <PillButton
+            icon={<SpeakerIcon />}
+            label="듣기"
+            disabled={!props.canListen}
+            onClick={() => speakJa(reply.reply_ja)}
+          />
+          {props.showHintButton && <PillButton icon={<BulbIcon />} label="힌트" onClick={props.onOpenHints} />}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/* ---------------- 내 말풍선 + 교정 카드 ---------------- */
+
+function UserBubble(props: {
+  message: UserMessage;
+  showPron: boolean;
+  canListen: boolean;
+  disabled: boolean;
+  practicing: boolean;
+  onPractice: () => void;
+}) {
+  const { text, korean, display, ko, correction, correctionDisplay, status, practice, kind } = props.message;
+  const asked = kind === "ask";
+  return (
+    <li className="ml-8 flex flex-col items-end">
+      <div className="w-full rounded-2xl rounded-tr-sm bg-violet-100 px-5 py-4 text-stone-900">
+        <p className="text-xl">
+          {display ? (
+            <JaRuby segments={display.ruby} />
+          ) : (
+            <span lang={korean ? "ko" : "ja"} className="break-words">
+              {text}
+            </span>
+          )}
+        </p>
+        {props.showPron && display?.pron && <p className="mt-1 text-lg text-stone-700">{display.pron}</p>}
+        {!korean && ko && <p className="mt-1 text-base text-stone-600">{ko}</p>}
+        <div className="mt-3 border-t border-violet-200 pt-2 text-base font-semibold">
+          {status === "checking" && (
+            <p className="text-stone-600">{korean ? "일본어로 옮기는 중…" : "확인하는 중…"}</p>
+          )}
+          {status === "failed" && <p className="text-stone-600">확인하지 못했어요. 그대로 보냈어요.</p>}
+          {status === "done" && !correction && (
+            <p className="flex items-center gap-1.5 text-violet-700">
+              <CheckIcon />
+              교정할 내용이 없어요.
+            </p>
+          )}
+          {status === "done" && correction && (
+            <p className="text-violet-700">
+              {asked
+                ? "선생님이 알려 줬어요. 상대에게는 보내지 않았어요."
+                : korean
+                  ? "일본어로 옮겨서 보냈어요."
+                  : "아래에 고친 문장이 있어요."}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {correction && (
+        <div className="mt-2 w-full rounded-2xl border border-violet-200 bg-violet-50 px-5 py-4">
+          {asked ? (
+            <>
+              <Chip tone="dark">선생님</Chip>
+              <p className="mt-2 text-base text-stone-600">이렇게 말해요</p>
+              <div className="mt-1">
+                <JaBlock display={correctionDisplay} fallback={correction.corrected} showPron={props.showPron} />
+              </div>
+              <p className="mt-2 text-base">{correction.reason_ko}</p>
+            </>
+          ) : korean ? (
+            <>
+              <Chip tone="violet">일본어로는 이렇게 말해요</Chip>
+              <div className="mt-2">
+                <JaBlock display={correctionDisplay} fallback={correction.corrected} ko={ko} showPron={props.showPron} />
+              </div>
+            </>
+          ) : (
+            <>
+              <Chip tone="dark">내가 말한 문장</Chip>
+              <p lang="ja" className="mt-1 text-lg break-words text-stone-700">
+                {text}
+              </p>
+              <div className="mt-3">
+                <Chip tone="violet">고친 문장</Chip>
+              </div>
+              <div className="mt-1">
+                <JaBlock display={correctionDisplay} fallback={correction.corrected} showPron={props.showPron} />
+              </div>
+              <div className="mt-3">
+                <Chip tone="violet">AI 피드백</Chip>
+              </div>
+              <p className="mt-1 text-base">{correction.reason_ko}</p>
+            </>
+          )}
+
+          <div className="mt-3 grid grid-cols-[auto_1fr] gap-2">
+            <button
+              type="button"
+              disabled={!props.canListen}
+              onClick={() => speakJa(correction.corrected)}
+              className={`flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 text-base font-semibold whitespace-nowrap active:bg-stone-100 disabled:text-stone-400 ${FOCUS_RING}`}
+            >
+              <SpeakerIcon />
+              듣기
+            </button>
+            <button
+              type="button"
+              disabled={props.disabled}
+              onClick={props.onPractice}
+              className={`flex min-h-12 items-center justify-center gap-1.5 rounded-xl border px-3 text-base font-semibold whitespace-nowrap disabled:text-stone-400 ${FOCUS_RING} ${
+                props.practicing
+                  ? "border-violet-600 bg-violet-600 text-white"
+                  : "border-violet-300 bg-white text-violet-800 active:bg-violet-100"
+              }`}
+            >
+              <MicIcon className="size-5" />
+              따라 말하기
+            </button>
+          </div>
+          {practice && (
+            <p role="status" className="mt-3 flex items-center gap-1.5 text-base font-semibold text-emerald-800">
+              <CheckIcon />
+              잘했어요! 따라 말하기 성공 (일치율 {Math.round(practice.ratio * 100)}%)
+            </p>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/* ---------------- 상대 상태 표시 (생각 중 / 말하는 중 / 듣고 있어요) ---------------- */
+
+function StateBadge({ state }: { state: "thinking" | "speaking" | "listening" }) {
+  const label = state === "thinking" ? "생각하는 중…" : state === "speaking" ? "말하는 중" : "듣고 있어요";
+  return (
+    <span
+      role="status"
+      className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-base font-semibold text-violet-800"
+    >
+      <span aria-hidden="true" className="flex gap-0.5">
+        {[0, 1, 2].map((i) => (
+          <span
+            key={i}
+            className="size-1.5 animate-pulse rounded-full bg-violet-600"
+            style={{ animationDelay: `${i * 150}ms` }}
+          />
+        ))}
+      </span>
+      {label}
+    </span>
+  );
+}
+
+/* ---------------- 마무리 학습 리포트 (저장하지 않는다) ---------------- */
+
+function FinishReport(props: {
+  report: Report | null;
+  messages: Message[];
+  showPron: boolean;
+  canListen: boolean;
+  onRetry: () => void;
+}) {
+  const { report } = props;
+  const said = props.messages.filter((m): m is UserMessage => m.role === "user" && m.kind === "say");
+  const reviews = said.filter((m) => m.correction);
+  if (!report && reviews.length === 0) return null;
+
+  const good = report?.status === "done" ? said.filter((m) => report.goodIds.includes(m.id) && !m.correction) : [];
+  const listenButton = (ja: string) => (
+    <button
+      type="button"
+      disabled={!props.canListen}
+      onClick={() => speakJa(ja)}
+      className={`mt-2 flex min-h-12 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 text-base font-semibold active:bg-stone-100 disabled:text-stone-400 ${FOCUS_RING}`}
+    >
+      <SpeakerIcon />
+      듣기
+    </button>
+  );
+
+  return (
+    <div className="mt-4 flex flex-col gap-4 pb-4">
+      {report?.status === "loading" && (
+        <p role="status" className="rounded-2xl bg-violet-50 px-5 py-4 text-base font-semibold text-violet-800">
+          학습 리포트를 만드는 중…
+        </p>
+      )}
+      {report?.status === "failed" && (
+        <div role="status" className="rounded-2xl bg-amber-50 px-5 py-4 text-base text-amber-900">
+          <p>{report.message}</p>
+          <button type="button" onClick={props.onRetry} className={`mt-3 w-full ${SECONDARY_BUTTON}`}>
+            다시 시도
+          </button>
+        </div>
+      )}
+      {report?.status === "done" && (
+        <section className="rounded-2xl border border-violet-200 bg-violet-50 px-5 py-4">
+          <Chip tone="violet">AI 총평</Chip>
+          <ul className="mt-2 flex flex-col gap-1.5">
+            {report.summary.map((line) => (
+              <li key={line} className="text-lg">
+                {line}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {good.length > 0 && (
+        <section className="rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm">
+          <Chip tone="dark">잘한 표현</Chip>
+          <ul className="mt-2 flex flex-col gap-4">
+            {good.map((m) => (
+              <li key={m.id}>
+                <JaBlock display={m.display} fallback={m.text} ko={m.ko} showPron={props.showPron} size="text-lg" />
+                {listenButton(m.text)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {reviews.length > 0 && (
+        <section className="rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm">
+          <Chip tone="dark">다시 말해 볼 문장</Chip>
+          <ul className="mt-2 flex flex-col gap-5">
+            {reviews.map((m) => (
+              <li key={m.id} className="border-t border-stone-200 pt-3 first:border-t-0 first:pt-0">
+                <p lang={m.korean ? "ko" : "ja"} className="text-base break-words text-stone-500">
+                  내가 한 말: {m.text}
+                </p>
+                <div className="mt-1">
+                  <JaBlock
+                    display={m.correctionDisplay}
+                    fallback={m.correction!.corrected}
+                    showPron={props.showPron}
+                    size="text-lg"
+                  />
+                </div>
+                <p className="mt-1 text-base">{m.correction!.reason_ko}</p>
+                {listenButton(m.correction!.corrected)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {report?.status === "done" && report.tip && (
+        <section className="rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm">
+          <Chip tone="dark">다음에 해 볼 것</Chip>
+          <p className="mt-2 text-lg">{report.tip}</p>
+        </section>
+      )}
+      <p className="text-base text-stone-500">리포트는 저장하지 않아요. 화면을 나가면 사라져요.</p>
+    </div>
+  );
+}

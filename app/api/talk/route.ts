@@ -1,0 +1,116 @@
+import type { NextRequest } from "next/server";
+import { z } from "zod";
+import { isRequestUnlocked } from "@/lib/access";
+import { getChapter, getItems, getScenario } from "@/lib/content";
+import { describeJa } from "@/lib/furigana";
+import { loadScripts } from "@/lib/scripts";
+import { TALK_RECENT_MESSAGES } from "@/lib/settings";
+import { buildTutorRequest, findLearnerLine, fixReplyReadings } from "@/lib/talk";
+import { runTutor, TutorError } from "@/lib/tutor";
+import { TutorRequestSchema } from "@/lib/tutor-schema";
+
+// AI 대화 API. 화면은 챕터 id, 고른 상대 반응, 최근 대화, 내 말만 보낸다.
+// 상황극과 챕터 문장(잠금 챕터의 교리 문장 포함)은 서버가 챕터 데이터에서 채운다.
+// 대화 내용은 저장하지 않는다 (저장은 Step 5부터).
+const TalkRequestSchema = z.object({
+  chapter_id: z.string().min(1).max(100),
+  reaction: z.enum(["accept", "refuse"]).nullable(),
+  recent_messages: z
+    .array(
+      z.object({
+        role: z.enum(["ai", "user"]),
+        text: z.string().trim().min(1).max(300),
+      }),
+    )
+    .max(TALK_RECENT_MESSAGES),
+  user_text: z.string().trim().max(200),
+  /** 학습자가 실제로 한 말 (user_text가 고친 문장일 때만). 메아리 코칭용 */
+  user_original: z.string().trim().max(200).optional(),
+});
+
+export async function POST(request: NextRequest) {
+  // Proxy가 먼저 막지만, 공식 문서 권고대로 API 안에서도 한 번 더 확인한다.
+  if (!(await isRequestUnlocked(request))) {
+    return Response.json({ error: "접속 코드가 필요해요." }, { status: 401 });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ error: "요청 내용이 JSON 형식이 아니에요." }, { status: 400 });
+  }
+
+  const parsed = TalkRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    const fields = [
+      ...new Set(parsed.error.issues.map((issue) => issue.path.map(String).join(".") || "(전체)")),
+    ];
+    return Response.json({ error: `입력값을 확인해 주세요: ${fields.join(", ")}` }, { status: 400 });
+  }
+  const { chapter_id, reaction, recent_messages, user_text, user_original } = parsed.data;
+
+  const [chapter, scenario, items, examples] = await Promise.all([
+    getChapter(chapter_id),
+    getScenario(chapter_id),
+    getItems(chapter_id),
+    loadScripts(chapter_id),
+  ]);
+  if (!chapter || !scenario || items.length === 0) {
+    return Response.json({ error: "이 챕터는 아직 대화를 준비 중이에요." }, { status: 404 });
+  }
+  // 빈 말은 AI가 먼저 말하는 상황극의 첫 요청에서만 보낸다.
+  if (user_text === "" && (recent_messages.length > 0 || scenario.first_speaker === "user")) {
+    return Response.json({ error: "보낼 말이 비어 있어요." }, { status: 400 });
+  }
+
+  const tutorInput = TutorRequestSchema.safeParse(
+    buildTutorRequest({
+      chapter,
+      scenario,
+      items,
+      reaction,
+      recent: recent_messages,
+      userText: user_text,
+      userOriginal: user_original && user_original !== user_text ? user_original : undefined,
+      examples,
+    }),
+  );
+  if (!tutorInput.success) {
+    // 상황극 설명이 너무 긴 경우 등 (관리자 데이터 문제)
+    console.error("[api/talk] 튜터 입력이 형식에 맞지 않아요", chapter_id, tutorInput.error.issues);
+    return Response.json({ error: "이 챕터의 상황극 설정을 확인해야 해요." }, { status: 500 });
+  }
+
+  try {
+    let { reply: raw, meta } = await runTutor(tutorInput.data);
+    // 상대가 학습자 카드 문장(특히 학습자가 할 질문)을 말했으면 한 번만 다시 답하게 한다 (2026-11-29).
+    const echoed = findLearnerLine(raw.reply_ja, items);
+    if (echoed) {
+      console.warn(`[api/talk] 상대가 학습자 문장을 말해서 다시 요청해요: ${chapter_id}`);
+      ({ reply: raw, meta } = await runTutor({
+        ...tutorInput.data,
+        note: `직전 답에서 너는 학습자가 할 말 「${echoed}」를 말했다. 이 문장은 학습자 몫이다. 상대 역할로 다시 답한다.`.slice(0, 300),
+      }));
+    }
+    const reply = fixReplyReadings(raw);
+    // 모든 한자에 후리가나, 그리고 한글 발음을 붙여 보낸다 (AI가 적은 읽기 대신 서버가 만든다).
+    // 내 말의 뜻과 교정은 보내기 전에 /api/talk/check에서 받는다 (2026-11-23).
+    const [replyView, aView, bView] = await Promise.all([
+      describeJa(reply.reply_ja),
+      describeJa(reply.hints.a.ja),
+      describeJa(reply.hints.b.ja),
+    ]);
+    return Response.json({
+      reply,
+      display: { reply: replyView, a: aView, b: bView },
+      ms: meta.ms,
+    });
+  } catch (error) {
+    if (error instanceof TutorError) {
+      return Response.json({ error: error.message }, { status: error.status });
+    }
+    console.error("[api/talk]", error);
+    return Response.json({ error: "서버 오류가 났어요." }, { status: 500 });
+  }
+}

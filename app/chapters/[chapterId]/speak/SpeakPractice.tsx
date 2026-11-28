@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import JaRuby from "@/components/JaRuby";
 import ListenControl from "@/components/ListenControl";
-import type { Item } from "@/lib/content";
+import type { ItemView } from "@/lib/ruby";
 import { SPEAK_FAILS_BEFORE_SKIP, SPEAK_PASS_RATIO } from "@/lib/settings";
 import { speakJa, stopSpeaking, useJapaneseVoice } from "@/lib/speech";
 import { canRecognize, listenOnce, type ListenFailure } from "@/lib/speech-recognition";
@@ -39,13 +40,15 @@ function subscribeNothing() {
 
 type Props = {
   /** 연습할 문장들 */
-  items: Item[];
+  items: ItemView[];
   /** 끝난 뒤 돌아갈 챕터 목록 주소 */
   backHref: string;
+  /** 끝난 뒤 이어 갈 AI 대화 주소 */
+  talkHref: string;
 };
 
 /** 말하기: 듣기 → 마이크 → 인식 결과 → 일치 표시. 3번 실패하면 [넘어가기]가 나온다. */
-export default function SpeakPractice({ items, backHref }: Props) {
+export default function SpeakPractice({ items, backHref, talkHref }: Props) {
   // 서버에서 그릴 때는 모름(null). 화면에서는 이 브라우저가 음성 인식을 쓸 수 있는지.
   const recognitionSupported = useSyncExternalStore(subscribeNothing, canRecognize, () => null);
   const voice = useJapaneseVoice();
@@ -57,7 +60,8 @@ export default function SpeakPractice({ items, backHref }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [typedFallback, setTypedFallback] = useState(false);
   const [typed, setTyped] = useState("");
-  const [passedCount, setPassedCount] = useState(0);
+  /** 통과한 문장 id (같은 문장을 다시 말해 통과해도 한 번만 센다) */
+  const [passedIds, setPassedIds] = useState<string[]>([]);
   const [finished, setFinished] = useState(false);
   const stopListeningRef = useRef<(() => void) | null>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
@@ -66,7 +70,12 @@ export default function SpeakPractice({ items, backHref }: Props) {
   const isLast = index === items.length - 1;
   const typedOnly = recognitionSupported === false; // 음성 인식을 못 쓰는 브라우저 (카카오톡 안 등)
   const showTyped = typedOnly || typedFallback;
-  const canSkip = fails >= SPEAK_FAILS_BEFORE_SKIP && phase !== "passed";
+  /** 이 문장을 한 번이라도 통과했나 (통과한 뒤 다시 말하다 틀려도 다음으로 갈 수 있게) */
+  const passedThis = passedIds.includes(item.id);
+  // 통과하면 [다시 말하기]를, 3번 틀렸거나 전에 통과한 문장이면 [넘어가기]/[다음 문장]을 옆에 둔다.
+  const canRetryAfterPass = phase === "passed" && !typedOnly;
+  const canSkip = (fails >= SPEAK_FAILS_BEFORE_SKIP || passedThis) && phase !== "passed";
+  const hasSecondButton = canRetryAfterPass || canSkip;
   const busy = phase === "listening" || phase === "checking";
 
   // 화면을 떠나면 듣기와 읽어 주기를 멈춘다.
@@ -105,7 +114,7 @@ export default function SpeakPractice({ items, backHref }: Props) {
       setJudgement(result);
       if (result.pass) {
         setPhase("passed");
-        setPassedCount((count) => count + 1);
+        setPassedIds((ids) => (ids.includes(item.id) ? ids : [...ids, item.id]));
       } else {
         setPhase("failed");
         setFails((count) => count + 1);
@@ -163,12 +172,15 @@ export default function SpeakPractice({ items, backHref }: Props) {
         <section className="rounded-2xl border border-stone-200 bg-white px-5 py-6 text-center shadow-sm">
           <p className="text-2xl font-bold">말하기를 마쳤어요</p>
           <p className="mt-2 text-lg text-stone-700">
-            통과 {passedCount} / {items.length}
+            통과 {passedIds.length} / {items.length}
           </p>
         </section>
         <div className={BOTTOM_BAR}>
-          <Link href={backHref} prefetch className={`col-span-2 ${PRIMARY_BUTTON}`}>
-            챕터 목록으로
+          <Link href={backHref} prefetch className={SECONDARY_BUTTON}>
+            챕터 목록
+          </Link>
+          <Link href={talkHref} prefetch className={PRIMARY_BUTTON}>
+            AI와 대화하기
           </Link>
         </div>
       </div>
@@ -193,11 +205,8 @@ export default function SpeakPractice({ items, backHref }: Props) {
           </span>
         </div>
 
-        <p lang="ja" className="mt-4 text-2xl leading-snug font-bold break-words">
-          {item.ja}
-        </p>
-        <p lang="ja" className="mt-2 text-lg text-stone-600">
-          {item.reading}
+        <p className="mt-3 text-2xl font-bold">
+          <JaRuby segments={item.ruby} />
         </p>
         <p className="mt-2 text-lg">{item.pron_ko}</p>
         <p className="mt-1 text-base text-stone-600">{item.meaning_ko}</p>
@@ -239,9 +248,11 @@ export default function SpeakPractice({ items, backHref }: Props) {
             </p>
             {!judgement.pass && (
               <p className="mt-1 text-base">
-                {canSkip
-                  ? "어려우면 [넘어가기]를 눌러도 괜찮아요."
-                  : "[듣기]로 한 번 더 듣고 따라 말해 보세요."}
+                {passedThis
+                  ? "앞에서 이미 통과했어요. [다음 문장]으로 가도 괜찮아요."
+                  : canSkip
+                    ? "어려우면 [넘어가기]를 눌러도 괜찮아요."
+                    : "[듣기]로 한 번 더 듣고 따라 말해 보세요."}
               </p>
             )}
           </div>
@@ -287,14 +298,19 @@ export default function SpeakPractice({ items, backHref }: Props) {
       )}
 
       <div className={BOTTOM_BAR}>
+        {canRetryAfterPass && (
+          <button type="button" onClick={startListening} className={SECONDARY_BUTTON}>
+            다시 말하기
+          </button>
+        )}
         {canSkip && (
           <button type="button" onClick={goNext} disabled={busy} className={SECONDARY_BUTTON}>
-            넘어가기
+            {passedThis ? (isLast ? "말하기 끝내기" : "다음 문장") : "넘어가기"}
           </button>
         )}
         <PrimaryAction
-          className={canSkip ? "" : "col-span-2"}
-          showIcon={!canSkip}
+          className={hasSecondButton ? "" : "col-span-2"}
+          showIcon={!hasSecondButton}
           phase={phase}
           isLast={isLast}
           typedOnly={typedOnly}

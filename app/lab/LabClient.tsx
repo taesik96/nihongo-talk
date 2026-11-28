@@ -1,8 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { TutorReply, TutorRequest, TutorResponse } from "@/lib/tutor-schema";
-import { TEST_CASES, type TestVerdict, type TutorTestCase } from "./test-cases";
+import type {
+  CheckRequest,
+  CheckResponse,
+  TutorMeta,
+  TutorReply,
+  TutorRequest,
+  TutorResponse,
+} from "@/lib/tutor-schema";
+import { TEST_CASES, type CheckTestCase, type LabTestCase, type TestVerdict, type TutorTestCase } from "./test-cases";
 
 const LEVELS: TutorRequest["level"][] = ["입문", "N3", "N2"];
 
@@ -15,11 +22,11 @@ type FormState = {
   userText: string;
 };
 
-type LabResult = {
-  request: TutorRequest;
-  response: TutorResponse;
-  testId: number | null;
-};
+type LabResult =
+  | { kind: "tutor"; request: TutorRequest; response: TutorResponse; testId: number | null }
+  | { kind: "check"; request: CheckRequest; response: CheckResponse; testId: number | null };
+
+const FIRST_TUTOR_INPUT = TEST_CASES.find((t): t is TutorTestCase => t.kind === "tutor")!.input;
 
 const VERDICT_STYLE: Record<TestVerdict["status"], { label: string; className: string }> = {
   pass: { label: "통과", className: "bg-emerald-100 text-emerald-900" },
@@ -68,15 +75,15 @@ function toRequest(form: FormState): TutorRequest {
   };
 }
 
-async function callTutor(request: TutorRequest): Promise<TutorResponse> {
-  const res = await fetch("/api/tutor", {
+async function callApi<T>(url: string, request: unknown): Promise<T> {
+  const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
   });
   const data: unknown = await res.json().catch(() => null);
   if (res.ok && data && typeof data === "object" && "reply" in data) {
-    return data as TutorResponse;
+    return data as T;
   }
   const message =
     data && typeof data === "object" && "error" in data && typeof data.error === "string"
@@ -86,7 +93,7 @@ async function callTutor(request: TutorRequest): Promise<TutorResponse> {
 }
 
 export default function LabClient() {
-  const [form, setForm] = useState<FormState>(() => toFormState(TEST_CASES[0].input));
+  const [form, setForm] = useState<FormState>(() => toFormState(FIRST_TUTOR_INPUT));
   const [result, setResult] = useState<LabResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -107,8 +114,8 @@ export default function LabClient() {
     setShowKo(false);
     setShowHints(false);
     try {
-      const response = await callTutor(request);
-      setResult({ request, response, testId: testCase?.id ?? null });
+      const response = await callApi<TutorResponse>("/api/tutor", request);
+      setResult({ kind: "tutor", request, response, testId: testCase?.id ?? null });
       if (testCase) {
         const verdict = testCase.judge(response.reply, request);
         setVerdicts((prev) => ({ ...prev, [testCase.id]: verdict }));
@@ -121,7 +128,28 @@ export default function LabClient() {
     }
   }
 
-  function runTest(testCase: TutorTestCase) {
+  /** 보내기 전 확인(check.md) 시험 */
+  async function runCheckTest(testCase: CheckTestCase) {
+    setPending(`test-${testCase.id}`);
+    setError(null);
+    try {
+      const response = await callApi<CheckResponse>("/api/check", testCase.input);
+      setResult({ kind: "check", request: testCase.input, response, testId: testCase.id });
+      const verdict = testCase.judge(response.reply, testCase.input);
+      setVerdicts((prev) => ({ ...prev, [testCase.id]: verdict }));
+    } catch (e) {
+      setResult(null);
+      setError(e instanceof Error ? e.message : "알 수 없는 오류가 났어요.");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  function runTest(testCase: LabTestCase) {
+    if (testCase.kind === "check") {
+      void runCheckTest(testCase);
+      return;
+    }
     setForm(toFormState(testCase.input));
     void run(testCase.input, testCase);
   }
@@ -149,8 +177,8 @@ export default function LabClient() {
     <main className="mx-auto w-full max-w-md flex-1 px-4 pt-10 pb-16">
       <h1 className="text-3xl font-bold">튜터 시험</h1>
       <p className="mt-2 text-base text-stone-600">
-        튜터 프롬프트(docs/prompts/tutor.md)가 규칙대로 답하는지 시험하는 화면이에요. 개발
-        모드에서는 tutor.md를 고치면 바로 반영돼요.
+        튜터 프롬프트(docs/prompts/tutor.md)와 보내기 전 확인 프롬프트(docs/prompts/check.md)가
+        규칙대로 답하는지 시험하는 화면이에요. 개발 모드에서는 파일을 고치면 바로 반영돼요.
       </p>
 
       <section aria-labelledby="tests-title" className="mt-8">
@@ -225,12 +253,13 @@ export default function LabClient() {
                 </div>
               )}
 
-              {result.request.user_text && (
+              {result.kind === "check" ? (
                 <div className="rounded-2xl border border-stone-200 bg-white p-4">
-                  <p className="text-base font-semibold text-stone-500">내 말</p>
+                  <p className="text-base font-semibold text-stone-500">내 말 (보내기 전 확인)</p>
                   <p lang="ja" className="mt-1 text-xl">
                     {result.request.user_text}
                   </p>
+                  <p className="mt-1 text-base">뜻: {result.response.reply.user_ko}</p>
                   {result.response.reply.correction ? (
                     <div className="mt-3 border-t border-stone-200 pt-3">
                       <p className="text-base font-semibold text-red-700">고친 문장</p>
@@ -245,45 +274,60 @@ export default function LabClient() {
                     <p className="mt-3 text-base text-emerald-700">고칠 곳이 없어요.</p>
                   )}
                 </div>
+              ) : (
+                <>
+                  {result.request.user_text && (
+                    <div className="rounded-2xl border border-stone-200 bg-white p-4">
+                      <p className="text-base font-semibold text-stone-500">내 말</p>
+                      <p lang="ja" className="mt-1 text-xl">
+                        {result.request.user_text}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="rounded-2xl border border-stone-200 bg-white p-4">
+                    <p className="text-base font-semibold text-stone-500">상대</p>
+                    <p lang="ja" className="mt-1 text-2xl leading-snug font-bold">
+                      {result.response.reply.reply_ja}
+                    </p>
+                    <p lang="ja" className="mt-2 text-base text-stone-600">
+                      {result.response.reply.reading}
+                    </p>
+                    <p className="mt-2 text-base text-stone-600">생각: {result.response.reply.plan_ko}</p>
+                    {result.response.reply.done && (
+                      <p className="mt-2 text-base font-semibold text-emerald-700">대화 끝 (done)</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowKo((value) => !value)}
+                      aria-expanded={showKo}
+                      className={`mt-4 ${SECONDARY_BUTTON}`}
+                    >
+                      {showKo ? "해석 숨기기" : "해석 보기"}
+                    </button>
+                    {showKo && <p className="mt-3 text-lg">{result.response.reply.reply_ko}</p>}
+                  </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowHints((value) => !value)}
+                      aria-expanded={showHints}
+                      className={SECONDARY_BUTTON}
+                    >
+                      {showHints ? "힌트 숨기기" : "힌트 보기"}
+                    </button>
+                    {showHints && (
+                      <div className="mt-3 flex flex-col gap-3">
+                        <HintCard label="답 예시 1" hint={result.response.reply.hints.a} />
+                        <HintCard label="답 예시 2" hint={result.response.reply.hints.b} />
+                      </div>
+                    )}
+                  </div>
+                </>
               )}
 
-              <div className="rounded-2xl border border-stone-200 bg-white p-4">
-                <p className="text-base font-semibold text-stone-500">상대</p>
-                <p lang="ja" className="mt-1 text-2xl leading-snug font-bold">
-                  {result.response.reply.reply_ja}
-                </p>
-                <p lang="ja" className="mt-2 text-base text-stone-600">
-                  {result.response.reply.reading}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowKo((value) => !value)}
-                  aria-expanded={showKo}
-                  className={`mt-4 ${SECONDARY_BUTTON}`}
-                >
-                  {showKo ? "해석 숨기기" : "해석 보기"}
-                </button>
-                {showKo && <p className="mt-3 text-lg">{result.response.reply.reply_ko}</p>}
-              </div>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setShowHints((value) => !value)}
-                  aria-expanded={showHints}
-                  className={SECONDARY_BUTTON}
-                >
-                  {showHints ? "힌트 숨기기" : "힌트 보기"}
-                </button>
-                {showHints && (
-                  <div className="mt-3 flex flex-col gap-3">
-                    <HintCard label="긍정 답" hint={result.response.reply.hints.yes} />
-                    <HintCard label="거절 답" hint={result.response.reply.hints.no} />
-                  </div>
-                )}
-              </div>
-
-              <MetaBox response={result.response} />
+              <MetaBox meta={result.response.meta} reply={result.response.reply} />
             </div>
           )}
         </section>
@@ -381,7 +425,7 @@ function Field({ label, help, children }: { label: string; help?: string; childr
   );
 }
 
-function HintCard({ label, hint }: { label: string; hint: TutorReply["hints"]["yes"] }) {
+function HintCard({ label, hint }: { label: string; hint: TutorReply["hints"]["a"] }) {
   return (
     <div className="rounded-2xl border border-stone-200 bg-white p-4">
       <p className="text-base font-semibold text-stone-500">{label}</p>
@@ -396,8 +440,7 @@ function HintCard({ label, hint }: { label: string; hint: TutorReply["hints"]["y
   );
 }
 
-function MetaBox({ response }: { response: TutorResponse }) {
-  const { meta, reply } = response;
+function MetaBox({ meta, reply }: { meta: TutorMeta; reply: unknown }) {
   return (
     <div className="rounded-2xl bg-stone-100 p-4 text-base text-stone-700">
       <p className="font-semibold">시험용 정보</p>
