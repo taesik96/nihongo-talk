@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { isRequestUnlocked } from "@/lib/access";
 import { getTalkSetup } from "@/lib/content";
-import { describeJa } from "@/lib/furigana";
+import { describeJaWithReading } from "@/lib/furigana";
 import { loadScripts } from "@/lib/scripts";
 import { TALK_RECENT_MESSAGES } from "@/lib/settings";
 import { buildTutorRequest, findLearnerLine, fixReplyReadings } from "@/lib/talk";
@@ -94,9 +94,10 @@ export async function POST(request: NextRequest) {
     // 모든 한자에 후리가나, 그리고 한글 발음을 붙여 보낸다 (AI가 적은 읽기 대신 서버가 만든다).
     // 내 말의 뜻과 교정은 보내기 전에 /api/talk/check에서 받는다 (2026-11-23).
     const [replyView, aView, bView] = await Promise.all([
-      describeJa(reply.reply_ja),
-      describeJa(reply.hints.a.ja),
-      describeJa(reply.hints.b.ja),
+      // AI가 적어 준 읽기로 사전이 틀리게 읽은 낱말(辛い→からい 등)을 고친다 (2026-11-29).
+      describeJaWithReading(reply.reply_ja, reply.reading),
+      describeJaWithReading(reply.hints.a.ja, reply.hints.a.reading),
+      describeJaWithReading(reply.hints.b.ja, reply.hints.b.reading),
     ]);
     return Response.json({
       reply,

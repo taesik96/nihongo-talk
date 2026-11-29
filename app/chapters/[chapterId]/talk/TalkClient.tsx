@@ -69,6 +69,13 @@ type UserMessage = {
    * ask는 상대에게 보내지 않고 선생님 카드로 일본어를 알려 준다. AI에게 보내는 대화 기록에서도 뺀다.
    */
   kind: "say" | "ask";
+  /**
+   * 상대에게 보냈는지 (2026-11-29 관리자 요청: 교정된 말은 고친 문장으로 다시 말해서 보낼 수 있게).
+   *  - sent: 상대에게 보냄
+   *  - held: 고칠 곳이 있어 아직 안 보냄. [고친 문장으로 말하고 보내기] 또는 [그냥 보내기]를 기다린다
+   *  - resent: 고친 문장을 다시 말해 따로 보냈다 (이 말 자체는 보내지 않음)
+   */
+  delivery: "sent" | "held" | "resent";
 };
 
 /** 마무리 학습 리포트 (저장하지 않는다) */
@@ -437,7 +444,7 @@ export default function TalkClient({
     setNotice(null);
     try {
       // 한국어 질문(선생님 카드)은 상대와 나눈 말이 아니라서 대화 기록에서 뺀다.
-      const dialogue = history.filter((m) => m.role === "ai" || m.kind === "say");
+      const dialogue = history.filter((m) => m.role === "ai" || (m.kind === "say" && m.delivery === "sent"));
       const recent = dialogue.slice(-TALK_RECENT_MESSAGES).map((m) => ({
         role: m.role,
         text: (m.role === "ai" ? m.reply.reply_ja : m.aiText).slice(0, 300),
@@ -490,6 +497,7 @@ export default function TalkClient({
         status: "done",
         practice: null,
         kind: "say",
+        delivery: "sent",
       },
     ]);
     resetInput();
@@ -522,6 +530,7 @@ export default function TalkClient({
       status: "checking",
       practice: null,
       kind: "say",
+      delivery: "sent",
     };
     setMessages([...history, pending]);
     resetInput();
@@ -546,12 +555,39 @@ export default function TalkClient({
       // 한국어 질문이고 알려 줄 일본어가 있으면 상대에게 보내지 않는다 (선생님 카드).
       if (reply.kind === "ask" && reply.correction) finished.kind = "ask";
     }
+    // 일본어로 말했는데 고칠 곳이 있으면 바로 보내지 않고 기다린다 (2026-11-29 관리자 요청).
+    // 한국어를 일본어로 옮긴 말은 관리자 결정대로 바로 보낸다.
+    if (finished.kind === "say" && finished.correction && !korean) finished.delivery = "held";
     setMessages((current) => current.map((m) => (m.id === id ? finished : m)));
-    if (finished.kind === "ask") {
+    if (finished.kind === "ask" && finished.correction) {
+      // 선생님 카드: 알려 준 말을 바로 따라 말하게 한다. 맞게 말하면 상대에게 보낸다.
+      setHintsOpen(false);
+      chooseFollow({
+        ja: finished.correction.corrected,
+        ko: "",
+        display: finished.correctionDisplay,
+        label: "배운 말로 대답하기",
+        mode: "send",
+      });
+      return;
+    }
+    if (finished.delivery === "held") {
       setHintsOpen(false);
       return;
     }
     await requestReply(finished.aiText, history, reaction, finished.correction ? clean : undefined);
+  }
+
+  /** 고칠 곳이 있어 기다리던 말을 그대로 보낸다 (AI에게는 고친 뜻을 보내고, 메아리용으로 원래 말도 보낸다). */
+  function sendHeldAsIs(id: number) {
+    const index = messages.findIndex((m) => m.id === id);
+    const held = messages[index];
+    if (!held || held.role !== "user" || held.delivery !== "held" || waiting) return;
+    stopSpeaking();
+    setFollow(null);
+    setFollowResult(null);
+    setMessages((current) => current.map((m) => (m.id === id && m.role === "user" ? { ...m, delivery: "sent" } : m)));
+    void requestReply(held.aiText, messages.slice(0, index), reaction, held.correction ? held.text : undefined);
   }
 
   /**
@@ -681,6 +717,12 @@ export default function TalkClient({
           setFollow(null);
           setMic("idle");
           return;
+        }
+        if (target.messageId !== undefined) {
+          // 고친 문장으로 다시 말해 보냈다: 원래 말은 보내지 않은 채로 둔다.
+          setMessages((current) =>
+            current.map((m) => (m.id === target.messageId && m.role === "user" ? { ...m, delivery: "resent" } : m)),
+          );
         }
         sendKnown(target.ja, target.display, target.ko);
         return;
@@ -993,7 +1035,8 @@ export default function TalkClient({
               showPron={showPron}
               canListen={voice === "ok"}
               disabled={busy}
-              practicing={follow?.mode === "practice" && follow.messageId === message.id}
+              practicing={follow?.messageId === message.id}
+              onSendAsIs={() => sendHeldAsIs(message.id)}
               onPractice={() =>
                 message.correction &&
                 chooseFollow(
@@ -1006,14 +1049,24 @@ export default function TalkClient({
                         label: "배운 말로 대답하기",
                         mode: "send",
                       }
-                    : {
-                        ja: message.correction.corrected,
-                        ko: message.ko,
-                        display: message.correctionDisplay,
-                        label: message.korean ? "일본어로 말하기" : "고친 문장",
-                        mode: "practice",
-                        messageId: message.id,
-                      },
+                    : message.delivery === "held"
+                      ? {
+                          // 고친 문장으로 말하면 그 말을 상대에게 보낸다.
+                          ja: message.correction.corrected,
+                          ko: message.ko,
+                          display: message.correctionDisplay,
+                          label: "고친 문장으로 말하고 보내기",
+                          mode: "send",
+                          messageId: message.id,
+                        }
+                      : {
+                          ja: message.correction.corrected,
+                          ko: message.ko,
+                          display: message.correctionDisplay,
+                          label: message.korean ? "일본어로 말하기" : "고친 문장",
+                          mode: "practice",
+                          messageId: message.id,
+                        },
                 )
               }
             />
@@ -1348,8 +1401,11 @@ function UserBubble(props: {
   disabled: boolean;
   practicing: boolean;
   onPractice: () => void;
+  /** 고칠 곳이 있어 기다리던 말을 그대로 보내기 */
+  onSendAsIs: () => void;
 }) {
-  const { text, korean, display, ko, correction, correctionDisplay, status, practice, kind } = props.message;
+  const { text, korean, display, ko, correction, correctionDisplay, status, practice, kind, delivery } = props.message;
+  const held = delivery === "held";
   const asked = kind === "ask";
   return (
     <li className="ml-8 flex flex-col items-end">
@@ -1379,10 +1435,14 @@ function UserBubble(props: {
           {status === "done" && correction && (
             <p className="text-brand-700">
               {asked
-                ? "선생님이 알려 줬어요. 상대에게는 보내지 않았어요."
+                ? "선생님이 알려 준 말을 따라 말하면 상대에게 보내져요."
                 : korean
                   ? "일본어로 옮겨서 보냈어요."
-                  : "아래에 고친 문장이 있어요."}
+                  : held
+                    ? "아직 보내지 않았어요. 아래 고친 문장으로 말해 보내 보세요."
+                    : delivery === "resent"
+                      ? "고친 문장으로 다시 말해 보냈어요."
+                      : "아래에 고친 문장이 있어요."}
             </p>
           )}
         </div>
@@ -1425,7 +1485,7 @@ function UserBubble(props: {
             </>
           )}
 
-          <div className="mt-3 grid grid-cols-[auto_1fr_auto] gap-2">
+          <div className={`mt-3 grid gap-2 ${held ? "grid-cols-[1fr_auto]" : "grid-cols-[auto_1fr_auto]"}`}>
             <button
               type="button"
               disabled={!props.canListen}
@@ -1435,19 +1495,21 @@ function UserBubble(props: {
               <SpeakerIcon />
               듣기
             </button>
-            <button
-              type="button"
-              disabled={props.disabled}
-              onClick={props.onPractice}
-              className={`flex min-h-12 items-center justify-center gap-1.5 rounded-xl border px-3 text-base font-semibold whitespace-nowrap disabled:text-slate-400 ${FOCUS_RING} ${
-                props.practicing
-                  ? "border-brand-600 bg-brand-600 text-white"
-                  : "border-brand-300 bg-white text-brand-800 active:bg-brand-100"
-              }`}
-            >
-              <MicIcon className="size-5" />
-              따라 말하기
-            </button>
+            {!held && (
+              <button
+                type="button"
+                disabled={props.disabled}
+                onClick={props.onPractice}
+                className={`flex min-h-12 items-center justify-center gap-1.5 rounded-xl border px-3 text-base font-semibold whitespace-nowrap disabled:text-slate-400 ${FOCUS_RING} ${
+                  props.practicing
+                    ? "border-brand-600 bg-brand-600 text-white"
+                    : "border-brand-300 bg-white text-brand-800 active:bg-brand-100"
+                }`}
+              >
+                <MicIcon className="size-5" />
+                따라 말하기
+              </button>
+            )}
             {/* ★ 고친 문장·선생님 표현을 단어장에 담기 (2026-11-29) */}
             <SaveWordButton
               compact
@@ -1460,6 +1522,31 @@ function UserBubble(props: {
               }}
             />
           </div>
+          {held && (
+            // 고친 문장을 따라 말하면 그 말이 상대에게 보내진다 (2026-11-29 관리자 요청).
+            <button
+              type="button"
+              disabled={props.disabled}
+              onClick={props.onPractice}
+              className={`mt-2 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-base font-bold disabled:bg-slate-300 ${FOCUS_RING} ${
+                props.practicing ? "bg-brand-800 text-white" : "bg-brand-600 text-white active:bg-brand-700"
+              }`}
+            >
+              <MicIcon className="size-5" />
+              고친 문장으로 말하고 보내기
+            </button>
+          )}
+          {held && (
+            // 고친 문장으로 말하기 어려우면 내 말 그대로 보낼 수도 있다.
+            <button
+              type="button"
+              disabled={props.disabled}
+              onClick={props.onSendAsIs}
+              className={`mt-2 min-h-12 w-full rounded-xl px-3 text-base font-semibold text-slate-600 underline underline-offset-4 active:bg-brand-100 disabled:text-slate-400 ${FOCUS_RING}`}
+            >
+              고치지 않고 내 말 그대로 보내기
+            </button>
+          )}
           {practice && (
             <p role="status" className="mt-3 flex items-center gap-1.5 text-base font-semibold text-emerald-800">
               <CheckIcon />

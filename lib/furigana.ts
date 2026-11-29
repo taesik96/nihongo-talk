@@ -192,6 +192,54 @@ function plainReading(text: string): string {
 }
 
 /**
+ * AI가 적어 준 읽기(문맥을 안다)로 사전이 틀리게 읽은 낱말만 고친다 (2026-11-29).
+ * 예: 「辛いの好き？」(매운 것 좋아해?) — 사전은 辛い를 つらい(괴롭다)로 읽지만 AI 읽기는 からい.
+ * 1) 문장 전체를 AI 읽기와 맞춰 본다 (alignReading). 안 맞으면 사전 결과 그대로.
+ * 2) 사전 낱말마다 AI 읽기와 다르면 그 낱말만 AI 읽기로 바꾼다. 나머지(장음 표기, 조사 발음 등)는 사전 것을 쓴다.
+ * 過越祭처럼 직접 정한 말(FIXED_WORDS)은 바꾸지 않는다.
+ */
+function fixPiecesByReading(text: string, pieces: Piece[], reading: string): Piece[] {
+  const normalized = text.normalize("NFKC");
+  const aligned = alignReading(normalized, reading);
+  if (!aligned) return pieces;
+
+  // 글자 위치마다 읽기 조각: 한자 덩어리는 [시작, 끝, 읽기], 가나는 글자 그대로
+  const spans: { start: number; end: number; reading: string }[] = [];
+  let at = 0;
+  for (const seg of aligned) {
+    const length = seg.t.length;
+    if (seg.r) spans.push({ start: at, end: at + length, reading: seg.r });
+    else for (let i = 0; i < length; i++) spans.push({ start: at + i, end: at + i + 1, reading: toHira(seg.t[i]) });
+    at += length;
+  }
+
+  const fixedSurfaces = new Set(splitFixed(normalized).filter((p) => p.reading).map((p) => p.text));
+  let pos = 0;
+  return pieces.map((piece) => {
+    const start = pos;
+    const end = pos + piece.surface.length;
+    pos = end;
+    if (fixedSurfaces.has(piece.surface) || !/[㐀-鿿]/.test(piece.surface)) return piece;
+    const inside = spans.filter((span) => span.start < end && span.end > start);
+    // 한자 덩어리가 낱말 경계를 넘으면 나눌 수 없으니 사전 것을 둔다.
+    if (inside.some((span) => span.start < start || span.end > end)) return piece;
+    const aiReading = inside.map((span) => span.reading).join("");
+    if (!aiReading || toHira(aiReading) === toHira(piece.reading ?? "")) return piece;
+    return { ...piece, reading: aiReading, pron: aiReading };
+  });
+}
+
+/**
+ * AI 말의 후리가나·한글 발음: 사전으로 만들되, AI가 적어 준 읽기로 사전이 틀린 낱말을 고친다.
+ * 읽기가 없거나 문장과 안 맞으면 describeJa와 같다.
+ */
+export async function describeJaWithReading(text: string, reading: string): Promise<JaDisplay> {
+  const pieces = await toPieces(text);
+  const fixed = reading.trim() ? fixPiecesByReading(text, pieces, reading) : pieces;
+  return { ruby: piecesToRuby(fixed), pron: piecesToPron(fixed) };
+}
+
+/**
  * 사람이 적은 읽기가 있는 카드 문장의 후리가나.
  * 1) 사전으로 낱말마다 나눈 후리가나가 사람이 적은 읽기와 똑같으면 그것을 쓴다 (낱말 경계가 정확하다).
  * 2) 다르면 사람이 적은 읽기를 한자 덩어리에 나눠 붙인다 (읽기는 사람이 맞다).
