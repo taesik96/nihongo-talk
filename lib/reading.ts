@@ -75,6 +75,20 @@ const READING_FIXES: [RegExp, string][] = [
   [/日本/g, "にほん"], // 사전: にっぽん (둘 다 맞지만 문장은 にほん으로 적는다)
   [/七日目/g, "なのかめ"], // 사전: ななにちめ
   [/何(です|でしょう)/g, "なん$1"], // 사전: なにです
+  // 5분 스피치 카드 (2026-11-29)
+  [/隕石/g, "いんせき"], // 사전: 隕せき
+  [/箱舟/g, "はこぶね"], // 사전: はこふね
+  [/の杯/g, "のさかずき"], // 사전: はい (유월절의 잔)
+  [/お金/g, "おかね"], // 사전: おきん
+  [/一週間/g, "いっしゅうかん"], // 사전: いちしゅうかん
+  [/(ている|ていた)方(?=[がはをにも])/g, "$1かた"], // 사전: ほう (伝えている方がいたら)
+  [/今日、(地球|水)/g, "こんにち、$1"], // 「오늘날」 뜻일 때. 사전: きょう
+  // 숫자를 한자로 바꾼 뒤 사전이 소리 바뀜을 놓치는 것 (三千 さんせん, 八百 はちひゃく)
+  [/三千/g, "さんぜん"],
+  [/八千/g, "はっせん"],
+  [/三百/g, "さんびゃく"],
+  [/六百/g, "ろっぴゃく"],
+  [/八百/g, "はっぴゃく"],
 ];
 
 const KANA_DIGITS = ["", "いち", "に", "さん", "よん", "ご", "ろく", "なな", "はち", "きゅう"];
@@ -114,6 +128,7 @@ export async function toHiragana(text: string): Promise<string> {
   const kuroshiro = await getKuroshiro();
   let prepared = text
     .normalize("NFKC")
+    .replace(/(\d),(?=\d{3})/g, "$1") // 「3,500」「7,800」의 쉼표를 뺀다 (빼지 않으면 3과 500으로 따로 읽는다)
     .replace(/(\d+)分/g, (whole, digits: string) => minutesReading(Number(digits)) ?? whole)
     .replace(/\d+/g, (digits) => toKanjiNumber(Number(digits)));
   for (const [pattern, replacement] of READING_FIXES) prepared = prepared.replace(pattern, replacement);

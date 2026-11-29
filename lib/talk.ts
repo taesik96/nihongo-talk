@@ -53,6 +53,8 @@ export function buildTutorRequest(input: {
   userOriginal?: string;
   /** 상황극 대본 본보기 (lib/scripts.ts). 없으면 null */
   examples: string | null;
+  /** MATE 대화 기억 (지난 대화 요약). 없으면 undefined */
+  memory?: string;
 }): TutorRequest {
   return {
     level: "입문",
@@ -65,6 +67,7 @@ export function buildTutorRequest(input: {
     recent_messages: input.recent,
     user_text: input.userText,
     user_original: input.userOriginal,
+    memory: input.memory || undefined,
   };
 }
 

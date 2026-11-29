@@ -1,11 +1,18 @@
+import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
 import { CHAPTERS, ITEMS, SCENARIOS, THEMES } from "./sample-data";
 import { MATES, type Mate } from "./mates";
+import { isSupabaseConfigured } from "./supabase/config";
+import { createPublicClient } from "./supabase/public";
 
 export type { Mate } from "./mates";
 
 // 화면은 테마·챕터·카드 데이터를 이 파일의 함수로만 읽는다.
-// Step 5에서 Supabase로 옮길 때 이 파일만 바꾸면 화면은 그대로 둘 수 있다.
-// 칸 이름은 나중의 Supabase 표(themes, chapters, items)와 같게 맞춘다.
+// Step 5(2026-11-29)부터 Supabase 표(themes, chapters, items, scenarios)를 읽는다.
+//  - 네 표를 한 번에 읽어 캐시에 담는다(use cache, 1시간). 대시보드에서 카드를 고치면 1시간 안에 반영된다.
+//    관리자 화면(Step 6)에서는 저장할 때 "content" 꼬리표를 지워 바로 반영한다.
+//  - Supabase 값이 없거나 읽기에 실패하면(무료 프로젝트가 멈췄을 때 등) lib/sample-data.ts를 대신 쓴다.
+//  - MATE 캐릭터는 아직 코드(lib/mates.ts)에 둔다.
 
 /** themes 표 */
 export type Theme = {
@@ -73,36 +80,94 @@ function bySortOrder<T extends { sort_order: number }>(a: T, b: T): number {
   return a.sort_order - b.sort_order;
 }
 
+type ContentData = {
+  themes: Theme[];
+  chapters: Chapter[];
+  items: Item[];
+  scenarios: Scenario[];
+  /** 어디서 읽었나 (확인용) */
+  from: "supabase" | "sample";
+};
+
+const SAMPLE: ContentData = { themes: THEMES, chapters: CHAPTERS, items: ITEMS, scenarios: SCENARIOS, from: "sample" };
+
+/** 콘텐츠 네 표를 한 번에 읽는다. 결과는 1시간 캐시에 담는다 (사람마다 같은 데이터라 함께 쓴다). */
+async function loadContent(): Promise<ContentData> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("content");
+
+  if (!isSupabaseConfigured()) return SAMPLE;
+  try {
+    const supabase = createPublicClient();
+    // 카드가 1,000장을 넘으면 Supabase 기본 한도에 걸리므로 range로 넉넉히 읽는다.
+    const [themes, chapters, items, scenarios] = await Promise.all([
+      supabase.from("themes").select("id, title, description, sort_order"),
+      supabase.from("chapters").select("id, theme_id, title, description, sort_order, ai_locked"),
+      supabase
+        .from("items")
+        .select("id, chapter_id, kind, ja, reading, pron_ko, meaning_ko, sort_order, source")
+        .range(0, 4999),
+      supabase
+        .from("scenarios")
+        .select(
+          "id, chapter_id, description_ko, learner_role, ai_role, setting, first_speaker, opening_item_id, reactions, goal, steps",
+        ),
+    ]);
+    const error = themes.error ?? chapters.error ?? items.error ?? scenarios.error;
+    if (error) throw new Error(error.message);
+    if (!themes.data?.length) throw new Error("themes 표가 비어 있어요 (002_seed.sql을 실행했나요?)");
+    return {
+      themes: themes.data as Theme[],
+      chapters: chapters.data as Chapter[],
+      items: items.data as Item[],
+      scenarios: (scenarios.data ?? []).map((s) => ({
+        ...s,
+        steps: Array.isArray(s.steps) ? s.steps : [],
+      })) as Scenario[],
+      from: "supabase",
+    };
+  } catch (error) {
+    console.error("[content] Supabase에서 읽지 못해 샘플 데이터를 씁니다:", error instanceof Error ? error.message : error);
+    return SAMPLE;
+  }
+}
+
+/** 지금 콘텐츠를 어디서 읽고 있는지 (확인용) */
+export async function getContentSource(): Promise<ContentData["from"]> {
+  return (await loadContent()).from;
+}
+
 export async function getThemes(): Promise<Theme[]> {
-  return [...THEMES].sort(bySortOrder);
+  return [...(await loadContent()).themes].sort(bySortOrder);
 }
 
 export async function getTheme(id: string): Promise<Theme | null> {
-  return THEMES.find((theme) => theme.id === id) ?? null;
+  return (await loadContent()).themes.find((theme) => theme.id === id) ?? null;
 }
 
 export async function getChapters(themeId: string): Promise<Chapter[]> {
-  return CHAPTERS.filter((chapter) => chapter.theme_id === themeId).sort(bySortOrder);
+  return (await loadContent()).chapters.filter((chapter) => chapter.theme_id === themeId).sort(bySortOrder);
 }
 
 export async function getAllChapters(): Promise<Chapter[]> {
-  return [...CHAPTERS].sort(bySortOrder);
+  return [...(await loadContent()).chapters].sort(bySortOrder);
 }
 
 export async function getChapter(id: string): Promise<Chapter | null> {
-  return CHAPTERS.find((chapter) => chapter.id === id) ?? null;
+  return (await loadContent()).chapters.find((chapter) => chapter.id === id) ?? null;
 }
 
 export async function getItem(id: string): Promise<Item | null> {
-  return ITEMS.find((item) => item.id === id) ?? null;
+  return (await loadContent()).items.find((item) => item.id === id) ?? null;
 }
 
 export async function getScenario(chapterId: string): Promise<Scenario | null> {
-  return SCENARIOS.find((scenario) => scenario.chapter_id === chapterId) ?? null;
+  return (await loadContent()).scenarios.find((scenario) => scenario.chapter_id === chapterId) ?? null;
 }
 
 export async function getItems(chapterId: string): Promise<Item[]> {
-  return ITEMS.filter((item) => item.chapter_id === chapterId).sort(bySortOrder);
+  return (await loadContent()).items.filter((item) => item.chapter_id === chapterId).sort(bySortOrder);
 }
 
 /* ---------------- MATE 자유 대화 (2026-11-29, Step 4.5) ---------------- */

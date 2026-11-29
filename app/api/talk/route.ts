@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isRequestUnlocked } from "@/lib/access";
 import { getTalkSetup } from "@/lib/content";
 import { describeJaWithReading } from "@/lib/furigana";
+import { readMateMemory } from "@/lib/memory";
 import { loadScripts } from "@/lib/scripts";
 import { TALK_RECENT_MESSAGES } from "@/lib/settings";
 import { buildTutorRequest, findLearnerLine, fixReplyReadings } from "@/lib/talk";
@@ -11,7 +12,7 @@ import { TutorRequestSchema } from "@/lib/tutor-schema";
 
 // AI 대화 API. 화면은 챕터 id, 고른 상대 반응, 최근 대화, 내 말만 보낸다.
 // 상황극과 챕터 문장(잠금 챕터의 교리 문장 포함)은 서버가 챕터 데이터에서 채운다.
-// 대화 내용은 저장하지 않는다 (저장은 Step 5부터).
+// 대화 내용은 저장하지 않는다. MATE는 지난 대화 요약(대화 기억, Step 5)이 있으면 읽어서 튜터에게 보낸다.
 const TalkRequestSchema = z.object({
   chapter_id: z.string().min(1).max(100),
   reaction: z.enum(["accept", "refuse"]).nullable(),
@@ -56,6 +57,8 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "이 챕터는 아직 대화를 준비 중이에요." }, { status: 404 });
   }
   const { chapter, scenario, items } = setup;
+  // MATE 대화 기억: 이 사람의 지난 대화 요약 (없으면 "")
+  const memory = setup.kind === "mate" ? await readMateMemory(chapter.id) : "";
   // 빈 말은 AI가 먼저 말하는 상황극의 첫 요청에서만 보낸다.
   if (user_text === "" && (recent_messages.length > 0 || scenario.first_speaker === "user")) {
     return Response.json({ error: "보낼 말이 비어 있어요." }, { status: 400 });
@@ -71,6 +74,7 @@ export async function POST(request: NextRequest) {
       userText: user_text,
       userOriginal: user_original && user_original !== user_text ? user_original : undefined,
       examples,
+      memory,
     }),
   );
   if (!tutorInput.success) {

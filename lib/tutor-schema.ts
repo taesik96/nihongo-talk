@@ -20,6 +20,8 @@ export const TutorRequestSchema = z.object({
    * 자연스러울 때만 대답 속에서 맞는 표현으로 되받아 말하게 한다 (메아리 코칭, 2026-11-29 관리자 결정).
    */
   user_original: z.string().trim().max(200).optional(),
+  /** MATE 대화 기억: 지난 대화 요약 (Step 5, 2026-11-29). 있는 사람만 보낸다 */
+  memory: z.string().trim().max(1000).optional(),
   chapter_items: z.array(z.string().trim().min(1).max(200)).min(1).max(40),
   ai_locked: z.boolean(),
   recent_messages: z
@@ -118,6 +120,25 @@ export const ReportReplySchema = z.object({
   /** 다음에 해 볼 것: 한국어 한 문장 */
   next_tip_ko: z.string(),
 });
+
+/** 대화 기억(memory.md) 입력 */
+export const MemoryRequestSchema = z.object({
+  mate: z.string().trim().min(1).max(400),
+  previous_summary: z.string().trim().max(1000),
+  lines: z
+    .array(z.object({ role: z.enum(["ai", "user"]), text: z.string().trim().min(1).max(300) }))
+    .min(1)
+    .max(60),
+});
+
+/** 대화 기억 답: 한국어 메모 (실명·연락처 없이) */
+export const MemoryReplySchema = z.object({
+  summary_ko: z.string(),
+});
+
+export type MemoryRequest = z.infer<typeof MemoryRequestSchema>;
+export type MemoryReply = z.infer<typeof MemoryReplySchema>;
+export type MemoryResponse = { reply: MemoryReply; meta: TutorMeta };
 
 export type ReportRequest = z.infer<typeof ReportRequestSchema>;
 export type ReportReply = z.infer<typeof ReportReplySchema>;

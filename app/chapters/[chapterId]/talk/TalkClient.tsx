@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type
 import JaRuby from "@/components/JaRuby";
 import SaveWordButton from "@/components/SaveWordButton";
 import { useBooleanPref, useChoicePref } from "@/lib/prefs";
+import { recordActivity, saveProgress } from "@/lib/progress";
 import type { JaDisplay } from "@/lib/ruby";
 import { SPEAK_PASS_RATIO, TALK_RECENT_MESSAGES, TALK_TURNS_BEFORE_FINISH } from "@/lib/settings";
 import { SPEECH_RATE_KEY, SPEECH_RATES, speakJa, stopSpeaking, useJapaneseVoice, useSpeaking, type SpeechRate } from "@/lib/speech";
@@ -113,6 +114,10 @@ type Props = {
   opening: { ja: string; ko: string; display: JaDisplay } | null;
   /** 상대 글자 동그라미 (MATE 캐릭터는 자기 글자와 색, 챕터는 "日") */
   aiBadge?: AiBadge;
+  /** MATE 자유 대화면 캐릭터 id (대화 기억을 저장한다, Step 5) */
+  mateId?: string;
+  /** 대화 기억을 저장할 수 있는지 (Supabase가 연결되어 있으면 true) */
+  memoryEnabled?: boolean;
 };
 
 /** 상대 글자 동그라미 (아바타 없음 원칙: 그림 대신 글자) */
@@ -166,6 +171,28 @@ const HANGUL = /[가-힣]/;
 
 function subscribeNothing() {
   return () => {};
+}
+
+/**
+ * MATE 대화 기억: 상대와 주고받은 말을 서버에 보내 짧은 요약으로 저장한다 (Step 5, 2026-11-29).
+ * 내 말이 2번 넘게 오가야 보내고, 지난번 보낸 뒤로 새 말이 없으면 보내지 않는다.
+ * 화면을 떠날 때도 보낼 수 있게 keepalive를 쓴다. 실패해도 대화에는 영향이 없다.
+ */
+function saveMateMemory(mateId: string, messages: Message[], savedTurns: { current: number }, keepalive: boolean) {
+  const dialogue = messages.filter((m) => m.role === "ai" || (m.kind === "say" && m.delivery === "sent"));
+  const turns = dialogue.filter((m) => m.role === "user").length;
+  if (turns < 2 || turns === savedTurns.current) return;
+  savedTurns.current = turns;
+  const lines = dialogue.slice(-60).map((m) => ({
+    role: m.role,
+    text: (m.role === "ai" ? m.reply.reply_ja : m.aiText).slice(0, 300),
+  }));
+  void fetch("/api/mate/memory", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mate_id: mateId, lines }),
+    keepalive,
+  }).catch(() => {});
 }
 
 async function postJson(url: string, body: unknown): Promise<unknown> {
@@ -362,6 +389,8 @@ export default function TalkClient({
   scenario,
   opening,
   aiBadge = DEFAULT_BADGE,
+  mateId,
+  memoryEnabled = false,
 }: Props) {
   const recognitionSupported = useSyncExternalStore(subscribeNothing, serverStt ? canRecord : canRecognize, () => null);
   const typedOnly = recognitionSupported === false;
@@ -396,6 +425,9 @@ export default function TalkClient({
   /** [다시]를 눌렀다: 취소한 뒤 바로 다시 듣는다 */
   const restartRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  /** 대화 기억: 화면을 떠날 때 보낼 최신 대화와, 지난번 보낸 내 말 수 */
+  const messagesRef = useRef<Message[]>([]);
+  const memorySavedTurns = useRef(0);
 
   /** 상대에게 한 말 수 (한국어 질문은 세지 않는다) */
   const userTurns = messages.filter((m) => m.role === "user" && m.kind === "say").length;
@@ -410,6 +442,22 @@ export default function TalkClient({
   const currentStep = goalReached
     ? stepsTotal
     : Math.min(stepsTotal, Math.max(0, ...messages.map((m) => (m.role === "ai" ? m.reply.step : 0))));
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  // MATE: 화면을 떠나거나 앱을 닫을 때 대화 기억을 저장한다 (Step 5).
+  useEffect(() => {
+    if (!mateId || !memoryEnabled) return;
+    const savedTurns = memorySavedTurns;
+    const onHide = () => saveMateMemory(mateId, messagesRef.current, savedTurns, true);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      onHide();
+    };
+  }, [mateId, memoryEnabled]);
 
   // 화면을 떠나면 듣기와 읽어 주기를 멈춘다.
   useEffect(
@@ -459,6 +507,9 @@ export default function TalkClient({
       })) as { reply: AiReply; display: AiDisplay };
       const { reply, display } = data;
       setMessages((current) => [...current, { id: newId(), role: "ai", reply, display }]);
+      // 오늘 대화에서 보낸 말 수, 챕터 대화 목표를 이뤘는지 저장한다 (Step 5).
+      if (text) recordActivity("talk");
+      if (reply.done && !mateId) void saveProgress(chapterId, { talk_done: true });
       // 힌트 카드는 새 말마다 다시 펼친다 (맥스AI처럼). 대화가 끝났으면 펼치지 않는다.
       setHintsOpen(!reply.done);
       if (autoListen) speakJa(reply.reply_ja);
@@ -761,6 +812,7 @@ export default function TalkClient({
 
   /** 마무리 학습 리포트를 받아 온다 (저장하지 않는다). 내 말 번호는 메시지 id를 쓴다. */
   async function loadReport() {
+    if (mateId && memoryEnabled) saveMateMemory(mateId, messages, memorySavedTurns, false);
     const said = messages.filter((m): m is UserMessage => m.role === "user" && m.kind === "say");
     if (said.length === 0) {
       setReport(null);
@@ -931,8 +983,14 @@ export default function TalkClient({
             </button>
           </div>
         )}
+        {mateId && memoryEnabled && (
+          <p className="mt-4 rounded-2xl bg-gold-50 px-4 py-3 text-base text-slate-700">
+            대화가 끝나면 나눈 이야기를 짧게 요약해 저장해요. 다음에 만나면 {scenario.ai_role.split(" · ")[0]}가 그
+            이야기를 이어서 해요. 이름·연락처는 요약에 넣지 않고, MY에서 언제든 지울 수 있어요.
+          </p>
+        )}
         <p className="mt-4 pb-6 text-base text-slate-500">
-          대화 내용과 말한 소리는 저장하지 않아요.{" "}
+          {mateId && memoryEnabled ? "대화 전문" : "대화 내용"}과 말한 소리는 저장하지 않아요.{" "}
           {serverStt
             ? "말한 소리는 OpenAI가 글자로 바꾸는 데만 쓰고 바로 버려요."
             : "음성 인식은 브라우저(구글·애플)가 처리해요."}

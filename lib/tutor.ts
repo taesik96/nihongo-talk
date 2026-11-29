@@ -7,10 +7,13 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { AutoParseableOutputFormat } from "@anthropic-ai/sdk/lib/parser";
 import {
   CheckReplySchema,
+  MemoryReplySchema,
   ReportReplySchema,
   TutorReplySchema,
   type CheckRequest,
   type CheckResponse,
+  type MemoryRequest,
+  type MemoryResponse,
   type ReportRequest,
   type ReportResponse,
   type TutorMeta,
@@ -37,6 +40,7 @@ const TEST_MARK = "\n[테스트]";
 const replyFormat = zodOutputFormat(TutorReplySchema);
 const checkFormat = zodOutputFormat(CheckReplySchema);
 const reportFormat = zodOutputFormat(ReportReplySchema);
+const memoryFormat = zodOutputFormat(MemoryReplySchema);
 
 /** 화면에 그대로 보여 줘도 되는 한국어 오류 */
 export class TutorError extends Error {
@@ -49,7 +53,7 @@ export class TutorError extends Error {
   }
 }
 
-type PromptName = "tutor.md" | "check.md" | "report.md";
+type PromptName = "tutor.md" | "check.md" | "report.md" | "memory.md";
 const cachedPrompts = new Map<PromptName, string>();
 
 /**
@@ -99,6 +103,8 @@ function buildTutorMessage(input: TutorRequest): string {
       ? [`<steps>\n${input.steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}\n</steps>`]
       : []),
     ...(input.examples ? [`<examples>\n${input.examples}\n</examples>`] : []),
+    // MATE 대화 기억: 지난 대화 요약 (Step 5)
+    ...(input.memory ? [`<memory>\n${input.memory}\n</memory>`] : []),
     `<chapter_items>\n${input.chapter_items.join("\n")}\n</chapter_items>`,
     `<ai_locked>${input.ai_locked}</ai_locked>`,
     `<recent_messages>\n${recent}\n</recent_messages>`,
@@ -129,6 +135,16 @@ function buildReportMessage(input: ReportRequest): string {
   return [
     `<scenario>${input.scenario || "(없음)"}</scenario>`,
     `<goal_reached>${input.goal_reached}</goal_reached>`,
+    `<conversation>\n${lines.join("\n")}\n</conversation>`,
+  ].join("\n");
+}
+
+/** 대화 기억 입력: 캐릭터, 지난 메모, 이번 대화 */
+function buildMemoryMessage(input: MemoryRequest): string {
+  const lines = input.lines.map((line) => `${line.role === "ai" ? "상대" : "학습자"}: ${line.text}`);
+  return [
+    `<mate>${input.mate}</mate>`,
+    `<previous_summary>${input.previous_summary || "(없음)"}</previous_summary>`,
     `<conversation>\n${lines.join("\n")}\n</conversation>`,
   ].join("\n");
 }
@@ -289,5 +305,15 @@ export async function runReport(input: ReportRequest): Promise<ReportResponse> {
     content: buildReportMessage(input),
     effort: CHECK_EFFORT,
     format: reportFormat,
+  });
+}
+
+/** 대화 기억(memory.md): MATE 대화를 짧은 한국어 메모로 합친다 (Step 5, 실명·연락처 없이) */
+export async function runMemory(input: MemoryRequest): Promise<MemoryResponse> {
+  return runStructured({
+    prompt: "memory.md",
+    content: buildMemoryMessage(input),
+    effort: CHECK_EFFORT,
+    format: memoryFormat,
   });
 }

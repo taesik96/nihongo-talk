@@ -1,9 +1,12 @@
 import { useSyncExternalStore } from "react";
 import type { JaDisplay } from "./ruby";
+import { getBrowserClient, getMyUserId } from "./supabase/browser";
 
 // 단어장 (2026-11-29 관리자 결정, Step 4.5). 화면(클라이언트)에서만 쓴다.
-// 지금은 이 기기(브라우저 localStorage)에만 저장한다. Step 5에서 저장소로 옮긴다.
-// 아이폰 사파리는 7일 동안 안 쓰면 지울 수 있다. 저장이 막힌 브라우저에서는 이번 방문 동안만 기억한다.
+// Step 5(2026-11-29)부터 Supabase words 표에 이 사람(익명 사용자) 것으로 저장한다 (RLS: 자기 것만).
+//  - 화면이 바로 바뀌게 이 기기(localStorage)에도 그대로 두고, 바꿀 때마다 DB에도 보낸다.
+//  - 처음 열 때 DB 목록을 받아 합친다. 이 기기에만 있던 단어(Step 4.5에 담은 것)는 그때 DB로 옮긴다.
+//  - Supabase 값이 없거나 연결이 안 되면 전처럼 이 기기에만 저장한다.
 // 단어와 문장만 담는다. 이름·연락처 같은 개인 정보는 넣지 않는다.
 
 /** 어디서 담았는지: 배우기 카드 / 대화 교정 / 선생님 카드 / 상대 말 / 내가 적음 */
@@ -93,7 +96,104 @@ function writeWords(list: WordEntry[]) {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/* ---------------- Supabase 맞추기 (Step 5) ---------------- */
+
+type WordRow = {
+  id: string;
+  ja: string;
+  ko: string;
+  display: JaDisplay | null;
+  source: WordSource;
+  from_label: string;
+  status: WordEntry["status"];
+  reviews: number;
+  added_at: string;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function newId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  // 아주 오래된 브라우저: 모양만 맞춘 id
+  return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) =>
+    (Number(c) ^ (Math.random() * 16) >> (Number(c) / 4)).toString(16),
+  );
+}
+
+function toRow(w: WordEntry, userId: string) {
+  return {
+    id: w.id,
+    user_id: userId,
+    ja: w.ja.slice(0, 200),
+    ko: w.ko.slice(0, 200),
+    display: w.display,
+    source: w.source,
+    from_label: w.from.slice(0, 100),
+    status: w.status,
+    reviews: w.reviews,
+    added_at: new Date(w.addedAt).toISOString(),
+  };
+}
+
+function fromRow(r: WordRow): WordEntry {
+  return {
+    id: r.id,
+    ja: r.ja,
+    ko: r.ko,
+    display: r.display,
+    source: r.source,
+    from: r.from_label,
+    addedAt: Date.parse(r.added_at) || Date.now(),
+    status: r.status,
+    reviews: r.reviews,
+  };
+}
+
+/** DB에 보내기. 실패해도 이 기기에는 남아 있다. */
+async function remote(run: (userId: string) => PromiseLike<{ error: { message: string } | null }>) {
+  const supabase = getBrowserClient();
+  const userId = await getMyUserId();
+  if (!supabase || !userId) return;
+  const { error } = await run(userId);
+  if (error) console.warn("[wordbook] 저장 실패:", error.message);
+}
+
+let synced: Promise<void> | null = null;
+
+/** 처음 한 번: DB 목록과 이 기기 목록을 합친다. 이 기기에만 있는 단어는 DB로 옮긴다. */
+function syncOnce(): Promise<void> {
+  synced ??= (async () => {
+    const supabase = getBrowserClient();
+    const userId = await getMyUserId();
+    if (!supabase || !userId) return;
+    const { data, error } = await supabase
+      .from("words")
+      .select("id, ja, ko, display, source, from_label, status, reviews, added_at")
+      .order("added_at", { ascending: false })
+      .limit(MAX_WORDS);
+    if (error) {
+      console.warn("[wordbook] 읽기 실패:", error.message);
+      synced = null; // 다음에 다시 시도
+      return;
+    }
+    const fromDb = (data as WordRow[]).map(fromRow);
+    const local = readWords();
+    // 이 기기에만 있는 단어 (DB에 같은 말이 없는 것). 옛 id는 DB 모양(uuid)으로 바꾼다.
+    const onlyLocal = local
+      .filter((w) => !findWord(fromDb, w.ja))
+      .map((w) => (UUID.test(w.id) ? w : { ...w, id: newId() }));
+    if (onlyLocal.length) {
+      const { error: upErr } = await supabase.from("words").upsert(onlyLocal.map((w) => toRow(w, userId)));
+      if (upErr) console.warn("[wordbook] 옮기기 실패:", upErr.message);
+    }
+    const merged = [...fromDb, ...onlyLocal].sort((a, b) => b.addedAt - a.addedAt);
+    writeWords(merged);
+  })();
+  return synced;
+}
+
 function subscribe(listener: () => void) {
+  void syncOnce();
   window.addEventListener(EVENT, listener);
   window.addEventListener("storage", listener);
   return () => {
@@ -126,19 +226,28 @@ export function addWord(word: NewWord): boolean {
     ...word,
     ja: word.ja.trim().slice(0, 200),
     ko: word.ko.trim().slice(0, 200),
-    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    id: newId(),
     addedAt: Date.now(),
     status: "learning",
     reviews: 0,
   };
   writeWords([entry, ...list]);
+  void remote((userId) => getBrowserClient()!.from("words").insert(toRow(entry, userId)));
   return true;
 }
 
 export function removeWord(id: string) {
   writeWords(readWords().filter((w) => w.id !== id));
+  if (UUID.test(id)) void remote(() => getBrowserClient()!.from("words").delete().eq("id", id));
 }
 
 export function setWordStatus(id: string, status: WordEntry["status"]) {
-  writeWords(readWords().map((w) => (w.id === id ? { ...w, status, reviews: w.reviews + 1 } : w)));
+  const list = readWords().map((w) => (w.id === id ? { ...w, status, reviews: w.reviews + 1 } : w));
+  writeWords(list);
+  const word = list.find((w) => w.id === id);
+  if (word && UUID.test(id)) {
+    void remote(() =>
+      getBrowserClient()!.from("words").update({ status: word.status, reviews: word.reviews }).eq("id", id),
+    );
+  }
 }

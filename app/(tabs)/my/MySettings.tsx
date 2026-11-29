@@ -1,8 +1,11 @@
 "use client";
 
+import { useEffect } from "react";
+import { FONT_SIZES, FONT_SIZE_KEY, FONT_SIZE_LABEL, applyFontSize, type FontSize } from "@/lib/font-size";
 import { useBooleanPref, useChoicePref } from "@/lib/prefs";
 import { SPEECH_RATE_KEY, SPEECH_RATES, speakJa, useJapaneseVoice, type SpeechRate } from "@/lib/speech";
 import { CARD, FOCUS_RING, SECONDARY_BUTTON } from "@/lib/ui";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { useWords } from "@/lib/wordbook";
 
 const SPEED_LABEL: Record<SpeechRate, string> = { "0.75": "느리게", "0.9": "보통", "1.1": "빠르게" };
@@ -49,11 +52,41 @@ export default function MySettings() {
   const [showPron, setShowPron] = useBooleanPref("nt_talk_pron", true);
   const [autoListen, setAutoListen] = useBooleanPref("nt_talk_autoplay", true);
   const [rate, setRate] = useChoicePref<SpeechRate>(SPEECH_RATE_KEY, SPEECH_RATES, "0.9");
+  const [fontSize, setFontSize] = useChoicePref<FontSize>(FONT_SIZE_KEY, FONT_SIZES, "md");
   const voice = useJapaneseVoice();
   const words = useWords();
 
+  // 고르면 새로고침 없이 바로 화면 전체 글씨가 바뀐다.
+  useEffect(() => applyFontSize(fontSize), [fontSize]);
+
   return (
     <div className="mt-6 flex flex-col gap-5">
+      <section className={`${CARD} px-5 py-4`}>
+        <h2 className="text-lg font-semibold">글자 크기</h2>
+        <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="글자 크기">
+          {FONT_SIZES.map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={fontSize === value}
+              onClick={() => setFontSize(value)}
+              className={`flex min-h-16 flex-col items-center justify-center rounded-2xl border px-1 font-semibold ${FOCUS_RING} ${
+                fontSize === value
+                  ? "border-brand-700 bg-brand-700 text-white"
+                  : "border-brand-200 bg-white text-brand-900 active:bg-brand-50"
+              }`}
+            >
+              {/* 고르기 전에도 크기 차이가 보이게 글자 "가"를 그 크기로 그린다 (지금 크기 기준이 아닌 px). */}
+              <span aria-hidden="true" style={{ fontSize: `${FONT_SIZE_LABEL[value].px}px` }} className="leading-tight">
+                가
+              </span>
+              <span className="text-sm font-normal whitespace-nowrap">{FONT_SIZE_LABEL[value].name}</span>
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 text-base text-slate-600">앱 전체 글씨가 바로 바뀌어요. 이 휴대폰에만 기억해요.</p>
+      </section>
+
       <section className={`${CARD} divide-y divide-brand-100 overflow-hidden`}>
         <SwitchRow
           label="한글 발음"
@@ -105,9 +138,19 @@ export default function MySettings() {
       <section className={`${CARD} px-5 py-4`}>
         <h2 className="text-lg font-semibold">저장 안내</h2>
         <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-base text-slate-700">
-          <li>단어장은 이 휴대폰에만 저장돼요. 지금 {words.length}개가 있어요.</li>
-          <li>대화 내용과 말한 소리는 저장하지 않아요.</li>
-          <li>여러 기기에서 보는 기능은 다음 단계에서 만들어요.</li>
+          {isSupabaseConfigured() ? (
+            <>
+              {/* Step 5: 이름 없는 사용자로 저장한다. 가입(Step 7) 전에는 이 휴대폰(브라우저)과 이어져 있다. */}
+              <li>진도와 단어장은 앱 저장소에 저장돼요. 지금 단어장에 {words.length}개가 있어요.</li>
+              <li>이름·연락처는 받지 않아요. 가입 기능이 생기기 전까지는 이 휴대폰 브라우저로만 이어서 볼 수 있어요.</li>
+              <li>대화 전문과 말한 소리는 저장하지 않아요. MATE는 짧은 요약만 저장해요.</li>
+            </>
+          ) : (
+            <>
+              <li>단어장은 이 휴대폰에만 저장돼요. 지금 {words.length}개가 있어요.</li>
+              <li>대화 내용과 말한 소리는 저장하지 않아요.</li>
+            </>
+          )}
         </ul>
       </section>
     </div>

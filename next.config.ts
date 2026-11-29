@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
     "/api/talk": ["./docs/prompts/**/*", "./docs/scripts/**/*", "./node_modules/kuromoji/dict/**/*"],
     "/api/talk/check": ["./docs/prompts/**/*", "./node_modules/kuromoji/dict/**/*"],
     "/api/describe": ["./node_modules/kuromoji/dict/**/*"],
+    // MATE 대화 기억 요약 (Step 5): memory.md
+    "/api/mate/memory": ["./docs/prompts/**/*"],
     // 단어장 직접 적어 넣기: 확인 프롬프트와 후리가나 사전
     "/api/words/describe": ["./docs/prompts/**/*", "./node_modules/kuromoji/dict/**/*"],
     "/api/speak/check": ["./node_modules/kuromoji/dict/**/*"],

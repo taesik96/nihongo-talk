@@ -7,6 +7,7 @@ import { useBooleanPref } from "@/lib/prefs";
 import type { JaDisplay } from "@/lib/ruby";
 import { speakJa, useJapaneseVoice } from "@/lib/speech";
 import { CARD, FOCUS_RING, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import {
   addWord,
   removeWord,
@@ -106,7 +107,9 @@ export default function WordsClient() {
         ))}
       </ul>
 
-      <p className="text-base text-slate-500">단어장은 이 휴대폰에만 저장돼요.</p>
+      <p className="text-base text-slate-500">
+        {isSupabaseConfigured() ? "단어장은 앱 저장소에 저장돼요 (이름·연락처는 받지 않아요)." : "단어장은 이 휴대폰에만 저장돼요."}
+      </p>
     </div>
   );
 }

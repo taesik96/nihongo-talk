@@ -51,7 +51,7 @@ async function LearnContent({ params }: Pick<PageProps<"/chapters/[chapterId]/le
       <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
 
       {items.length > 0 ? (
-        <LearnCards items={items} speakHref={`/chapters/${chapter.id}/speak`} chapterTitle={chapter.title} />
+        <LearnCards chapterId={chapter.id} items={items} speakHref={`/chapters/${chapter.id}/speak`} chapterTitle={chapter.title} />
       ) : (
         <p className="mt-8 rounded-2xl bg-brand-50 px-5 py-4 text-base text-slate-700">
           아직 준비 중인 챕터예요. 관리자가 문장을 넣으면 열려요.

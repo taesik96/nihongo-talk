@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_JP } from "next/font/google";
+import { FONT_SIZE_BOOT_SCRIPT } from "@/lib/font-size";
 import "./globals.css";
 
 // 일본어 글꼴: 구글 Noto Sans JP. next/font가 빌드 때 받아서 우리 사이트에서 내려준다 (공식 문서 01-app/01-getting-started/13-fonts.md).
@@ -27,8 +28,10 @@ const PRETENDARD_CSS =
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ko" className={`h-full antialiased ${notoJp.variable}`}>
+    // suppressHydrationWarning: 아래 스크립트가 html에 글자 크기(data-font-size)를 먼저 붙여서, 서버 HTML과 달라도 경고하지 않게 한다.
+    <html lang="ko" className={`h-full antialiased ${notoJp.variable}`} suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: FONT_SIZE_BOOT_SCRIPT }} />
         <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
         <link rel="stylesheet" href={PRETENDARD_CSS} crossOrigin="anonymous" />
       </head>

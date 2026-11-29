@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ACCESS_COOKIE, isAccessTokenValid, isLockEnabled } from "@/lib/access";
+import { refreshSession } from "@/lib/supabase/proxy-session";
 
 /** 잠그지 않는 경로: 접속 코드 입력 화면과 그 확인 API */
 const OPEN_PATHS = new Set(["/unlock", "/api/unlock"]);
@@ -9,13 +10,12 @@ const OPEN_PATHS = new Set(["/unlock", "/api/unlock"]);
  * 배포 환경에서만 동작하고, 코드가 없으면 화면은 코드 입력 화면으로 보내고 API는 거부한다.
  */
 export async function proxy(request: NextRequest) {
-  if (!isLockEnabled()) return NextResponse.next();
-
   const { pathname, search } = request.nextUrl;
-  if (OPEN_PATHS.has(pathname)) return NextResponse.next();
+  if (!isLockEnabled() || OPEN_PATHS.has(pathname)) return refreshSession(request);
 
   if (await isAccessTokenValid(request.cookies.get(ACCESS_COOKIE)?.value)) {
-    return NextResponse.next();
+    // 통과하면 Supabase 로그인(익명 사용자) 토큰도 새로 고쳐 준다 (Step 5).
+    return refreshSession(request);
   }
 
   if (pathname.startsWith("/api/")) {

@@ -56,6 +56,13 @@
   html {
     font-size: 112.5%;
   }
+  /* 글자 크기 설정 (MY 화면, lib/font-size.ts): 크게 20px, 아주 크게 22px */
+  html[data-font-size="lg"] {
+    font-size: 125%;
+  }
+  html[data-font-size="xl"] {
+    font-size: 137.5%;
+  }
 
   body {
     background-color: var(--background);

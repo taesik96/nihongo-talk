@@ -16,7 +16,7 @@
 ## 앱 요약
 - 한국인 일본어 입문자용 회화 앱. 주 사용자는 40대 여성과 입문자, 관리자는 나.
 - 테마 3개: 생활 일본어, 비즈니스 일본어, 선교 일본어. 테마 아래 챕터, 챕터 아래 레슨.
-- 선교 챕터(상황극 1개 = 챕터 1개, 2026-11-22 관리자가 정함): ① 첫 만남과 발표 부탁 ② 유월절 이야기(잠금) ③ 교회 가는 길 ④ 침례 권면(잠금) ⑤ 카페에서 ⑥ 연락처 교환과 약속 ⑦ 예배와 기도 설명(잠금), 그리고 비워 둔 우리 교회 성경진리(잠금).
+- 선교 챕터(상황극 1개 = 챕터 1개, 2026-11-22 관리자가 정함): ① 첫 만남과 발표 부탁 ② 유월절 이야기(잠금) ③ 교회 가는 길 ④ 침례 권면(잠금) ⑤ 카페에서 ⑥ 연락처 교환과 약속 ⑦ 예배와 기도 설명(잠금), 5분 스피치 1편 재앙과 유월절·2편 하나님의 존재·3편 침례·마무리 멘트(모두 잠금, 상황극 없이 배우기·말하기만, 2026-11-29), 그리고 비워 둔 우리 교회 성경진리(잠금).
 - 앱 구조 (2026-11-29 관리자 기획, 맥스AI 본뜸): 아래 탭 HOME·PT·MATE·MY. PT는 테마·챕터 레슨, MATE는 캐릭터 3명과 자유 대화(Step 4.5). 코인은 '천국의 집'(초가집 → … → 행성)을 키우는 데만 쓴다(Step 10). 연속 학습일은 교회 모임(그룹) 단위로 본다(Step 7 뒤). 자세한 순서는 docs/PLAN.md '맥스AI 구조 로드맵'.
 - 레슨 흐름: ① 배우기(문장과 단어 카드) ② 말하기(받아쓰기 일치로 발음 확인) ③ AI 대화(자막, 해석 보기, 힌트, 교정) ④ 마무리(오늘의 교정, 다시 말해 볼 문장).
 - 힌트: 상대 말에 이어서 할 수 있는 답 예시 2개 (예/아니오 질문이면 긍정 1개, 거절 1개). AI 답변과 함께 미리 받아 두고, 고르면 들려준 뒤 따라 말하게 한다.
@@ -25,7 +25,7 @@
 - 화면 원칙: 모바일 우선, 본문 18px 이상, 버튼 높이 48px 이상, 한 화면에 주요 버튼 하나, 안내 문구는 한국어, 아바타 없음.
 - 디자인 (2026-11-29 관리자 결정, Step 4.5에서 적용): 부드러운 둥근 카드, 색 "천국의 하늘 + 금빛"(주색 #0369A1, 보조 #0EA5E9, 금빛 #F59E0B, 배경 #F0F9FF, 글자 #0C4A6E), 글꼴 Pretendard + Noto Sans JP. 자세한 것은 docs/PLAN.md Step 4.5.
 - 스택: Next.js + Vercel, Supabase(Step 5부터), Claude API(대화 claude-haiku-5-5, 콘텐츠 초안 claude-sonnet-5-5), 브라우저 Web Speech API(인식 ja-JP, 읽어주기 speechSynthesis).
-- 테이블: themes, chapters, items, scenarios, users, progress, sessions, messages, mistakes.
+- 테이블 (Step 5에서 만든 것): themes, chapters, items, scenarios, progress, words, daily_activity, mate_memories. 사용자는 Supabase auth.users(익명 사용자). sessions·messages·mistakes는 필요할 때(Step 8) 만든다.
 
 ## 작업 규칙
 - 한 번에 Step 하나만. 다음 Step 기능을 미리 만들지 않는다.
@@ -54,7 +54,7 @@
 - 출처: https://platform.claude.com/docs/en/about-claude/models/overview , https://platform.claude.com/docs/en/about-claude/pricing
 
 ## 환경변수
-- .env.local.example에는 이름만 적는다: ANTHROPIC_API_KEY, ACCESS_CODE, OPENAI_API_KEY(음성 인식, 2026-11-29 추가. 비우면 브라우저 음성 인식).
+- .env.local.example에는 이름만 적는다: ANTHROPIC_API_KEY, ACCESS_CODE, OPENAI_API_KEY(음성 인식, 2026-11-29 추가. 비우면 브라우저 음성 인식), NEXT_PUBLIC_SUPABASE_URL·NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY(Step 5, 브라우저에 보여도 되는 값. 비밀 키는 쓰지 않는다).
 - 실제 값은 .env.local에만 둔다. 값은 내가 직접 넣는다.
 - .gitignore의 `.env*` 규칙 때문에 .env.local은 git에 올라가지 않는다. 예시 파일만 `!.env.local.example` 규칙으로 올린다.
 
@@ -74,7 +74,7 @@
 - /lab 테스트 6번(교리 잠금)은 "유월절 이야기" 챕터 문장을 쓴다(app/lab/test-cases.ts). 챕터 문장 밖의 문장에 교리 낱말이 있으면 "확인 필요"로 표시한다.
 - next.config.ts에 cacheComponents와 partialPrefetching이 켜져 있다 (create-next-app 기본값). 데이터를 읽는 코드는 node_modules/next/dist/docs/01-app/01-getting-started/08-caching.md를 보고 쓴다.
 - 주소 값(params)을 읽는 화면은 그 부분을 Suspense 안에서 읽고, 그 화면으로 가는 Link에는 prefetch를 켠다 (화면 전환이 바로 되게. instant-navigation.md 참고).
-- 화면은 테마·챕터·카드를 lib/content.ts의 함수로만 읽는다. 지금은 lib/sample-data.ts(themes, chapters, items 표 모양)를 읽고, Step 5에서 이 파일만 Supabase로 바꾼다.
+- 화면은 테마·챕터·카드를 lib/content.ts의 함수로만 읽는다. Step 5부터 Supabase 네 표를 한 번에 읽어 1시간 캐시(use cache, cacheTag "content")하고, 값이 없거나 읽지 못하면 lib/sample-data.ts를 쓴다.
 - 듣기는 lib/speech.ts(0.9배 속도). 일본어 음성이 없으면 한국어 음성이 엉터리로 읽지 않게 소리를 내지 않고 안내만 한다 (jlpt-n2-game speech.js에서 배운 점).
 - 배우기 카드의 [이전]/[다음]은 화면 아래에 붙어 있다. 문장은 27px로 써서 375×812 휴대폰에서 카드 전체가 한 화면에 들어온다.
 
@@ -88,6 +88,8 @@
 - 선교 문장·뜻·한글 발음은 ~/Desktop/jlpt-n2-game의 교회 선교 자료(공주 이미지들/300문장.txt, 5분스피치.txt, src/data/mission.js, mission-vocab.js)를 그대로 쓴다. 2026-11-19 관리자가 사용을 허락했다.
 - 단어 한글 발음은 jlpt-n2-game의 src/engine/romaji.js(kanaToKorean) 규칙으로 만든다. 문장은 조사(は→와 등)를 틀리게 읽어서 이 규칙을 쓰지 않고, 사람이 적은 발음을 쓴다.
 - 글씨 크기: html 기본 글씨를 18px(112.5%)로 두고 크기는 rem 단위로 정한다. 본문은 text-base(18px) 이상, 버튼은 min-h-12(약 54px) 이상으로 만든다.
+- 글자 크기 설정 (2026-11-29 관리자 요청, Step 9에서 앞당김): MY의 [보통 18px / 크게 20px / 아주 크게 22px]. lib/font-size.ts, 키 nt_font_size(이 기기). html에 data-font-size를 붙이고 globals.css가 html 글씨를 바꾼다. 화면이 그려지기 전에 layout.tsx head의 짧은 스크립트가 붙인다 (그래서 html에 suppressHydrationWarning). 아주 크게에서 긴 스피치 문장 카드는 화면을 넘어 스크롤된다 (버튼 띠는 아래에 붙어 있음).
+- 5분 스피치 챕터 (2026-11-29 관리자 요청): jlpt-n2-game의 mission-generated.js speechStages(sp1~3)와 5분스피치.txt 마무리 멘트를 그대로 옮겼다. 마무리 멘트는 원문이 히라가나라 한자를 섞어 적었고, 두 줄로 끊긴 문장은 한 카드로 합쳤다. 자료 오타(읽기 むずしい, 숫자 읽기, ㄱ으로 적은 か행 발음 등)는 고치고 source에 적었다. 숫자(175개국 7,800곳, 자원봉사상 5,000회)는 관리자 결정으로 자료 그대로다. 상황극이 없는 챕터는 말하기를 마치면 [챕터 목록으로]만 나온다 (speak/page.tsx가 getScenario로 정함).
 - AGENTS.md는 `next dev`가 다시 써 넣는 파일이다. 지우지 않고 함께 커밋한다.
 - docs/PLAN.md 맨 위의 진행 상황 표는 Step이 끝날 때마다 고친다.
 
@@ -96,7 +98,7 @@
 - 통과 기준 80%와 넘어가기까지 실패 3번은 lib/settings.ts에서 바꾼다.
 - kuromoji 사전(약 17MB)은 next.config.ts의 serverExternalPackages와 outputFileTracingIncludes("/api/speak/check")로 배포 결과에 넣는다.
 - 음성 인식은 lib/speech-recognition.ts(ja-JP, 후보 3개). 카카오톡·네이버·인스타그램 같은 앱 안 브라우저나 인식이 안 되는 브라우저는 "크롬이나 사파리로 열어 주세요" 안내와 글자 입력칸을 보여 준다.
-- kuromoji가 틀리게 읽는 낱말(過越祭→かえつさい, 日本→にっぽん, 七日目, 何です, 숫자+分)은 lib/reading.ts의 READING_FIXES 등에서 고친다. 카드를 더하면 모든 문장의 ja를 판정 API에 넣어 일치율 100%가 나오는지 확인한다.
+- kuromoji가 틀리게 읽는 낱말(過越祭→かえつさい, 日本→にっぽん, 七日目, 何です, 숫자+分, 箱舟·隕石·お金·杯·一週間·~ている方, 三千·八百 같은 숫자 소리 바뀜)은 lib/reading.ts의 READING_FIXES 등에서 고친다. 「3,500」처럼 쉼표 든 숫자는 쉼표를 빼고 읽는다. 카드를 더하면 모든 문장의 ja를 판정 API에 넣어 일치율 100%가 나오는지 확인한다.
 - 말한 소리는 저장하지 않는다. 인식은 브라우저(구글·애플) 서버가 처리한다고 화면에 알린다.
 
 ## 앱 틀·MATE·단어장·디자인 (Step 4.5) 메모
@@ -147,3 +149,10 @@
 - 브라우저 음성은 Google 日本語 → Natural/Online → 향상된 음성 → Kyoko 순으로 고른다 (lib/speech.ts PREFERRED_VOICES).
 - 소리로 읽을 때 틀리는 낱말은 lib/speech.ts의 SPEECH_FIXES(過越祭 → すぎこしさい)에 더한다.
 - lib/settings.ts를 고친 뒤 개발 서버가 새 값을 못 읽은 적이 있다(2026-11-23). 이상하면 개발 서버를 껐다 켠다.
+
+## 저장소 (Step 5) 메모
+- 설정 안내는 docs/SUPABASE-SETUP.md, 표 SQL은 docs/sql/001_tables.sql, 샘플 데이터 SQL은 docs/sql/002_seed.sql (`node scripts/make-seed-sql.ts`로 다시 만든다. scripts/는 tsconfig에서 뺐다).
+- 연결 코드는 lib/supabase/: config.ts(값), public.ts(쿠키 없는 콘텐츠 읽기, 캐시용), server.ts(API에서 그 사람으로 읽기, getClaims), browser.ts(화면, 익명 로그인 getMyUserId), proxy-session.ts(proxy.ts가 부르는 토큰 새로 고침). 공식 안내: https://supabase.com/docs/guides/auth/server-side/nextjs
+- 가입 전에는 휴대폰마다 익명 사용자. 익명 사용자는 authenticated 역할이라 RLS 규칙은 `to authenticated using ((select auth.uid()) = user_id)`. 익명 로그인은 IP당 1시간 30명이 기본 한도 (같은 와이파이에서 여럿이 처음 들어오면 대시보드 Rate Limits에서 올린다).
+- 진도·하루 기록 lib/progress.ts, 단어장 lib/wordbook.ts(이 기기 localStorage + words 표, 처음 열 때 합치고 옮긴다), 대화 기억 lib/memory.ts·/api/mate/memory·docs/prompts/memory.md. 대화 전문은 저장하지 않고 MATE 요약만 저장한다(관리자 결정). 요약은 실명·연락처 없이 만들고 서버가 전화번호·이메일 모양을 한 번 더 지운다. MY에서 지운다.
+- 무료 프로젝트는 1주일 안 쓰면 멈춘다. 멈추면 콘텐츠는 샘플 데이터로 열리고 기록만 안 된다.

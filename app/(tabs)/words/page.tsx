@@ -3,7 +3,7 @@ import WordsClient from "./WordsClient";
 
 export const metadata: Metadata = { title: "단어장 | 니혼고 토크" };
 
-// 단어장 탭 (2026-11-29 관리자 결정). 담은 말은 이 휴대폰에만 저장한다 (Step 5에서 저장소로 옮김).
+// 단어장 탭 (2026-11-29 관리자 결정). 담은 말은 Supabase words 표에 저장하고 이 휴대폰에도 둔다 (Step 5, lib/wordbook.ts).
 export default function WordsPage() {
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 pt-8 pb-8">

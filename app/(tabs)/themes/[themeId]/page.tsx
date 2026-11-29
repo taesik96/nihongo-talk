@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import ChapterProgressBadges from "@/components/ChapterProgressBadges";
 import { getChapters, getItems, getTheme, getThemes } from "@/lib/content";
 import { BACK_LINK, CARD_LINK } from "@/lib/ui";
 
@@ -72,6 +73,8 @@ async function ThemeContent({ params }: Pick<PageProps<"/themes/[themeId]">, "pa
                 <span className="mt-2 text-base font-semibold text-slate-700">
                   단어 {words} · 문장 {sentences}
                 </span>
+                {/* 내 진도 (Step 5): 끝낸 단계를 금빛으로 보여 준다 */}
+                <ChapterProgressBadges chapterId={chapter.id} />
               </Link>
             ) : (
               // 비어 있는 챕터(예: 관리자가 아직 채우지 않은 성경진리)는 열지 않는다.

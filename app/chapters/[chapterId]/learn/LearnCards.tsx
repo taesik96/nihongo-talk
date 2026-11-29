@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import JaRuby from "@/components/JaRuby";
 import ListenControl from "@/components/ListenControl";
 import SaveWordButton from "@/components/SaveWordButton";
+import { loadProgress, recordActivity, saveProgress } from "@/lib/progress";
 import type { ItemView } from "@/lib/ruby";
 import { speakJa, stopSpeaking, useJapaneseVoice } from "@/lib/speech";
 import { BOTTOM_BAR, CARD, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 
 type Props = {
+  /** 진도 저장용 챕터 id */
+  chapterId: string;
   items: ItemView[];
   /** 마지막 카드에서 이어 갈 말하기 화면 주소 */
   speakHref: string;
@@ -18,9 +21,15 @@ type Props = {
 };
 
 /** 배우기 카드: 한 장씩 보여 주고, 이전·다음으로 넘긴다. 마지막 카드에서 말하기로 이어진다. */
-export default function LearnCards({ items, speakHref, chapterTitle }: Props) {
+export default function LearnCards({ chapterId, items, speakHref, chapterTitle }: Props) {
   const [index, setIndex] = useState(0);
+  /** 지난번 본 곳에서 이어 보여 줄 때 안내 (Step 5) */
+  const [resumedAt, setResumedAt] = useState<number | null>(null);
   const voice = useJapaneseVoice();
+  /** 진도를 읽기 전에는 저장하지 않는다 (처음 0번 카드로 덮어쓰지 않게) */
+  const loaded = useRef(false);
+  /** 이번 방문에 이미 센 카드 (하루 기록에 같은 카드를 두 번 세지 않게) */
+  const seen = useRef(new Set<number>());
 
   const item = items[index];
   const isWord = item.kind === "word";
@@ -30,8 +39,48 @@ export default function LearnCards({ items, speakHref, chapterTitle }: Props) {
   // 카드를 넘기거나 화면을 떠나면 읽던 소리를 멈춘다.
   useEffect(() => stopSpeaking, [index]);
 
+  // 지난번 끝까지 보지 않았으면 본 곳에서 이어 보여 준다 (Step 5, 새로고침해도 진도 유지).
+  useEffect(() => {
+    let alive = true;
+    void loadProgress().then((all) => {
+      if (!alive) return;
+      const saved = all[chapterId];
+      if (saved && !saved.learn_done && saved.learn_index > 0 && saved.learn_index < items.length) {
+        setIndex(saved.learn_index);
+        setResumedAt(saved.learn_index);
+      }
+      loaded.current = true;
+    });
+    return () => {
+      alive = false;
+    };
+  }, [chapterId, items.length]);
+
+  // 넘길 때마다 진도와 오늘 본 카드 수를 저장한다.
+  useEffect(() => {
+    if (!seen.current.has(index)) {
+      seen.current.add(index);
+      recordActivity("cards");
+    }
+    if (!loaded.current) return;
+    void saveProgress(chapterId, { learn_index: index, learn_done: index === items.length - 1 });
+  }, [chapterId, index, items.length]);
+
+  function restart() {
+    setResumedAt(null);
+    setIndex(0);
+  }
+
   return (
     <div className="mt-4">
+      {resumedAt !== null && (
+        <p className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-brand-50 px-4 py-3 text-base text-brand-900">
+          지난번에 본 {resumedAt + 1}번째 카드부터 이어서 보여 드려요.
+          <button type="button" onClick={restart} className="min-h-12 font-semibold text-brand-700 underline">
+            처음부터 보기
+          </button>
+        </p>
+      )}
       <section
         aria-live="polite"
         aria-label={`카드 ${index + 1} / ${items.length}`}

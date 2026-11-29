@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { recordActivity, saveProgress } from "@/lib/progress";
 import JaRuby from "@/components/JaRuby";
 import ListenControl from "@/components/ListenControl";
 import type { ItemView } from "@/lib/ruby";
@@ -39,16 +40,18 @@ function subscribeNothing() {
 }
 
 type Props = {
+  /** 진도 저장용 챕터 id */
+  chapterId: string;
   /** 연습할 문장들 */
   items: ItemView[];
   /** 끝난 뒤 돌아갈 챕터 목록 주소 */
   backHref: string;
-  /** 끝난 뒤 이어 갈 AI 대화 주소 */
-  talkHref: string;
+  /** 끝난 뒤 이어 갈 AI 대화 주소. 상황극이 없는 챕터(5분 스피치)는 없다. */
+  talkHref?: string;
 };
 
 /** 말하기: 듣기 → 마이크 → 인식 결과 → 일치 표시. 3번 실패하면 [넘어가기]가 나온다. */
-export default function SpeakPractice({ items, backHref, talkHref }: Props) {
+export default function SpeakPractice({ chapterId, items, backHref, talkHref }: Props) {
   // 서버에서 그릴 때는 모름(null). 화면에서는 이 브라우저가 음성 인식을 쓸 수 있는지.
   const recognitionSupported = useSyncExternalStore(subscribeNothing, canRecognize, () => null);
   const voice = useJapaneseVoice();
@@ -114,6 +117,7 @@ export default function SpeakPractice({ items, backHref, talkHref }: Props) {
       setJudgement(result);
       if (result.pass) {
         setPhase("passed");
+        if (!passedIds.includes(item.id)) recordActivity("speak"); // 오늘 말하기 통과 수 (Step 5)
         setPassedIds((ids) => (ids.includes(item.id) ? ids : [...ids, item.id]));
       } else {
         setPhase("failed");
@@ -156,6 +160,7 @@ export default function SpeakPractice({ items, backHref, talkHref }: Props) {
     stopSpeaking();
     if (isLast) {
       setFinished(true);
+      void saveProgress(chapterId, { speak_done: true }); // 끝까지 하면 말하기 끝 (Step 5)
       return;
     }
     setIndex(index + 1);
@@ -176,12 +181,20 @@ export default function SpeakPractice({ items, backHref, talkHref }: Props) {
           </p>
         </section>
         <div className={BOTTOM_BAR}>
-          <Link href={backHref} prefetch className={SECONDARY_BUTTON}>
-            챕터 목록
-          </Link>
-          <Link href={talkHref} prefetch className={PRIMARY_BUTTON}>
-            AI와 대화하기
-          </Link>
+          {talkHref ? (
+            <>
+              <Link href={backHref} prefetch className={SECONDARY_BUTTON}>
+                챕터 목록
+              </Link>
+              <Link href={talkHref} prefetch className={PRIMARY_BUTTON}>
+                AI와 대화하기
+              </Link>
+            </>
+          ) : (
+            <Link href={backHref} prefetch className={PRIMARY_BUTTON}>
+              챕터 목록으로
+            </Link>
+          )}
         </div>
       </div>
     );

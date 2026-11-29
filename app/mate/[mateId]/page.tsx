@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import TalkClient from "@/app/chapters/[chapterId]/talk/TalkClient";
 import { getMate, getMates } from "@/lib/content";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { MATE_TONE_CLASS } from "@/lib/mates";
 
 // MATE 자유 대화 화면 (2026-11-29). 챕터 AI 대화 화면(TalkClient)을 그대로 쓰고,
@@ -52,6 +53,9 @@ async function MateTalk({ params }: Pick<PageProps<"/mate/[mateId]">, "params">)
       }}
       opening={null}
       aiBadge={{ letter: mate.letter, className: MATE_TONE_CLASS[mate.tone] }}
+      mateId={mate.id}
+      // Supabase가 연결되어 있으면 대화 기억(요약)을 저장한다 (Step 5).
+      memoryEnabled={isSupabaseConfigured()}
     />
   );
 }
