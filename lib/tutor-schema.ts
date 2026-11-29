@@ -80,6 +80,8 @@ export const CheckReplySchema = z.object({
   correction: z
     .object({
       corrected: z.string(),
+      /** 고친 문장의 히라가나 읽기. 후리가나를 문맥에 맞게 고치는 데 쓴다 (通った: かよった/とおった, 2026-11-29) */
+      reading: z.string(),
       reason_ko: z.string(),
     })
     .nullable(),

@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { isRequestUnlocked } from "@/lib/access";
-import { describeJa } from "@/lib/furigana";
+import { describeJa, describeJaWithReading } from "@/lib/furigana";
 import { dropPunctuationOnlyCorrection } from "@/lib/talk";
 import { runCheck, TutorError } from "@/lib/tutor";
 
@@ -45,8 +45,10 @@ export async function POST(request: NextRequest) {
       return Response.json({ error: "일본어로 옮기지 못했어요. 다시 적어 주세요." }, { status: 422 });
     }
     const [display, correctedDisplay] = await Promise.all([
-      describeJa(ja),
-      !korean && reply.correction ? describeJa(reply.correction.corrected) : null,
+      korean ? describeJaWithReading(ja, reply.correction?.reading ?? "") : describeJa(ja),
+      !korean && reply.correction
+        ? describeJaWithReading(reply.correction.corrected, reply.correction.reading)
+        : null,
     ]);
     return Response.json({
       ja,

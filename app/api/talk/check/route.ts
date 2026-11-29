@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { isRequestUnlocked } from "@/lib/access";
 import { getTalkSetup } from "@/lib/content";
-import { describeJa } from "@/lib/furigana";
+import { describeJaWithReading } from "@/lib/furigana";
 import { buildCheckRequest, dropPunctuationOnlyCorrection } from "@/lib/talk";
 import { runCheck, TutorError } from "@/lib/tutor";
 import { CheckRequestSchema } from "@/lib/tutor-schema";
@@ -51,7 +51,9 @@ export async function POST(request: NextRequest) {
   try {
     const { reply: raw, meta } = await runCheck(checkInput.data);
     const reply = dropPunctuationOnlyCorrection(user_text, raw);
-    const correction = reply.correction ? await describeJa(reply.correction.corrected) : null;
+    const correction = reply.correction
+      ? await describeJaWithReading(reply.correction.corrected, reply.correction.reading)
+      : null;
     return Response.json({ reply, display: { correction }, ms: meta.ms });
   } catch (error) {
     if (error instanceof TutorError) {

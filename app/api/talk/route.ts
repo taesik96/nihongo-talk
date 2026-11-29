@@ -83,14 +83,23 @@ export async function POST(request: NextRequest) {
     let { reply: raw, meta } = await runTutor(tutorInput.data);
     // 상대가 학습자 카드 문장(특히 학습자가 할 질문)을 말했으면 한 번만 다시 답하게 한다 (2026-11-29).
     const echoed = findLearnerLine(raw.reply_ja, items);
-    if (echoed) {
-      console.warn(`[api/talk] 상대가 학습자 문장을 말해서 다시 요청해요: ${chapter_id}`);
+    // 이 교회 예배는 토요일이다. 말이나 힌트에 "일요일 + 교회/예배"가 나오면 한 번만 다시 답하게 한다 (2026-11-29).
+    const sunday = mentionsSundayWorship([raw.reply_ja, raw.hints.a.ja, raw.hints.b.ja]);
+    if (echoed || sunday) {
+      console.warn(`[api/talk] 다시 요청해요(${echoed ? "학습자 문장" : "일요일 예배"}): ${chapter_id}`);
       ({ reply: raw, meta } = await runTutor({
         ...tutorInput.data,
-        note: `직전 답에서 너는 학습자가 할 말 「${echoed}」를 말했다. 이 문장은 학습자 몫이다. 상대 역할로 다시 답한다.`.slice(0, 300),
+        note: (echoed
+          ? `직전 답에서 너는 학습자가 할 말 「${echoed}」를 말했다. 이 문장은 학습자 몫이다. 상대 역할로 다시 답한다.`
+          : "직전 답이나 hints에 일요일 예배가 나왔다. 이 교회 예배는 토요일이다. 일요일 예배를 말하지 않고 다시 답한다."
+        ).slice(0, 300),
       }));
     }
     const reply = fixReplyReadings(raw);
+    if (process.env.NODE_ENV !== "production") {
+      // 개발 모드에서만 토큰 수를 남긴다 (비용 어림용, 2026-11-29).
+      console.log(`[api/talk] tokens in ${meta.inputTokens} out ${meta.outputTokens}`);
+    }
     // 모든 한자에 후리가나, 그리고 한글 발음을 붙여 보낸다 (AI가 적은 읽기 대신 서버가 만든다).
     // 내 말의 뜻과 교정은 보내기 전에 /api/talk/check에서 받는다 (2026-11-23).
     const [replyView, aView, bView] = await Promise.all([
@@ -111,4 +120,9 @@ export async function POST(request: NextRequest) {
     console.error("[api/talk]", error);
     return Response.json({ error: "서버 오류가 났어요." }, { status: 500 });
   }
+}
+
+/** 일요일(日曜)과 교회·예배(教会·礼拝)가 한 문장에 함께 나오는지 */
+function mentionsSundayWorship(lines: string[]): boolean {
+  return lines.some((line) => /日曜/.test(line) && /教会|礼拝|ミサ/.test(line));
 }

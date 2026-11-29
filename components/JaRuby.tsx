@@ -9,7 +9,8 @@ export default function JaRuby({ segments, className = "" }: { segments: RubySeg
     <span lang="ja" className={`leading-[1.85] break-words ${className}`}>
       {segments.map((seg, i) =>
         seg.r ? (
-          <ruby key={i}>
+          // 읽기가 한자보다 길 때 한자 사이가 벌어지지 않게 (「教 会」처럼 보였다, 2026-11-29)
+          <ruby key={i} className="[ruby-align:center]">
             {seg.t}
             <rp>(</rp>
             <rt className="text-[0.55em] font-normal">{seg.r}</rt>
