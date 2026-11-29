@@ -3,7 +3,7 @@ import { z } from "zod";
 import { isRequestUnlocked } from "@/lib/access";
 import { getTalkSetup } from "@/lib/content";
 import { describeJaWithReading } from "@/lib/furigana";
-import { readMateMemory } from "@/lib/memory";
+import { memoryForTutor, readMateMemory } from "@/lib/memory";
 import { loadScripts } from "@/lib/scripts";
 import { TALK_RECENT_MESSAGES } from "@/lib/settings";
 import { buildTutorRequest, findLearnerLine, fixReplyReadings } from "@/lib/talk";
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
   }
   const { chapter, scenario, items } = setup;
   // MATE 대화 기억: 이 사람의 지난 대화 요약 (없으면 "")
-  const memory = setup.kind === "mate" ? await readMateMemory(chapter.id) : "";
+  const memory = setup.kind === "mate" ? memoryForTutor(await readMateMemory(chapter.id)) : "";
   // 빈 말은 AI가 먼저 말하는 상황극의 첫 요청에서만 보낸다.
   if (user_text === "" && (recent_messages.length > 0 || scenario.first_speaker === "user")) {
     return Response.json({ error: "보낼 말이 비어 있어요." }, { status: 400 });

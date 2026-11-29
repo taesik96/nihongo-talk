@@ -155,6 +155,8 @@
 - 연결 코드는 lib/supabase/: config.ts(값), public.ts(쿠키 없는 콘텐츠 읽기, 캐시용), server.ts(API에서 그 사람으로 읽기, getClaims), browser.ts(화면, 익명 로그인 getMyUserId), proxy-session.ts(proxy.ts가 부르는 토큰 새로 고침). 공식 안내: https://supabase.com/docs/guides/auth/server-side/nextjs
 - 가입 전에는 휴대폰마다 익명 사용자. 익명 사용자는 authenticated 역할이라 RLS 규칙은 `to authenticated using ((select auth.uid()) = user_id)`. 익명 로그인은 IP당 1시간 30명이 기본 한도 (같은 와이파이에서 여럿이 처음 들어오면 대시보드 Rate Limits에서 올린다).
 - 진도·하루 기록 lib/progress.ts, 단어장 lib/wordbook.ts(이 기기 localStorage + words 표, 처음 열 때 합치고 옮긴다), 대화 기억 lib/memory.ts·/api/mate/memory·docs/prompts/memory.md. 대화 전문은 저장하지 않고 MATE 요약만 저장한다(관리자 결정). 요약은 실명·연락처 없이 만들고 서버가 전화번호·이메일 모양을 한 번 더 지운다. MY에서 지운다.
+- 기억에는 언제 나눈 이야기인지 붙여 보낸다 (lib/memory.ts memoryForTutor, 2026-11-30): "(지난 대화: 30일 전. … 이미 지났으니 「どうだった？」로 묻는다)". 날짜 계산을 AI에게 맡기면 한 달 뒤에도 "다음 주 여행 준비는?"이라고 해서 코드가 풀어 적는다. memory.md는 "다음 주" 같은 말을 "~할 예정이라고 했다"로 적는다. 시험(캐릭터 3명 × 오늘·어제·3일·10일·30일 × 2번): 지난 일/아직 안 온 일 30번 중 30번 맞음, 이름·전화번호·교회 이름이 요약에 남은 적 0번.
+- SQL 미리 시험 (2026-11-30): 001·002를 PGlite(브라우저용 Postgres)에 Supabase 흉내(auth.uid, anon/authenticated 역할)를 만들어 두 번씩 실행해 봤다. 오류 없음, 줄 수 맞음, RLS 38개 항목 통과. 진짜 Supabase 확인은 check-supabase.ts로 한다.
 - 설정 확인: `node scripts/check-supabase.ts` (콘텐츠 줄 수, 로그인 없이 막힘, 익명 사용자 A·B로 RLS, 시험 기록 정리. 시험용 익명 사용자 2명이 남는다).
 - 휴대폰은 앱을 바꿀 때 페이지가 그냥 꺼지기도 해서, 하루 기록 보내기와 MATE 기억 저장은 pagehide뿐 아니라 visibilitychange(hidden)에서도 한다. MATE 대화 화면은 열자마자 getMyUserId()로 익명 로그인 쿠키를 만든다 (없으면 /api/mate/memory가 401).
 - 무료 프로젝트는 1주일 안 쓰면 멈춘다. 멈추면 콘텐츠는 샘플 데이터로 열리고 기록만 안 된다.

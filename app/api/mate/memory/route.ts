@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
     const previous = await readMateMemory(mate_id);
     const { reply } = await runMemory({
       mate: `${mate.name_ja}(${mate.name_ko}). ${mate.persona}`.slice(0, 400),
-      previous_summary: previous,
+      previous_summary: previous?.summary ?? "",
       lines,
     });
     const summary = scrubPersonal(reply.summary_ko);
