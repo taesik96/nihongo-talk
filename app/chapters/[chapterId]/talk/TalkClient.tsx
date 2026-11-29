@@ -6,6 +6,7 @@ import JaRuby from "@/components/JaRuby";
 import SaveWordButton from "@/components/SaveWordButton";
 import { useBooleanPref, useChoicePref } from "@/lib/prefs";
 import { recordActivity, saveProgress } from "@/lib/progress";
+import { getMyUserId } from "@/lib/supabase/browser";
 import type { JaDisplay } from "@/lib/ruby";
 import { SPEAK_PASS_RATIO, TALK_RECENT_MESSAGES, TALK_TURNS_BEFORE_FINISH } from "@/lib/settings";
 import { SPEECH_RATE_KEY, SPEECH_RATES, speakJa, stopSpeaking, useJapaneseVoice, useSpeaking, type SpeechRate } from "@/lib/speech";
@@ -451,10 +452,18 @@ export default function TalkClient({
   useEffect(() => {
     if (!mateId || !memoryEnabled) return;
     const savedTurns = memorySavedTurns;
+    // 처음 온 사람도 대화 전에 로그인(익명 사용자) 쿠키가 생기게 한다. 없으면 기억 저장 API가 이 사람을 모른다.
+    void getMyUserId();
     const onHide = () => saveMateMemory(mateId, messagesRef.current, savedTurns, true);
+    // 휴대폰은 다른 앱으로 넘어갈 때(화면이 가려질 때) 저장해야 놓치지 않는다. 그대로 꺼지면 pagehide가 오지 않기도 한다.
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") onHide();
+    };
     window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
       onHide();
     };
   }, [mateId, memoryEnabled]);

@@ -179,12 +179,18 @@ function syncOnce(): Promise<void> {
     const fromDb = (data as WordRow[]).map(fromRow);
     const local = readWords();
     // 이 기기에만 있는 단어 (DB에 같은 말이 없는 것). 옛 id는 DB 모양(uuid)으로 바꾼다.
-    const onlyLocal = local
+    let onlyLocal = local
       .filter((w) => !findWord(fromDb, w.ja))
       .map((w) => (UUID.test(w.id) ? w : { ...w, id: newId() }));
     if (onlyLocal.length) {
       const { error: upErr } = await supabase.from("words").upsert(onlyLocal.map((w) => toRow(w, userId)));
-      if (upErr) console.warn("[wordbook] 옮기기 실패:", upErr.message);
+      if (upErr) {
+        // 같은 id가 이전 익명 사용자 것으로 DB에 남아 있으면(쿠키가 지워져 새 사용자가 된 경우) RLS가 막는다.
+        // 새 id로 한 번 더 넣는다.
+        onlyLocal = onlyLocal.map((w) => ({ ...w, id: newId() }));
+        const { error: retryErr } = await supabase.from("words").insert(onlyLocal.map((w) => toRow(w, userId)));
+        if (retryErr) console.warn("[wordbook] 옮기기 실패:", retryErr.message);
+      }
     }
     const merged = [...fromDb, ...onlyLocal].sort((a, b) => b.addedAt - a.addedAt);
     writeWords(merged);

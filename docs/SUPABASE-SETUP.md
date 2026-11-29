@@ -37,7 +37,11 @@
    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
    ```
 4. Vercel → 이 프로젝트 → **Settings** → **Environment Variables**에도 같은 이름과 값으로 두 개를 넣어요 (Production, Preview 둘 다). 넣은 뒤에는 다시 배포해야 반영돼요.
-5. 다 넣었으면 Claude에게 "넣었어"라고 말해 주세요. 개발 서버를 다시 켜고 시험해 볼게요.
+5. (해 봐도 되고 Claude에게 맡겨도 돼요) 터미널에서 아래 명령을 실행하면 설정이 맞는지 한 번에 검사해요. 마지막에 "모두 통과했어요."가 나오면 돼요.
+   ```
+   node scripts/check-supabase.ts
+   ```
+6. 다 넣었으면 Claude에게 "넣었어"라고 말해 주세요. 개발 서버를 다시 켜고 시험해 볼게요.
 
 ## 알아 둘 것
 - **무료 프로젝트는 1주일 동안 아무도 쓰지 않으면 멈춰요.** 멈추면 앱은 샘플 데이터로 계속 열리지만 진도와 단어장이 저장되지 않아요. 대시보드에 들어가 **Restore project**를 누르면 다시 켜져요.

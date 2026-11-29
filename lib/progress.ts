@@ -128,10 +128,15 @@ export function recordActivity(kind: keyof typeof pending, count = 1) {
 }
 
 if (typeof window !== "undefined") {
-  window.addEventListener("pagehide", () => {
+  const flushNow = () => {
     if (flushTimer !== null) {
       window.clearTimeout(flushTimer);
       void flushActivity();
     }
+  };
+  window.addEventListener("pagehide", flushNow);
+  // 휴대폰은 다른 앱으로 넘어갈 때 보내 둔다 (페이지가 아직 살아 있어서 보내기가 끝난다).
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushNow();
   });
 }

@@ -12,7 +12,8 @@ export const MEMORY_MAX_CHARS = 600;
 export function scrubPersonal(text: string): string {
   return text
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "(연락처)")
-    .replace(/\+?\d[\d\s-]{7,}\d/g, "(연락처)")
+    // 숫자가 9개 이상 이어진 것만 전화번호로 본다 (「2026-11-29」 같은 날짜는 8개라 남긴다).
+    .replace(/\+?\d[\d\s-]{7,}\d/g, (match) => (match.replace(/\D/g, "").length >= 9 ? "(연락처)" : match))
     .replace(/https?:\/\/\S+/g, "(주소)")
     .trim()
     .slice(0, MEMORY_MAX_CHARS);
