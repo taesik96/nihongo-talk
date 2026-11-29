@@ -19,9 +19,9 @@ export async function generateMetadata({ params }: PageProps<"/themes/[themeId]"
 
 export default function ThemePage({ params }: PageProps<"/themes/[themeId]">) {
   return (
-    <main className="mx-auto w-full max-w-md flex-1 px-4 pt-4 pb-12">
-      <Link href="/" className={BACK_LINK}>
-        ← 테마 고르기
+    <main className="mx-auto w-full max-w-md flex-1 px-4 pt-4 pb-8">
+      <Link href="/pt" prefetch className={BACK_LINK}>
+        ← PT 정규 학습
       </Link>
       {/* 주소(테마)에 따라 바뀌는 부분은 Suspense 안에 둔다. 화면 틀이 먼저 바로 뜨고 내용이 이어서 채워진다. */}
       <Suspense
@@ -60,7 +60,14 @@ async function ThemeContent({ params }: Pick<PageProps<"/themes/[themeId]">, "pa
           <li key={chapter.id}>
             {words + sentences > 0 ? (
               <Link href={`/chapters/${chapter.id}/learn`} prefetch className={CARD_LINK}>
-                <span className="text-xl font-bold">{chapter.title}</span>
+                <span className="flex items-center gap-2 text-xl font-bold">
+                  {chapter.title}
+                  {chapter.ai_locked && (
+                    <span className="rounded-full bg-gold-100 px-2.5 py-0.5 text-base font-semibold text-gold-800">
+                      교리
+                    </span>
+                  )}
+                </span>
                 <span className="mt-1 text-base text-slate-600">{chapter.description}</span>
                 <span className="mt-2 text-base font-semibold text-slate-700">
                   단어 {words} · 문장 {sentences}
@@ -68,7 +75,7 @@ async function ThemeContent({ params }: Pick<PageProps<"/themes/[themeId]">, "pa
               </Link>
             ) : (
               // 비어 있는 챕터(예: 관리자가 아직 채우지 않은 성경진리)는 열지 않는다.
-              <div className="flex min-h-24 w-full flex-col justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-100 px-5 py-4 text-slate-600">
+              <div className="flex min-h-24 w-full flex-col justify-center rounded-3xl border-2 border-dashed border-brand-200 bg-white/60 px-5 py-4 text-slate-600">
                 <span className="text-xl font-bold">{chapter.title}</span>
                 <span className="mt-1 text-base">준비 중 · 관리자가 문장을 넣으면 열려요</span>
               </div>
