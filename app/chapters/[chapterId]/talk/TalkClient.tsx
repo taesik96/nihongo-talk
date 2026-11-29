@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import JaRuby from "@/components/JaRuby";
+import SaveWordButton from "@/components/SaveWordButton";
 import { useBooleanPref, useChoicePref } from "@/lib/prefs";
 import type { JaDisplay } from "@/lib/ruby";
 import { SPEAK_PASS_RATIO, TALK_RECENT_MESSAGES, TALK_TURNS_BEFORE_FINISH } from "@/lib/settings";
@@ -971,6 +972,7 @@ export default function TalkClient({
               message={message}
               aiName={scenario.ai_role}
               badge={aiBadge}
+              from={chapterTitle}
               showPron={showPron}
               koOpen={openKo.includes(message.id)}
               onToggleKo={() =>
@@ -987,6 +989,7 @@ export default function TalkClient({
             <UserBubble
               key={message.id}
               message={message}
+              from={chapterTitle}
               showPron={showPron}
               canListen={voice === "ok"}
               disabled={busy}
@@ -1292,6 +1295,8 @@ function AiBubble(props: {
   message: AiMessage;
   aiName: string;
   badge: AiBadge;
+  /** 단어장에 남길 "담은 곳" 이름 */
+  from: string;
   showPron: boolean;
   koOpen: boolean;
   onToggleKo: () => void;
@@ -1321,6 +1326,11 @@ function AiBubble(props: {
             onClick={() => speakJa(reply.reply_ja)}
           />
           {props.showHintButton && <PillButton icon={<BulbIcon />} label="힌트" onClick={props.onOpenHints} />}
+          {/* ★ 상대가 한 말을 단어장에 담기 (2026-11-29) */}
+          <SaveWordButton
+            compact
+            word={{ ja: reply.reply_ja, ko: reply.reply_ko, display: display.reply, source: "ai", from: props.from }}
+          />
         </div>
       </div>
     </li>
@@ -1331,6 +1341,8 @@ function AiBubble(props: {
 
 function UserBubble(props: {
   message: UserMessage;
+  /** 단어장에 남길 "담은 곳" 이름 */
+  from: string;
   showPron: boolean;
   canListen: boolean;
   disabled: boolean;
@@ -1413,7 +1425,7 @@ function UserBubble(props: {
             </>
           )}
 
-          <div className="mt-3 grid grid-cols-[auto_1fr] gap-2">
+          <div className="mt-3 grid grid-cols-[auto_1fr_auto] gap-2">
             <button
               type="button"
               disabled={!props.canListen}
@@ -1436,6 +1448,17 @@ function UserBubble(props: {
               <MicIcon className="size-5" />
               따라 말하기
             </button>
+            {/* ★ 고친 문장·선생님 표현을 단어장에 담기 (2026-11-29) */}
+            <SaveWordButton
+              compact
+              word={{
+                ja: correction.corrected,
+                ko: asked ? correction.reason_ko : ko || correction.reason_ko,
+                display: correctionDisplay,
+                source: asked ? "teacher" : "correction",
+                from: props.from,
+              }}
+            />
           </div>
           {practice && (
             <p role="status" className="mt-3 flex items-center gap-1.5 text-base font-semibold text-emerald-800">

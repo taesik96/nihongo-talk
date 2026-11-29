@@ -4,18 +4,21 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import JaRuby from "@/components/JaRuby";
 import ListenControl from "@/components/ListenControl";
+import SaveWordButton from "@/components/SaveWordButton";
 import type { ItemView } from "@/lib/ruby";
 import { speakJa, stopSpeaking, useJapaneseVoice } from "@/lib/speech";
-import { BOTTOM_BAR, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
+import { BOTTOM_BAR, CARD, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 
 type Props = {
   items: ItemView[];
   /** 마지막 카드에서 이어 갈 말하기 화면 주소 */
   speakHref: string;
+  /** 단어장에 "어디서 담았는지"로 남기는 챕터 이름 */
+  chapterTitle: string;
 };
 
 /** 배우기 카드: 한 장씩 보여 주고, 이전·다음으로 넘긴다. 마지막 카드에서 말하기로 이어진다. */
-export default function LearnCards({ items, speakHref }: Props) {
+export default function LearnCards({ items, speakHref, chapterTitle }: Props) {
   const [index, setIndex] = useState(0);
   const voice = useJapaneseVoice();
 
@@ -32,19 +35,30 @@ export default function LearnCards({ items, speakHref }: Props) {
       <section
         aria-live="polite"
         aria-label={`카드 ${index + 1} / ${items.length}`}
-        className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm"
+        className={`${CARD} px-5 py-4`}
       >
         <div className="flex items-center justify-between gap-3">
           <span
             className={`rounded-full px-3 py-1 text-base font-semibold ${
-              isWord ? "bg-amber-100 text-amber-900" : "bg-brand-100 text-brand-900"
+              isWord ? "bg-gold-100 text-gold-800" : "bg-brand-100 text-brand-900"
             }`}
           >
             {isWord ? "단어" : "문장"}
           </span>
-          <span className="text-base text-slate-600">
+          <span className="ml-auto text-base text-slate-600">
             {index + 1} / {items.length}
           </span>
+          {/* ★ 단어장에 담기 (2026-11-29) */}
+          <SaveWordButton
+            compact
+            word={{
+              ja: item.ja,
+              ko: item.meaning_ko,
+              display: { ruby: item.ruby, pron: item.pron_ko },
+              source: "card",
+              from: chapterTitle,
+            }}
+          />
         </div>
 
         {/* 긴 문장도 휴대폰 한 화면에 카드 전체가 들어오게 문장은 단어보다 조금 작게 쓴다. */}
