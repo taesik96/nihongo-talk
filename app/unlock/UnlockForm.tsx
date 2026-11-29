@@ -52,7 +52,7 @@ export default function UnlockForm() {
           autoComplete="current-password"
           value={code}
           onChange={(event) => setCode(event.target.value)}
-          className="min-h-12 rounded-xl border border-stone-300 bg-white px-4 text-base font-normal focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
+          className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 text-base font-normal focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
         />
       </label>
 
@@ -65,7 +65,7 @@ export default function UnlockForm() {
       <button
         type="submit"
         disabled={pending || code.trim() === ""}
-        className="min-h-12 rounded-xl bg-stone-900 px-5 text-base font-bold text-white disabled:bg-stone-400 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
+        className="min-h-12 rounded-xl bg-slate-900 px-5 text-base font-bold text-white disabled:bg-slate-400 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
       >
         {pending ? "확인하는 중…" : "들어가기"}
       </button>

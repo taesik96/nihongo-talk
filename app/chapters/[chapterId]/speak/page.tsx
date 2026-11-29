@@ -26,7 +26,7 @@ export default function SpeakPage({ params }: PageProps<"/chapters/[chapterId]/s
     <main className="mx-auto w-full max-w-md flex-1 px-4 pt-4 pb-12">
       {/* 주소(챕터)에 따라 바뀌는 부분은 Suspense 안에 둔다. 화면 틀이 먼저 바로 뜨고 내용이 이어서 채워진다. */}
       <Suspense
-        fallback={<p className="mt-16 text-center text-base text-stone-600">불러오는 중…</p>}
+        fallback={<p className="mt-16 text-center text-base text-slate-600">불러오는 중…</p>}
       >
         <SpeakContent params={params} />
       </Suspense>
@@ -54,7 +54,7 @@ async function SpeakContent({ params }: Pick<PageProps<"/chapters/[chapterId]/sp
       {sentences.length > 0 ? (
         <SpeakPractice items={sentences} backHref={backHref} talkHref={`/chapters/${chapter.id}/talk`} />
       ) : (
-        <p className="mt-8 rounded-2xl bg-stone-100 px-5 py-4 text-base text-stone-700">
+        <p className="mt-8 rounded-2xl bg-slate-100 px-5 py-4 text-base text-slate-700">
           아직 준비 중인 챕터예요. 관리자가 문장을 넣으면 열려요.
         </p>
       )}

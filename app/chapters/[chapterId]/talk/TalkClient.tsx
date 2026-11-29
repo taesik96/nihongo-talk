@@ -260,7 +260,7 @@ function JaBlock({
         {display ? <JaRuby segments={display.ruby} /> : <span lang="ja" className="break-words">{fallback}</span>}
       </p>
       {showPron && display?.pron && <p className="mt-1 text-lg">{display.pron}</p>}
-      {ko && <p className="mt-1 text-base text-stone-600">{ko}</p>}
+      {ko && <p className="mt-1 text-base text-slate-600">{ko}</p>}
     </>
   );
 }
@@ -270,7 +270,7 @@ function Chip({ tone, children }: { tone: "dark" | "violet"; children: ReactNode
   return (
     <span
       className={`inline-block rounded-lg px-2.5 py-0.5 text-base font-bold ${
-        tone === "dark" ? "bg-stone-900 text-white" : "bg-violet-600 text-white"
+        tone === "dark" ? "bg-slate-900 text-white" : "bg-brand-600 text-white"
       }`}
     >
       {children}
@@ -298,10 +298,10 @@ function PillButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`flex min-h-12 items-center gap-1.5 rounded-full border px-4 text-base font-semibold disabled:text-stone-400 ${FOCUS_RING} ${
+      className={`flex min-h-12 items-center gap-1.5 rounded-full border px-4 text-base font-semibold disabled:text-slate-400 ${FOCUS_RING} ${
         pressed
-          ? "border-violet-600 bg-violet-600 text-white"
-          : "border-stone-300 bg-white text-stone-800 active:bg-stone-100"
+          ? "border-brand-600 bg-brand-600 text-white"
+          : "border-slate-300 bg-white text-slate-800 active:bg-slate-100"
       }`}
     >
       {icon}
@@ -317,7 +317,7 @@ function ToggleButton({ label, on, onChange }: { label: string; on: boolean; onC
       aria-pressed={on}
       onClick={() => onChange(!on)}
       className={`flex min-h-12 items-center justify-center rounded-xl border px-3 text-base font-semibold ${FOCUS_RING} ${
-        on ? "border-violet-600 bg-violet-600 text-white" : "border-stone-300 bg-white text-stone-600"
+        on ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-600"
       }`}
     >
       {label} {on ? "켜짐" : "꺼짐"}
@@ -750,7 +750,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
           href={backHref}
           prefetch
           aria-label={`${backLabel}(으)로 돌아가기`}
-          className={`flex size-12 items-center justify-center rounded-full active:bg-stone-200 ${FOCUS_RING}`}
+          className={`flex size-12 items-center justify-center rounded-full active:bg-slate-200 ${FOCUS_RING}`}
         >
           <ArrowLeftIcon />
         </Link>
@@ -761,7 +761,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
           aria-expanded={settingsOpen}
           onClick={() => setSettingsOpen((open) => !open)}
           className={`flex size-12 items-center justify-center rounded-full ${FOCUS_RING} ${
-            settingsOpen ? "bg-violet-100 text-violet-800" : "active:bg-stone-200"
+            settingsOpen ? "bg-brand-100 text-brand-800" : "active:bg-slate-200"
           }`}
         >
           <SettingsIcon />
@@ -772,7 +772,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
           <ToggleButton label="한글 발음" on={showPron} onChange={setShowPron} />
           <ToggleButton label="자동 듣기" on={autoListen} onChange={setAutoListen} />
           <div className="col-span-2">
-            <p className="text-base font-semibold text-stone-600">듣기 속도</p>
+            <p className="text-base font-semibold text-slate-600">듣기 속도</p>
             <div className="mt-1 grid grid-cols-3 gap-2" role="group" aria-label="듣기 속도">
               {SPEECH_RATES.map((rate) => (
                 <button
@@ -782,8 +782,8 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
                   onClick={() => setSpeechRate(rate)}
                   className={`flex min-h-12 items-center justify-center rounded-xl border px-2 text-base font-semibold ${FOCUS_RING} ${
                     speechRate === rate
-                      ? "border-violet-600 bg-violet-600 text-white"
-                      : "border-stone-300 bg-white text-stone-600"
+                      ? "border-brand-600 bg-brand-600 text-white"
+                      : "border-slate-300 bg-white text-slate-600"
                   }`}
                 >
                   {SPEED_LABEL[rate]} {rate}
@@ -801,14 +801,14 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
             aria-valuemin={0}
             aria-valuemax={stepsTotal}
             aria-valuenow={currentStep}
-            className="h-2.5 overflow-hidden rounded-full bg-stone-200"
+            className="h-2.5 overflow-hidden rounded-full bg-slate-200"
           >
             <div
-              className="h-full rounded-full bg-violet-500 transition-[width] duration-500"
+              className="h-full rounded-full bg-brand-500 transition-[width] duration-500"
               style={{ width: `${(currentStep / stepsTotal) * 100}%` }}
             />
           </div>
-          <p className={`mt-1 text-base font-semibold ${goalReached ? "text-violet-700" : "text-stone-600"}`}>
+          <p className={`mt-1 text-base font-semibold ${goalReached ? "text-brand-700" : "text-slate-600"}`}>
             {goalReached ? "대화 목표 달성!" : `대화 목표 장면 ${Math.max(1, currentStep)} / ${stepsTotal}`}
           </p>
         </div>
@@ -821,22 +821,22 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
     return (
       <>
         {header}
-        <section className="mt-2 rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm">
-          <span className="rounded-full bg-violet-100 px-3 py-1 text-base font-semibold text-violet-900">
+        <section className="mt-2 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+          <span className="rounded-full bg-brand-100 px-3 py-1 text-base font-semibold text-brand-900">
             AI 대화
           </span>
           <p className="mt-4 text-lg">{scenario.description_ko}</p>
-          <dl className="mt-4 flex flex-col gap-3 border-t border-stone-200 pt-3">
+          <dl className="mt-4 flex flex-col gap-3 border-t border-slate-200 pt-3">
             <div>
-              <dt className="text-base font-semibold text-stone-500">나</dt>
+              <dt className="text-base font-semibold text-slate-500">나</dt>
               <dd className="mt-1 text-lg">{scenario.learner_role}</dd>
             </div>
             <div>
-              <dt className="text-base font-semibold text-stone-500">상대 (AI)</dt>
+              <dt className="text-base font-semibold text-slate-500">상대 (AI)</dt>
               <dd className="mt-1 text-lg">{scenario.ai_role}</dd>
             </div>
             <div>
-              <dt className="text-base font-semibold text-stone-500">먼저 말하는 사람</dt>
+              <dt className="text-base font-semibold text-slate-500">먼저 말하는 사람</dt>
               <dd className="mt-1 text-lg">{scenario.first_speaker === "user" ? "나" : "상대"}</dd>
             </div>
           </dl>
@@ -855,13 +855,13 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
             </div>
           </>
         ) : (
-          <div className="sticky bottom-0 -mx-4 mt-6 border-t border-stone-200 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="sticky bottom-0 -mx-4 mt-6 border-t border-slate-200 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <button type="button" onClick={() => start(null)} className={`w-full ${PRIMARY_BUTTON}`}>
               대화 시작
             </button>
           </div>
         )}
-        <p className="mt-4 pb-6 text-base text-stone-500">
+        <p className="mt-4 pb-6 text-base text-slate-500">
           대화 내용과 말한 소리는 저장하지 않아요.{" "}
           {serverStt
             ? "말한 소리는 OpenAI가 글자로 바꾸는 데만 쓰고 바로 버려요."
@@ -876,10 +876,10 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
     return (
       <>
         {header}
-        <section className="mt-4 rounded-2xl border border-stone-200 bg-white px-5 py-6 text-center shadow-sm">
+        <section className="mt-4 rounded-2xl border border-slate-200 bg-white px-5 py-6 text-center shadow-sm">
           <p className="text-2xl font-bold">대화를 마쳤어요</p>
-          {goalReached && <p className="mt-2 text-lg font-semibold text-violet-700">대화 목표를 이뤘어요!</p>}
-          <p className="mt-2 text-lg text-stone-700">내 말 {userTurns}번</p>
+          {goalReached && <p className="mt-2 text-lg font-semibold text-brand-700">대화 목표를 이뤘어요!</p>}
+          <p className="mt-2 text-lg text-slate-700">내 말 {userTurns}번</p>
         </section>
         <FinishReport
           report={report}
@@ -888,7 +888,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
           canListen={voice === "ok"}
           onRetry={() => void loadReport()}
         />
-        <div className="sticky bottom-0 -mx-4 mt-6 border-t border-stone-200 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="sticky bottom-0 -mx-4 mt-6 border-t border-slate-200 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <Link href={backHref} prefetch className={`w-full ${PRIMARY_BUTTON}`}>
             챕터 목록으로
           </Link>
@@ -923,8 +923,8 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
 
       <ol className="mt-3 flex flex-col gap-5" aria-live="polite">
         {waitingForFirstUserLine && opening && (
-          <li className="rounded-2xl border border-dashed border-violet-300 bg-white px-5 py-4">
-            <p className="mb-1 text-base font-semibold text-violet-800">먼저 말을 걸어 보세요</p>
+          <li className="rounded-2xl border border-dashed border-brand-300 bg-white px-5 py-4">
+            <p className="mb-1 text-base font-semibold text-brand-800">먼저 말을 걸어 보세요</p>
             <JaBlock display={opening.display} fallback={opening.ja} ko={opening.ko} showPron={showPron} />
             <button
               type="button"
@@ -994,7 +994,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
             <span
               aria-hidden="true"
               lang="ja"
-              className="flex size-10 items-center justify-center rounded-full bg-violet-100 text-lg font-bold text-violet-800"
+              className="flex size-10 items-center justify-center rounded-full bg-brand-100 text-lg font-bold text-brand-800"
             >
               日
             </span>
@@ -1005,19 +1005,19 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
 
       {/* 이렇게 대답해 보세요! (힌트 카드: AI 답과 함께 미리 받아 둔 것이라 바로 뜬다) */}
       {showHintCard && lastAi && (
-        <section className="mt-5 rounded-2xl border border-violet-200 bg-violet-50 px-5 pt-3 pb-4">
+        <section className="mt-5 rounded-2xl border border-brand-200 bg-brand-50 px-5 pt-3 pb-4">
           <div className="flex items-center justify-between">
-            <p className="text-lg font-bold text-violet-900">이렇게 대답해 보세요!</p>
+            <p className="text-lg font-bold text-brand-900">이렇게 대답해 보세요!</p>
             <button
               type="button"
               aria-label="힌트 닫기"
               onClick={() => setHintsOpen(false)}
-              className={`-mr-3 flex size-12 items-center justify-center rounded-full text-stone-500 active:bg-violet-100 ${FOCUS_RING}`}
+              className={`-mr-3 flex size-12 items-center justify-center rounded-full text-slate-500 active:bg-brand-100 ${FOCUS_RING}`}
             >
               <CloseIcon />
             </button>
           </div>
-          <p className="text-base text-stone-600">누르면 들려 드려요. 따라 말하면 그 말이 보내져요.</p>
+          <p className="text-base text-slate-600">누르면 들려 드려요. 따라 말하면 그 말이 보내져요.</p>
           <div className="mt-3 flex flex-col gap-2">
             {(
               [
@@ -1029,13 +1029,13 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
                 key={label}
                 type="button"
                 onClick={() => chooseFollow({ ja: hint.ja, ko: hint.ko, display: hintDisplay, label, mode: "send" })}
-                className={`rounded-xl border border-violet-200 bg-white px-4 py-3 text-left active:bg-violet-100 ${FOCUS_RING}`}
+                className={`rounded-xl border border-brand-200 bg-white px-4 py-3 text-left active:bg-brand-100 ${FOCUS_RING}`}
               >
                 <span className="block text-lg font-bold">
                   <JaRuby segments={hintDisplay.ruby} />
                 </span>
                 {showPron && <span className="block text-base">{hintDisplay.pron}</span>}
-                <span className="block text-base text-stone-600">{hint.ko}</span>
+                <span className="block text-base text-slate-600">{hint.ko}</span>
               </button>
             ))}
           </div>
@@ -1044,9 +1044,9 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
 
       {/* 따라 말하기 */}
       {follow && (
-        <section className="mt-5 rounded-2xl border border-violet-300 bg-white px-5 pt-3 pb-4 shadow-sm">
+        <section className="mt-5 rounded-2xl border border-brand-300 bg-white px-5 pt-3 pb-4 shadow-sm">
           <div className="flex items-center justify-between">
-            <p className="text-base font-bold text-violet-800">따라 말하기 · {follow.label}</p>
+            <p className="text-base font-bold text-brand-800">따라 말하기 · {follow.label}</p>
             <button
               type="button"
               aria-label="따라 말하기 그만하기"
@@ -1055,7 +1055,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
                 setFollow(null);
                 setFollowResult(null);
               }}
-              className={`-mr-3 flex size-12 items-center justify-center rounded-full text-stone-500 active:bg-stone-100 ${FOCUS_RING}`}
+              className={`-mr-3 flex size-12 items-center justify-center rounded-full text-slate-500 active:bg-slate-100 ${FOCUS_RING}`}
             >
               <CloseIcon />
             </button>
@@ -1070,7 +1070,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
             <SpeakerIcon />한 번 더 듣기
           </button>
           {follow.mode === "practice" && (
-            <p className="mt-2 text-base text-stone-600">연습이라서 맞게 말해도 보내지 않아요.</p>
+            <p className="mt-2 text-base text-slate-600">연습이라서 맞게 말해도 보내지 않아요.</p>
           )}
           {followResult && (
             <p role="status" className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900">
@@ -1083,7 +1083,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
       )}
 
       {goalReached && !waiting && (
-        <p role="status" className="mt-5 rounded-xl bg-violet-100 px-4 py-3 text-base font-semibold text-violet-900">
+        <p role="status" className="mt-5 rounded-xl bg-brand-100 px-4 py-3 text-base font-semibold text-brand-900">
           대화 목표를 이뤘어요! [마무리]를 눌러 대화를 마쳐 주세요.
         </p>
       )}
@@ -1107,7 +1107,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
       <div className="flex-1" />
 
       {/* ---------------- 아래 띠: 한국어 · 마이크 · 글자 ---------------- */}
-      <div className="sticky bottom-0 z-20 -mx-4 mt-6 border-t border-stone-200 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="sticky bottom-0 z-20 -mx-4 mt-6 border-t border-slate-200 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {typedMode ? (
           <form onSubmit={submitTyped}>
             {typedOnly && (
@@ -1137,7 +1137,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
                 <button
                   type="button"
                   onClick={() => setTyping(false)}
-                  className={`min-h-12 text-base font-semibold text-stone-600 underline ${FOCUS_RING}`}
+                  className={`min-h-12 text-base font-semibold text-slate-600 underline ${FOCUS_RING}`}
                 >
                   말하기로 돌아가기
                 </button>
@@ -1148,7 +1148,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
                 <button
                   type="button"
                   onClick={finish}
-                  className={`min-h-12 text-base font-semibold text-violet-700 underline ${FOCUS_RING}`}
+                  className={`min-h-12 text-base font-semibold text-brand-700 underline ${FOCUS_RING}`}
                 >
                   마무리
                 </button>
@@ -1162,14 +1162,14 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
               aria-label="더 말하기"
               disabled={busy || recognitionSupported === null}
               onClick={onMic}
-              className={`flex size-14 items-center justify-center rounded-full border border-stone-300 bg-white active:bg-stone-100 disabled:text-stone-400 ${FOCUS_RING}`}
+              className={`flex size-14 items-center justify-center rounded-full border border-slate-300 bg-white active:bg-slate-100 disabled:text-slate-400 ${FOCUS_RING}`}
             >
               <MicIcon className="size-7" />
             </button>
             <button
               type="button"
               onClick={finish}
-              className={`flex min-h-14 items-center justify-center rounded-xl bg-violet-700 px-5 text-lg font-bold text-white active:bg-violet-800 ${FOCUS_RING}`}
+              className={`flex min-h-14 items-center justify-center rounded-xl bg-brand-700 px-5 text-lg font-bold text-white active:bg-brand-800 ${FOCUS_RING}`}
             >
               마무리
             </button>
@@ -1182,7 +1182,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
                   <button
                     type="button"
                     onClick={onCancelCapture}
-                    className={`flex min-h-12 items-center gap-1 rounded-full border border-stone-300 bg-white px-4 text-base font-bold text-stone-700 active:bg-stone-100 ${FOCUS_RING}`}
+                    className={`flex min-h-12 items-center gap-1 rounded-full border border-slate-300 bg-white px-4 text-base font-bold text-slate-700 active:bg-slate-100 ${FOCUS_RING}`}
                   >
                     <CloseIcon />
                     취소
@@ -1195,8 +1195,8 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
                     onClick={() => setKoreanMode((on) => !on)}
                     className={`flex min-h-12 items-center rounded-full border px-4 text-base font-bold disabled:opacity-50 ${FOCUS_RING} ${
                       koreanMode
-                        ? "border-violet-600 bg-violet-600 text-white"
-                        : "border-stone-300 bg-white text-stone-700 active:bg-stone-100"
+                        ? "border-brand-600 bg-brand-600 text-white"
+                        : "border-slate-300 bg-white text-slate-700 active:bg-slate-100"
                     }`}
                   >
                     한국어
@@ -1208,12 +1208,12 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
                 aria-label={mic === "listening" ? "다 말했어요" : follow ? "따라 말하기" : koreanMode ? "한국어로 말하기" : "말하기"}
                 disabled={(busy && mic !== "listening") || recognitionSupported === null}
                 onClick={onMic}
-                className={`flex size-20 items-center justify-center rounded-full text-white shadow-lg disabled:bg-stone-400 ${FOCUS_RING} ${
+                className={`flex size-20 items-center justify-center rounded-full text-white shadow-lg disabled:bg-slate-400 ${FOCUS_RING} ${
                   mic === "listening"
                     ? "animate-pulse bg-red-600"
                     : follow
-                      ? "bg-violet-700 active:bg-violet-800"
-                      : "bg-stone-900 active:bg-stone-700"
+                      ? "bg-brand-700 active:bg-brand-800"
+                      : "bg-slate-900 active:bg-slate-700"
                 }`}
               >
                 {mic === "listening" ? <StopIcon /> : <MicIcon />}
@@ -1223,7 +1223,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
                   <button
                     type="button"
                     onClick={onRetryCapture}
-                    className={`flex min-h-12 items-center gap-1 rounded-full border border-stone-300 bg-white px-4 text-base font-bold text-stone-700 active:bg-stone-100 ${FOCUS_RING}`}
+                    className={`flex min-h-12 items-center gap-1 rounded-full border border-slate-300 bg-white px-4 text-base font-bold text-slate-700 active:bg-slate-100 ${FOCUS_RING}`}
                   >
                     <RetryIcon />
                     다시
@@ -1234,7 +1234,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
                     aria-label="글자로 적기"
                     disabled={busy}
                     onClick={() => setTyping(true)}
-                    className={`flex min-h-12 items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 text-base font-bold text-stone-700 active:bg-stone-100 disabled:opacity-50 ${FOCUS_RING}`}
+                    className={`flex min-h-12 items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-base font-bold text-slate-700 active:bg-slate-100 disabled:opacity-50 ${FOCUS_RING}`}
                   >
                     <KeyboardIcon />
                     글자
@@ -1242,7 +1242,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
                 )}
               </div>
             </div>
-            <p role="status" className="mt-2 text-center text-base font-semibold text-stone-700">
+            <p role="status" className="mt-2 text-center text-base font-semibold text-slate-700">
               {status}
             </p>
             {canFinish && !goalReached && (
@@ -1251,7 +1251,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
                   type="button"
                   onClick={finish}
                   disabled={mic !== "idle"}
-                  className={`min-h-12 text-base font-semibold text-violet-700 underline ${FOCUS_RING}`}
+                  className={`min-h-12 text-base font-semibold text-brand-700 underline ${FOCUS_RING}`}
                 >
                   마무리하기
                 </button>
@@ -1285,17 +1285,17 @@ function AiBubble(props: {
         <span
           aria-hidden="true"
           lang="ja"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-violet-100 text-lg font-bold text-violet-800"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-lg font-bold text-brand-800"
         >
           日
         </span>
-        <span className="text-base font-semibold text-stone-700">{props.aiName}</span>
+        <span className="text-base font-semibold text-slate-700">{props.aiName}</span>
         {props.state && <StateBadge state={props.state} />}
       </div>
-      <div className="mt-2 rounded-2xl rounded-tl-sm border border-stone-200 bg-white px-5 py-4 shadow-sm">
+      <div className="mt-2 rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-5 py-4 shadow-sm">
         <JaBlock display={display.reply} fallback={reply.reply_ja} showPron={props.showPron} />
-        {props.koOpen && <p className="mt-2 rounded-xl bg-stone-100 px-3 py-2 text-lg">{reply.reply_ko}</p>}
-        <div className="mt-3 flex flex-wrap gap-2 border-t border-stone-200 pt-3">
+        {props.koOpen && <p className="mt-2 rounded-xl bg-slate-100 px-3 py-2 text-lg">{reply.reply_ko}</p>}
+        <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-200 pt-3">
           <PillButton icon={<TranslateIcon />} label="해석" pressed={props.koOpen} onClick={props.onToggleKo} />
           <PillButton
             icon={<SpeakerIcon />}
@@ -1324,7 +1324,7 @@ function UserBubble(props: {
   const asked = kind === "ask";
   return (
     <li className="ml-8 flex flex-col items-end">
-      <div className="w-full rounded-2xl rounded-tr-sm bg-violet-100 px-5 py-4 text-stone-900">
+      <div className="w-full rounded-2xl rounded-tr-sm bg-brand-100 px-5 py-4 text-slate-900">
         <p className="text-xl">
           {display ? (
             <JaRuby segments={display.ruby} />
@@ -1334,21 +1334,21 @@ function UserBubble(props: {
             </span>
           )}
         </p>
-        {props.showPron && display?.pron && <p className="mt-1 text-lg text-stone-700">{display.pron}</p>}
-        {!korean && ko && <p className="mt-1 text-base text-stone-600">{ko}</p>}
-        <div className="mt-3 border-t border-violet-200 pt-2 text-base font-semibold">
+        {props.showPron && display?.pron && <p className="mt-1 text-lg text-slate-700">{display.pron}</p>}
+        {!korean && ko && <p className="mt-1 text-base text-slate-600">{ko}</p>}
+        <div className="mt-3 border-t border-brand-200 pt-2 text-base font-semibold">
           {status === "checking" && (
-            <p className="text-stone-600">{korean ? "일본어로 옮기는 중…" : "확인하는 중…"}</p>
+            <p className="text-slate-600">{korean ? "일본어로 옮기는 중…" : "확인하는 중…"}</p>
           )}
-          {status === "failed" && <p className="text-stone-600">확인하지 못했어요. 그대로 보냈어요.</p>}
+          {status === "failed" && <p className="text-slate-600">확인하지 못했어요. 그대로 보냈어요.</p>}
           {status === "done" && !correction && (
-            <p className="flex items-center gap-1.5 text-violet-700">
+            <p className="flex items-center gap-1.5 text-brand-700">
               <CheckIcon />
               교정할 내용이 없어요.
             </p>
           )}
           {status === "done" && correction && (
-            <p className="text-violet-700">
+            <p className="text-brand-700">
               {asked
                 ? "선생님이 알려 줬어요. 상대에게는 보내지 않았어요."
                 : korean
@@ -1360,11 +1360,11 @@ function UserBubble(props: {
       </div>
 
       {correction && (
-        <div className="mt-2 w-full rounded-2xl border border-violet-200 bg-violet-50 px-5 py-4">
+        <div className="mt-2 w-full rounded-2xl border border-brand-200 bg-brand-50 px-5 py-4">
           {asked ? (
             <>
               <Chip tone="dark">선생님</Chip>
-              <p className="mt-2 text-base text-stone-600">이렇게 말해요</p>
+              <p className="mt-2 text-base text-slate-600">이렇게 말해요</p>
               <div className="mt-1">
                 <JaBlock display={correctionDisplay} fallback={correction.corrected} showPron={props.showPron} />
               </div>
@@ -1380,7 +1380,7 @@ function UserBubble(props: {
           ) : (
             <>
               <Chip tone="dark">내가 말한 문장</Chip>
-              <p lang="ja" className="mt-1 text-lg break-words text-stone-700">
+              <p lang="ja" className="mt-1 text-lg break-words text-slate-700">
                 {text}
               </p>
               <div className="mt-3">
@@ -1401,7 +1401,7 @@ function UserBubble(props: {
               type="button"
               disabled={!props.canListen}
               onClick={() => speakJa(correction.corrected)}
-              className={`flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 text-base font-semibold whitespace-nowrap active:bg-stone-100 disabled:text-stone-400 ${FOCUS_RING}`}
+              className={`flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-base font-semibold whitespace-nowrap active:bg-slate-100 disabled:text-slate-400 ${FOCUS_RING}`}
             >
               <SpeakerIcon />
               듣기
@@ -1410,10 +1410,10 @@ function UserBubble(props: {
               type="button"
               disabled={props.disabled}
               onClick={props.onPractice}
-              className={`flex min-h-12 items-center justify-center gap-1.5 rounded-xl border px-3 text-base font-semibold whitespace-nowrap disabled:text-stone-400 ${FOCUS_RING} ${
+              className={`flex min-h-12 items-center justify-center gap-1.5 rounded-xl border px-3 text-base font-semibold whitespace-nowrap disabled:text-slate-400 ${FOCUS_RING} ${
                 props.practicing
-                  ? "border-violet-600 bg-violet-600 text-white"
-                  : "border-violet-300 bg-white text-violet-800 active:bg-violet-100"
+                  ? "border-brand-600 bg-brand-600 text-white"
+                  : "border-brand-300 bg-white text-brand-800 active:bg-brand-100"
               }`}
             >
               <MicIcon className="size-5" />
@@ -1439,13 +1439,13 @@ function StateBadge({ state }: { state: "thinking" | "speaking" | "listening" })
   return (
     <span
       role="status"
-      className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-base font-semibold text-violet-800"
+      className="inline-flex items-center gap-1.5 rounded-full bg-brand-100 px-3 py-1 text-base font-semibold text-brand-800"
     >
       <span aria-hidden="true" className="flex gap-0.5">
         {[0, 1, 2].map((i) => (
           <span
             key={i}
-            className="size-1.5 animate-pulse rounded-full bg-violet-600"
+            className="size-1.5 animate-pulse rounded-full bg-brand-600"
             style={{ animationDelay: `${i * 150}ms` }}
           />
         ))}
@@ -1475,7 +1475,7 @@ function FinishReport(props: {
       type="button"
       disabled={!props.canListen}
       onClick={() => speakJa(ja)}
-      className={`mt-2 flex min-h-12 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 text-base font-semibold active:bg-stone-100 disabled:text-stone-400 ${FOCUS_RING}`}
+      className={`mt-2 flex min-h-12 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-base font-semibold active:bg-slate-100 disabled:text-slate-400 ${FOCUS_RING}`}
     >
       <SpeakerIcon />
       듣기
@@ -1485,7 +1485,7 @@ function FinishReport(props: {
   return (
     <div className="mt-4 flex flex-col gap-4 pb-4">
       {report?.status === "loading" && (
-        <p role="status" className="rounded-2xl bg-violet-50 px-5 py-4 text-base font-semibold text-violet-800">
+        <p role="status" className="rounded-2xl bg-brand-50 px-5 py-4 text-base font-semibold text-brand-800">
           학습 리포트를 만드는 중…
         </p>
       )}
@@ -1498,7 +1498,7 @@ function FinishReport(props: {
         </div>
       )}
       {report?.status === "done" && (
-        <section className="rounded-2xl border border-violet-200 bg-violet-50 px-5 py-4">
+        <section className="rounded-2xl border border-brand-200 bg-brand-50 px-5 py-4">
           <Chip tone="violet">AI 총평</Chip>
           <ul className="mt-2 flex flex-col gap-1.5">
             {report.summary.map((line) => (
@@ -1511,7 +1511,7 @@ function FinishReport(props: {
       )}
 
       {good.length > 0 && (
-        <section className="rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm">
+        <section className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
           <Chip tone="dark">잘한 표현</Chip>
           <ul className="mt-2 flex flex-col gap-4">
             {good.map((m) => (
@@ -1525,12 +1525,12 @@ function FinishReport(props: {
       )}
 
       {reviews.length > 0 && (
-        <section className="rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm">
+        <section className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
           <Chip tone="dark">다시 말해 볼 문장</Chip>
           <ul className="mt-2 flex flex-col gap-5">
             {reviews.map((m) => (
-              <li key={m.id} className="border-t border-stone-200 pt-3 first:border-t-0 first:pt-0">
-                <p lang={m.korean ? "ko" : "ja"} className="text-base break-words text-stone-500">
+              <li key={m.id} className="border-t border-slate-200 pt-3 first:border-t-0 first:pt-0">
+                <p lang={m.korean ? "ko" : "ja"} className="text-base break-words text-slate-500">
                   내가 한 말: {m.text}
                 </p>
                 <div className="mt-1">
@@ -1550,12 +1550,12 @@ function FinishReport(props: {
       )}
 
       {report?.status === "done" && report.tip && (
-        <section className="rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm">
+        <section className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
           <Chip tone="dark">다음에 해 볼 것</Chip>
           <p className="mt-2 text-lg">{report.tip}</p>
         </section>
       )}
-      <p className="text-base text-stone-500">리포트는 저장하지 않아요. 화면을 나가면 사라져요.</p>
+      <p className="text-base text-slate-500">리포트는 저장하지 않아요. 화면을 나가면 사라져요.</p>
     </div>
   );
 }

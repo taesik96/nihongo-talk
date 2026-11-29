@@ -26,7 +26,7 @@ export default function TalkPage({ params }: PageProps<"/chapters/[chapterId]/ta
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-4 pb-0">
       {/* 주소(챕터)에 따라 바뀌는 부분은 Suspense 안에 둔다. 화면 틀이 먼저 바로 뜨고 내용이 이어서 채워진다. */}
       <Suspense
-        fallback={<p className="mt-16 text-center text-base text-stone-600">불러오는 중…</p>}
+        fallback={<p className="mt-16 text-center text-base text-slate-600">불러오는 중…</p>}
       >
         <TalkContent params={params} />
       </Suspense>
@@ -86,7 +86,7 @@ async function TalkContent({ params }: Pick<PageProps<"/chapters/[chapterId]/tal
             ← {theme?.title ?? "챕터 목록"}
           </Link>
           <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
-          <p className="mt-8 rounded-2xl bg-stone-100 px-5 py-4 text-base text-stone-700">
+          <p className="mt-8 rounded-2xl bg-slate-100 px-5 py-4 text-base text-slate-700">
             아직 준비 중인 챕터예요. 관리자가 문장을 넣으면 열려요.
           </p>
         </>

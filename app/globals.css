@@ -1,14 +1,54 @@
 @import "tailwindcss";
 
+/*
+ * 디자인 바탕 (2026-11-29 관리자 결정, Step 4.5)
+ * - 색 "천국의 하늘 + 금빛": UI/UX 스킬(ui-ux-pro-max) 색 데이터의 하늘 조합을 글자 대비 4.5:1에 맞게 한 단계 진하게.
+ *   주색 brand-700 #0369A1 (버튼·내 말풍선), 보조 brand-500 #0EA5E9 (진행 막대), 금빛 gold-500 #F59E0B (별표·목표 달성),
+ *   배경 #F0F9FF (흰 구름 하늘), 글자 #0C4A6E (깊은 하늘색)
+ * - 회색은 하늘색과 어울리는 slate를 쓴다. 경고는 amber, 성공은 emerald, 오류는 red 그대로.
+ * - 글꼴: 한국어 Pretendard(가변 다이나믹 서브셋, layout.tsx), 일본어 Noto Sans JP(next/font/google, --font-noto-jp)
+ */
 :root {
-  --background: #faf7f2;
-  --foreground: #1c1917;
+  --background: #f0f9ff;
+  --foreground: #0c4a6e;
   color-scheme: light;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --font-sans:
+    "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo",
+    "Noto Sans KR", "Malgun Gothic", sans-serif;
+}
+
+@theme {
+  /* 하늘 (Tailwind sky 값) */
+  --color-brand-50: #f0f9ff;
+  --color-brand-100: #e0f2fe;
+  --color-brand-200: #bae6fd;
+  --color-brand-300: #7dd3fc;
+  --color-brand-400: #38bdf8;
+  --color-brand-500: #0ea5e9;
+  --color-brand-600: #0284c7;
+  --color-brand-700: #0369a1;
+  --color-brand-800: #075985;
+  --color-brand-900: #0c4a6e;
+
+  /* 금빛 (Tailwind amber 값) — 별표·목표 달성·코인에만 쓴다. 금빛 위 글자는 진한 색으로. */
+  --color-gold-50: #fffbeb;
+  --color-gold-100: #fef3c7;
+  --color-gold-200: #fde68a;
+  --color-gold-300: #fcd34d;
+  --color-gold-400: #fbbf24;
+  --color-gold-500: #f59e0b;
+  --color-gold-600: #d97706;
+  --color-gold-700: #b45309;
+  --color-gold-800: #92400e;
+
+  /* 부드러운 둥근 카드의 그림자 (하늘색이 살짝 도는 연한 그림자) */
+  --shadow-card: 0 1px 2px rgb(3 105 161 / 0.06), 0 6px 20px rgb(3 105 161 / 0.08);
+  --shadow-float: 0 4px 10px rgb(3 105 161 / 0.12), 0 12px 32px rgb(3 105 161 / 0.14);
 }
 
 @layer base {
@@ -20,13 +60,26 @@
   body {
     background-color: var(--background);
     color: var(--foreground);
+    font-family: var(--font-sans);
     line-height: 1.6;
+    -webkit-tap-highlight-color: transparent;
   }
 
   /* 일본어 문장(lang="ja")은 일본어 글꼴로 보여서 한자가 한국식 모양으로 나오지 않게 한다. */
   :lang(ja) {
     font-family:
-      "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic Medium", "YuGothic",
-      "Meiryo", "Noto Sans JP", "Noto Sans CJK JP", sans-serif;
+      var(--font-noto-jp), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic Medium", "YuGothic", "Meiryo",
+      "Noto Sans CJK JP", sans-serif;
+  }
+
+  /* 움직임 줄이기를 켠 사람에게는 눌림·전환 효과를 끈다. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
   }
 }

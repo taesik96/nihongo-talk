@@ -169,9 +169,9 @@ export default function SpeakPractice({ items, backHref, talkHref }: Props) {
   if (finished) {
     return (
       <div className="mt-4">
-        <section className="rounded-2xl border border-stone-200 bg-white px-5 py-6 text-center shadow-sm">
+        <section className="rounded-2xl border border-slate-200 bg-white px-5 py-6 text-center shadow-sm">
           <p className="text-2xl font-bold">말하기를 마쳤어요</p>
-          <p className="mt-2 text-lg text-stone-700">
+          <p className="mt-2 text-lg text-slate-700">
             통과 {passedIds.length} / {items.length}
           </p>
         </section>
@@ -194,13 +194,13 @@ export default function SpeakPractice({ items, backHref, talkHref }: Props) {
       <section
         aria-live="polite"
         aria-label={`문장 ${index + 1} / ${items.length}`}
-        className="rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm"
+        className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm"
       >
         <div className="flex items-center justify-between gap-3">
-          <span className="rounded-full bg-sky-100 px-3 py-1 text-base font-semibold text-sky-900">
+          <span className="rounded-full bg-brand-100 px-3 py-1 text-base font-semibold text-brand-900">
             말하기
           </span>
-          <span className="text-base text-stone-600">
+          <span className="text-base text-slate-600">
             {index + 1} / {items.length}
           </span>
         </div>
@@ -209,7 +209,7 @@ export default function SpeakPractice({ items, backHref, talkHref }: Props) {
           <JaRuby segments={item.ruby} />
         </p>
         <p className="mt-2 text-lg">{item.pron_ko}</p>
-        <p className="mt-1 text-base text-stone-600">{item.meaning_ko}</p>
+        <p className="mt-1 text-base text-slate-600">{item.meaning_ko}</p>
 
         <ListenControl state={voice} onListen={() => speakJa(item.ja)} disabled={busy} />
 
@@ -224,7 +224,7 @@ export default function SpeakPractice({ items, backHref, talkHref }: Props) {
         )}
 
         {phase === "checking" && (
-          <p role="status" className="mt-4 rounded-xl bg-stone-100 px-4 py-3 text-base">
+          <p role="status" className="mt-4 rounded-xl bg-slate-100 px-4 py-3 text-base">
             판정하는 중…
           </p>
         )}
@@ -292,7 +292,7 @@ export default function SpeakPractice({ items, backHref, talkHref }: Props) {
       </section>
 
       {!typedOnly && (
-        <p className="mt-3 text-base text-stone-500">
+        <p className="mt-3 text-base text-slate-500">
           말한 소리는 저장하지 않아요. 음성 인식은 브라우저(구글·애플)가 처리해요.
         </p>
       )}

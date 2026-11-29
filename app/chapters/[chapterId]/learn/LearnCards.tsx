@@ -32,17 +32,17 @@ export default function LearnCards({ items, speakHref }: Props) {
       <section
         aria-live="polite"
         aria-label={`카드 ${index + 1} / ${items.length}`}
-        className="rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm"
+        className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm"
       >
         <div className="flex items-center justify-between gap-3">
           <span
             className={`rounded-full px-3 py-1 text-base font-semibold ${
-              isWord ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-sky-900"
+              isWord ? "bg-amber-100 text-amber-900" : "bg-brand-100 text-brand-900"
             }`}
           >
             {isWord ? "단어" : "문장"}
           </span>
-          <span className="text-base text-stone-600">
+          <span className="text-base text-slate-600">
             {index + 1} / {items.length}
           </span>
         </div>
@@ -54,13 +54,13 @@ export default function LearnCards({ items, speakHref }: Props) {
           <JaRuby segments={item.ruby} />
         </p>
 
-        <dl className="mt-4 flex flex-col gap-3 border-t border-stone-200 pt-3">
+        <dl className="mt-4 flex flex-col gap-3 border-t border-slate-200 pt-3">
           <div>
-            <dt className="text-base font-semibold text-stone-500">한글 발음</dt>
+            <dt className="text-base font-semibold text-slate-500">한글 발음</dt>
             <dd className="mt-1 text-lg">{item.pron_ko}</dd>
           </div>
           <div>
-            <dt className="text-base font-semibold text-stone-500">뜻</dt>
+            <dt className="text-base font-semibold text-slate-500">뜻</dt>
             <dd className="mt-1 text-lg">{item.meaning_ko}</dd>
           </div>
         </dl>
