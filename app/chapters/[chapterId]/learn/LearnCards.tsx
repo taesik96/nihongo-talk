@@ -68,7 +68,7 @@ export default function LearnCards({ items, speakHref, chapterTitle }: Props) {
           <JaRuby segments={item.ruby} />
         </p>
 
-        <dl className="mt-4 flex flex-col gap-3 border-t border-slate-200 pt-3">
+        <dl className="mt-4 flex flex-col gap-3 border-t border-brand-100 pt-3">
           <div>
             <dt className="text-base font-semibold text-slate-500">한글 발음</dt>
             <dd className="mt-1 text-lg">{item.pron_ko}</dd>

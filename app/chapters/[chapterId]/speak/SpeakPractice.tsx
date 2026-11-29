@@ -169,7 +169,7 @@ export default function SpeakPractice({ items, backHref, talkHref }: Props) {
   if (finished) {
     return (
       <div className="mt-4">
-        <section className="rounded-2xl border border-slate-200 bg-white px-5 py-6 text-center shadow-sm">
+        <section className="rounded-3xl bg-white px-5 py-6 text-center shadow-card">
           <p className="text-2xl font-bold">말하기를 마쳤어요</p>
           <p className="mt-2 text-lg text-slate-700">
             통과 {passedIds.length} / {items.length}
@@ -194,7 +194,7 @@ export default function SpeakPractice({ items, backHref, talkHref }: Props) {
       <section
         aria-live="polite"
         aria-label={`문장 ${index + 1} / ${items.length}`}
-        className="rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm"
+        className="rounded-3xl bg-white px-5 py-4 shadow-card"
       >
         <div className="flex items-center justify-between gap-3">
           <span className="rounded-full bg-brand-100 px-3 py-1 text-base font-semibold text-brand-900">
@@ -224,7 +224,7 @@ export default function SpeakPractice({ items, backHref, talkHref }: Props) {
         )}
 
         {phase === "checking" && (
-          <p role="status" className="mt-4 rounded-xl bg-slate-100 px-4 py-3 text-base">
+          <p role="status" className="mt-4 rounded-xl bg-brand-50 px-4 py-3 text-base">
             판정하는 중…
           </p>
         )}

@@ -99,6 +99,13 @@
 - kuromoji가 틀리게 읽는 낱말(過越祭→かえつさい, 日本→にっぽん, 七日目, 何です, 숫자+分)은 lib/reading.ts의 READING_FIXES 등에서 고친다. 카드를 더하면 모든 문장의 ja를 판정 API에 넣어 일치율 100%가 나오는지 확인한다.
 - 말한 소리는 저장하지 않는다. 인식은 브라우저(구글·애플) 서버가 처리한다고 화면에 알린다.
 
+## 앱 틀·MATE·단어장·디자인 (Step 4.5) 메모
+- 주소: 아래 탭이 있는 화면은 app/(tabs)/ 묶음 (/, /pt, /themes/[id], /mate, /words, /my) + components/BottomNav.tsx. 레슨 화면(/chapters/…)·MATE 대화(/mate/[id])·카드로 외우기(/words/review)는 탭 없이 자기 아래 버튼 띠를 쓴다.
+- 디자인: app/globals.css의 brand(하늘, Tailwind sky 값)·gold(금빛, amber 값) 색과 shadow-card·shadow-float. 회색은 slate. lib/ui.ts의 CARD·PRESS·PRIMARY_BUTTON 등을 쓴다. 글꼴은 layout.tsx (Pretendard 가변 다이나믹 서브셋 jsDelivr v1.3.9, Noto Sans JP next/font/google --font-noto-jp). UI/UX 스킬(ui-ux-pro-max)의 claymorphism·하늘 색을 바탕으로 관리자가 골랐다.
+- MATE: lib/mates.ts (캐릭터 3명, persona는 AI에게 보내는 설정, phrases는 힌트·음성 인식 낱말). lib/content.ts getTalkSetup(id)가 챕터 상황극이나 MATE 캐릭터를 같은 모양(chapter·scenario·items)으로 돌려주고, talk·talk/check·talk/report·transcribe API가 이것을 쓴다 (chapter_id 칸에 MATE id도 받는다). MATE는 goal·steps가 없어서 진행 막대가 숨고 done은 false. tutor.md에 "정해진 말투(반말) 지키기", "자유 대화 규칙"을 넣었다.
+- 단어장: lib/wordbook.ts (localStorage nt_wordbook_v1, 500개까지, 막히면 이번 방문만). ★ components/SaveWordButton.tsx를 배우기 카드·상대 말·교정 카드·선생님 카드에 붙였다. 직접 적어 넣기는 /api/words/describe (check.md로 뜻·번역·고친 문장, describeJa로 후리가나). 카드로 외우기는 /words/review (따라 말하기는 브라우저 인식 + /api/speak/check). Step 5에서 저장소로 옮긴다.
+- 개발 서버가 켜진 채로 폴더를 옮기면 윈도에서 "Permission denied"가 난다. 서버를 끄고 옮긴다. 화면 class를 많이 바꾼 뒤 "hydration mismatch"가 보이면 개발 서버를 다시 켠다 (옛 HTML이 남아 있던 것).
+
 ## AI 대화 (Step 4) 메모
 - 화면 app/chapters/[chapterId]/talk, API app/api/talk. 화면은 챕터 id, 고른 상대 반응, 최근 대화 10개, 내 말만 보낸다. 상황극과 챕터 문장은 서버(lib/talk.ts)가 채운다.
 - lib/talk.ts가 상황 설명에 "너는 상대 역할로만 말한다", 잠금 챕터에는 "교리 낱말이 든 말은 chapter_items 문장을 그대로 쓴다"를 붙이고, 챕터 문장은 "일본어 [읽기] (뜻)"으로 보낸다. AI 읽기 줄의 過越祭 오독은 fixReplyReadings로 고친다.
