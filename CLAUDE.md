@@ -23,6 +23,7 @@
 - 콘텐츠: AI가 초안을 만들고 관리자가 고친다. ai_locked(잠금) 챕터에서 AI는 교리 내용을 챕터 문장으로만 말하고 새로 만들지 않는다. 인사와 짧은 대답은 써도 된다.
 - 후리가나 원칙 (2026-11-23 관리자): 앱의 모든 한자에 후리가나를 단다. 일본어 아래에는 한글 발음과 뜻을 보여 준다. 히라가나 읽기 줄은 따로 두지 않는다.
 - 화면 원칙: 모바일 우선, 본문 18px 이상, 버튼 높이 48px 이상, 한 화면에 주요 버튼 하나, 안내 문구는 한국어, 아바타 없음.
+- 디자인 (2026-11-29 관리자 결정, Step 4.5에서 적용): 부드러운 둥근 카드, 색 "천국의 하늘 + 금빛"(주색 #0369A1, 보조 #0EA5E9, 금빛 #F59E0B, 배경 #F0F9FF, 글자 #0C4A6E), 글꼴 Pretendard + Noto Sans JP. 자세한 것은 docs/PLAN.md Step 4.5.
 - 스택: Next.js + Vercel, Supabase(Step 5부터), Claude API(대화 claude-haiku-5-5, 콘텐츠 초안 claude-sonnet-5-5), 브라우저 Web Speech API(인식 ja-JP, 읽어주기 speechSynthesis).
 - 테이블: themes, chapters, items, scenarios, users, progress, sessions, messages, mistakes.
 
@@ -69,7 +70,7 @@
 - 튜터 답 형식은 structured outputs(output_config.format + zodOutputFormat)로 보장한다. 거절(refusal)을 먼저 확인하고, 형식이 깨지면(길이 초과 등) 한 번만 다시 요청한다. effort는 medium이다(2026-11-19 /lab에서 low와 비교: 규칙을 더 잘 지키고, 응답은 평균 약 4.7초).
 - Anthropic 클라이언트는 공식 주소(baseURL)와 authToken: null을 고정한다. Claude 데스크톱 앱 안에서 켠 개발 서버에는 앱의 ANTHROPIC_* 환경변수가 섞여, 키가 맞아도 401이 났었다.
 - 접속 코드 잠금: proxy.ts + lib/access.ts. NODE_ENV=production(배포, npm run start)에서만 잠근다. 쿠키 nt_access에는 코드 자체가 아니라 코드로 만든 HMAC 확인값을 180일 저장한다. ACCESS_CODE가 비면 전부 막는다. API 라우트 안에서도 다시 확인한다.
-- 배포 결과에 docs/prompts/, docs/scripts/, kuromoji 사전이 들어가도록 next.config.ts의 outputFileTracingIncludes에 API별로 넣어 두었다.
+- 배포 결과에 docs/prompts/, docs/scripts/, kuromoji 사전이 들어가도록 next.config.ts의 outputFileTracingIncludes에 API별로 넣어 두었다. 챕터 화면(/chapters/**)도 카드 후리가나를 서버에서 만들어 사전이 필요하다. 빠뜨려서 Vercel에서만 챕터를 누르면 "This page couldn't load"가 났다 (2026-11-29, 내 컴퓨터는 node_modules가 다 있어서 안 보인다). 서버에서 파일을 읽는 코드를 새 화면·API에 쓰면 .next/server/app/**/*.nft.json에 그 파일이 들어갔는지 확인한다.
 - /lab 테스트 6번(교리 잠금)은 "유월절 이야기" 챕터 문장을 쓴다(app/lab/test-cases.ts). 챕터 문장 밖의 문장에 교리 낱말이 있으면 "확인 필요"로 표시한다.
 - next.config.ts에 cacheComponents와 partialPrefetching이 켜져 있다 (create-next-app 기본값). 데이터를 읽는 코드는 node_modules/next/dist/docs/01-app/01-getting-started/08-caching.md를 보고 쓴다.
 - 주소 값(params)을 읽는 화면은 그 부분을 Suspense 안에서 읽고, 그 화면으로 가는 Link에는 prefetch를 켠다 (화면 전환이 바로 되게. instant-navigation.md 참고).
