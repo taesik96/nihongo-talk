@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { isRequestUnlocked } from "@/lib/access";
-import { getScenario } from "@/lib/content";
+import { getTalkSetup } from "@/lib/content";
 import { runReport, TutorError } from "@/lib/tutor";
 import { ReportRequestSchema } from "@/lib/tutor-schema";
 
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: "내가 한 말이 없어서 리포트를 만들 수 없어요." }, { status: 400 });
   }
 
-  const scenario = await getScenario(chapter_id);
+  const scenario = (await getTalkSetup(chapter_id))?.scenario;
   const input = ReportRequestSchema.safeParse({
     scenario: scenario ? `${scenario.setting} 학습자: ${scenario.learner_role}. 상대: ${scenario.ai_role}.`.slice(0, 300) : "",
     goal_reached,

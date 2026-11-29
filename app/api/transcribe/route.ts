@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { isRequestUnlocked } from "@/lib/access";
-import { getItems } from "@/lib/content";
+import { getTalkSetup } from "@/lib/content";
 
 // 말한 소리를 글자로 바꾸는 API (2026-11-29 관리자 결정: 한국어·일본어를 섞어 말해도 알아듣게).
 // OpenAI 음성 인식 gpt-transcribe를 쓴다. 공식 문서(2026-11-29 확인):
@@ -37,9 +37,11 @@ const EXTENSIONS: Record<string, string> = {
 /** 챕터 단어를 들릴 낱말(keywords)로 보낸다. 過越祭, バプテスマ 같은 낱말을 바르게 적게 하려고. */
 async function chapterKeywords(chapterId: string | null): Promise<string[]> {
   if (!chapterId || !/^[a-z0-9-]{1,100}$/.test(chapterId)) return [];
-  const items = await getItems(chapterId);
-  return items
-    .filter((item) => item.kind === "word")
+  // 챕터는 단어 카드, MATE는 연습 문장의 낱말을 들릴 말로 보낸다.
+  const setup = await getTalkSetup(chapterId);
+  const items = setup?.items ?? [];
+  const words = items.filter((item) => item.kind === "word");
+  return (words.length > 0 ? words : items)
     .map((item) => item.ja.replace(/[<>\r\n]/g, "").trim())
     .filter(Boolean)
     .slice(0, 20);

@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { isRequestUnlocked } from "@/lib/access";
-import { getChapter, getItems, getScenario } from "@/lib/content";
+import { getTalkSetup } from "@/lib/content";
 import { describeJa } from "@/lib/furigana";
 import { loadScripts } from "@/lib/scripts";
 import { TALK_RECENT_MESSAGES } from "@/lib/settings";
@@ -50,15 +50,12 @@ export async function POST(request: NextRequest) {
   }
   const { chapter_id, reaction, recent_messages, user_text, user_original } = parsed.data;
 
-  const [chapter, scenario, items, examples] = await Promise.all([
-    getChapter(chapter_id),
-    getScenario(chapter_id),
-    getItems(chapter_id),
-    loadScripts(chapter_id),
-  ]);
-  if (!chapter || !scenario || items.length === 0) {
+  // 챕터 상황극 또는 MATE 캐릭터 (2026-11-29: chapter_id에 MATE id도 받는다)
+  const [setup, examples] = await Promise.all([getTalkSetup(chapter_id), loadScripts(chapter_id)]);
+  if (!setup) {
     return Response.json({ error: "이 챕터는 아직 대화를 준비 중이에요." }, { status: 404 });
   }
+  const { chapter, scenario, items } = setup;
   // 빈 말은 AI가 먼저 말하는 상황극의 첫 요청에서만 보낸다.
   if (user_text === "" && (recent_messages.length > 0 || scenario.first_speaker === "user")) {
     return Response.json({ error: "보낼 말이 비어 있어요." }, { status: 400 });

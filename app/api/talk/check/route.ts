@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { isRequestUnlocked } from "@/lib/access";
-import { getChapter, getItems, getScenario } from "@/lib/content";
+import { getTalkSetup } from "@/lib/content";
 import { describeJa } from "@/lib/furigana";
 import { buildCheckRequest, dropPunctuationOnlyCorrection } from "@/lib/talk";
 import { runCheck, TutorError } from "@/lib/tutor";
@@ -34,14 +34,11 @@ export async function POST(request: NextRequest) {
   }
   const { chapter_id, previous_ai, user_text } = parsed.data;
 
-  const [chapter, scenario, items] = await Promise.all([
-    getChapter(chapter_id),
-    getScenario(chapter_id),
-    getItems(chapter_id),
-  ]);
-  if (!chapter || !scenario) {
+  const setup = await getTalkSetup(chapter_id);
+  if (!setup) {
     return Response.json({ error: "이 챕터는 아직 대화를 준비 중이에요." }, { status: 404 });
   }
+  const { chapter, scenario, items } = setup;
 
   const checkInput = CheckRequestSchema.safeParse(
     buildCheckRequest({ chapter, scenario, items, previousAi: previous_ai, userText: user_text }),

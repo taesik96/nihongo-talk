@@ -1,4 +1,7 @@
 import { CHAPTERS, ITEMS, SCENARIOS, THEMES } from "./sample-data";
+import { MATES, type Mate } from "./mates";
+
+export type { Mate } from "./mates";
 
 // 화면은 테마·챕터·카드 데이터를 이 파일의 함수로만 읽는다.
 // Step 5에서 Supabase로 옮길 때 이 파일만 바꾸면 화면은 그대로 둘 수 있다.
@@ -100,4 +103,64 @@ export async function getScenario(chapterId: string): Promise<Scenario | null> {
 
 export async function getItems(chapterId: string): Promise<Item[]> {
   return ITEMS.filter((item) => item.chapter_id === chapterId).sort(bySortOrder);
+}
+
+/* ---------------- MATE 자유 대화 (2026-11-29, Step 4.5) ---------------- */
+
+export async function getMates(): Promise<Mate[]> {
+  return MATES;
+}
+
+export async function getMate(id: string): Promise<Mate | null> {
+  return MATES.find((mate) => mate.id === id) ?? null;
+}
+
+/** AI 대화에 쓰는 묶음: 챕터 상황극 또는 MATE 캐릭터 */
+export type TalkSetup = { kind: "chapter" | "mate"; chapter: Chapter; scenario: Scenario; items: Item[] };
+
+/**
+ * AI 대화 API가 쓰는 설정을 읽는다. id가 챕터면 그 챕터의 상황극과 카드,
+ * MATE 캐릭터면 캐릭터 설정을 상황극 모양으로 바꿔 돌려준다 (목표·장면 없음 = 자유 대화).
+ */
+export async function getTalkSetup(id: string): Promise<TalkSetup | null> {
+  const mate = await getMate(id);
+  if (mate) {
+    const chapter: Chapter = {
+      id: mate.id,
+      theme_id: "mate",
+      title: mate.name_ko,
+      description: mate.profile_ko,
+      sort_order: 0,
+      ai_locked: false,
+    };
+    const scenario: Scenario = {
+      id: `${mate.id}-talk`,
+      chapter_id: mate.id,
+      description_ko: mate.profile_ko,
+      learner_role: "한국인 일본어 학습자",
+      ai_role: `${mate.name_ja}(${mate.name_ko})`,
+      setting: `자유 대화. ${mate.persona} 말투: ${mate.speech_ko}.`,
+      first_speaker: "ai",
+      opening_item_id: null,
+      reactions: null,
+      goal: "",
+      steps: [],
+    };
+    const items: Item[] = mate.phrases.map((phrase, i) => ({
+      id: `${mate.id}-p${i + 1}`,
+      chapter_id: mate.id,
+      kind: "sentence",
+      ja: phrase.ja,
+      reading: phrase.reading,
+      pron_ko: phrase.pron_ko,
+      meaning_ko: phrase.meaning_ko,
+      sort_order: i + 1,
+      source: "Claude 초안 (MATE)",
+    }));
+    return { kind: "mate", chapter, scenario, items };
+  }
+
+  const [chapter, scenario, items] = await Promise.all([getChapter(id), getScenario(id), getItems(id)]);
+  if (!chapter || !scenario || items.length === 0) return null;
+  return { kind: "chapter", chapter, scenario, items };
 }

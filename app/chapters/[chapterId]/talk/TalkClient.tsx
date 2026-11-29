@@ -103,7 +103,25 @@ type Props = {
   };
   /** 내가 먼저 말하는 상황극의 첫 문장 */
   opening: { ja: string; ko: string; display: JaDisplay } | null;
+  /** 상대 글자 동그라미 (MATE 캐릭터는 자기 글자와 색, 챕터는 "日") */
+  aiBadge?: AiBadge;
 };
+
+/** 상대 글자 동그라미 (아바타 없음 원칙: 그림 대신 글자) */
+export type AiBadge = { letter: string; className: string };
+const DEFAULT_BADGE: AiBadge = { letter: "日", className: "bg-brand-100 text-brand-800" };
+
+function LetterCircle({ badge }: { badge: AiBadge }) {
+  return (
+    <span
+      aria-hidden="true"
+      lang="ja"
+      className={`flex size-10 shrink-0 items-center justify-center rounded-full text-lg font-bold ${badge.className}`}
+    >
+      {badge.letter}
+    </span>
+  );
+}
 
 /**
  * 따라 말하기 목표.
@@ -327,7 +345,16 @@ function ToggleButton({ label, on, onChange }: { label: string; on: boolean; onC
 
 /* ---------------- 화면 ---------------- */
 
-export default function TalkClient({ chapterId, serverStt, chapterTitle, backHref, backLabel, scenario, opening }: Props) {
+export default function TalkClient({
+  chapterId,
+  serverStt,
+  chapterTitle,
+  backHref,
+  backLabel,
+  scenario,
+  opening,
+  aiBadge = DEFAULT_BADGE,
+}: Props) {
   const recognitionSupported = useSyncExternalStore(subscribeNothing, serverStt ? canRecord : canRecognize, () => null);
   const typedOnly = recognitionSupported === false;
   const voice = useJapaneseVoice();
@@ -943,6 +970,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
               key={message.id}
               message={message}
               aiName={scenario.ai_role}
+              badge={aiBadge}
               showPron={showPron}
               koOpen={openKo.includes(message.id)}
               onToggleKo={() =>
@@ -991,13 +1019,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
 
         {waiting && (
           <li role="status" className="flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              lang="ja"
-              className="flex size-10 items-center justify-center rounded-full bg-brand-100 text-lg font-bold text-brand-800"
-            >
-              日
-            </span>
+            <LetterCircle badge={aiBadge} />
             <StateBadge state="thinking" />
           </li>
         )}
@@ -1269,6 +1291,7 @@ export default function TalkClient({ chapterId, serverStt, chapterTitle, backHre
 function AiBubble(props: {
   message: AiMessage;
   aiName: string;
+  badge: AiBadge;
   showPron: boolean;
   koOpen: boolean;
   onToggleKo: () => void;
@@ -1282,13 +1305,7 @@ function AiBubble(props: {
   return (
     <li className="mr-4">
       <div className="flex items-center gap-2">
-        <span
-          aria-hidden="true"
-          lang="ja"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-lg font-bold text-brand-800"
-        >
-          日
-        </span>
+        <LetterCircle badge={props.badge} />
         <span className="text-base font-semibold text-slate-700">{props.aiName}</span>
         {props.state && <StateBadge state={props.state} />}
       </div>
