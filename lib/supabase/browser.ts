@@ -44,3 +44,8 @@ export function getMyUserId(): Promise<string | null> {
   });
   return userPromise;
 }
+
+/** 관리자 로그인·로그아웃 뒤에 부른다: 기억해 둔 사용자 id를 버리고 다음에 다시 읽게 한다 (Step 6). */
+export function forgetMyUserId(): void {
+  userPromise = null;
+}

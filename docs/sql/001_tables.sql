@@ -4,7 +4,7 @@
 --
 -- 권한 원칙 (공식 안내: https://supabase.com/docs/guides/database/postgres/row-level-security)
 --   - 모든 표에 RLS를 켠다.
---   - 콘텐츠 표(themes, chapters, items, scenarios): 누구나 읽기만. 쓰기는 대시보드에서만 (관리자 화면은 Step 6).
+--   - 콘텐츠 표(themes, chapters, items, scenarios): 누구나 읽기만. 관리자 쓰기 규칙은 003_admin.sql (Step 6).
 --   - 내 기록 표(progress, words, daily_activity, mate_memories): 로그인한 사람(익명 사용자 포함)이 자기 줄만 읽고 쓴다.
 --   - 실명·연락처·음성 녹음은 어디에도 저장하지 않는다. 대화는 전문이 아니라 짧은 요약만 저장한다.
 

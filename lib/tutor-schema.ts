@@ -136,6 +136,40 @@ export const MemoryReplySchema = z.object({
   summary_ko: z.string(),
 });
 
+/** 콘텐츠 초안 레벨 (Step 6, 관리자 화면) */
+export const DRAFT_LEVELS = ["입문", "초급", "중급"] as const;
+
+/** 콘텐츠 초안(draft.md) 입력. 요금 보호를 위해 개수와 길이를 제한한다. */
+export const DraftRequestSchema = z.object({
+  theme: z.string().trim().min(1).max(40),
+  chapter_title: z.string().trim().min(1).max(60),
+  chapter_description: z.string().trim().max(200),
+  level: z.enum(DRAFT_LEVELS),
+  word_count: z.number().int().min(0).max(10),
+  sentence_count: z.number().int().min(0).max(10),
+  existing: z.array(z.string().trim().min(1).max(200)).max(60),
+  note: z.string().trim().max(300),
+});
+
+const DraftCardSchema = z.object({
+  ja: z.string(),
+  reading: z.string(),
+  pron_ko: z.string(),
+  meaning_ko: z.string(),
+});
+
+/** 콘텐츠 초안 답: 상황 정리, 단어 카드, 문장 카드 */
+export const DraftReplySchema = z.object({
+  plan_ko: z.string(),
+  words: z.array(DraftCardSchema),
+  sentences: z.array(DraftCardSchema),
+});
+
+export type DraftRequest = z.infer<typeof DraftRequestSchema>;
+export type DraftReply = z.infer<typeof DraftReplySchema>;
+export type DraftCard = z.infer<typeof DraftCardSchema>;
+export type DraftResponse = { reply: DraftReply; meta: TutorMeta };
+
 export type MemoryRequest = z.infer<typeof MemoryRequestSchema>;
 export type MemoryReply = z.infer<typeof MemoryReplySchema>;
 export type MemoryResponse = { reply: MemoryReply; meta: TutorMeta };

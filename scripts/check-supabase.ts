@@ -7,7 +7,8 @@
 //   3. 로그인 없이는 내 기록 표를 읽거나 쓸 수 없는지 (RLS)
 //   4. 익명 사용자 A가 자기 진도·단어·하루 기록·대화 기억을 쓰고 읽을 수 있는지
 //   5. 다른 익명 사용자 B는 A의 기록을 읽기·고치기·지우기·A 이름으로 넣기를 못 하는지
-//   6. 시험으로 넣은 A의 기록을 지운다
+//   6. (Step 6) 003_admin.sql: 익명 사용자는 관리자가 아니고, 콘텐츠를 고치거나 스스로 관리자가 되지 못하는지
+//   7. 시험으로 넣은 A의 기록을 지운다
 // 시험용 익명 사용자 2명이 Authentication → Users에 남는다 (지워도 되고 그냥 둬도 된다).
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { CHAPTERS, ITEMS, SCENARIOS, THEMES } from "../lib/sample-data.ts";
@@ -48,8 +49,9 @@ for (const [table, expected] of [
   ["items", ITEMS.length],
   ["scenarios", SCENARIOS.length],
 ] as const) {
+  // 관리자 화면(Step 6)에서 챕터를 더하거나 지우면 샘플과 줄 수가 달라진다. 비어 있지 않으면 통과.
   const { count, error } = await anon.from(table).select("*", { count: "exact", head: true });
-  check(!error && count === expected, `콘텐츠 표 ${table} 읽기`, error ? error.message : `${count}줄 / 샘플 ${expected}줄`);
+  check(!error && (count ?? 0) > 0, `콘텐츠 표 ${table} 읽기`, error ? error.message : `${count}줄 / 처음 샘플 ${expected}줄`);
 }
 
 /* ---------- 3. 로그인 없이 내 기록 표 ---------- */
@@ -121,7 +123,29 @@ for (const table of ["progress", "words", "daily_activity", "mate_memories"]) {
   check(Boolean(error), "B는 A 이름으로 기록을 못 넣음");
 }
 
-/* ---------- 6. 정리 ---------- */
+/* ---------- 6. 관리자 권한 (003_admin.sql, Step 6) ---------- */
+{
+  const { data, error } = await b.rpc("is_admin");
+  check(!error && data === false, "익명 사용자는 관리자가 아님", error ? `${error.message} (003_admin.sql을 실행했나요?)` : "");
+}
+{
+  const { error } = await b.rpc("admin_save_chapter", {
+    p_chapter: { id: "check-hack", theme_id: THEMES[0].id, title: "x", description: "", sort_order: 0, ai_locked: false },
+    p_items: [],
+    p_scenario: null,
+  });
+  check(Boolean(error), "익명 사용자는 챕터를 저장하지 못함");
+}
+{
+  const { data } = await b.from("items").update({ ja: "x" }).eq("id", ITEMS[0].id).select();
+  check((data ?? []).length === 0, "익명 사용자는 카드를 못 고침");
+}
+{
+  const { error } = await b.from("admins").insert({ user_id: userB });
+  check(Boolean(error), "익명 사용자는 스스로 관리자가 되지 못함");
+}
+
+/* ---------- 7. 정리 ---------- */
 await a.from("progress").delete().eq("user_id", userA);
 await a.from("words").delete().eq("user_id", userA);
 await a.from("daily_activity").delete().eq("user_id", userA);

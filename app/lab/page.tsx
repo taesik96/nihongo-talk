@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import DraftLab from "./DraftLab";
 import LabClient from "./LabClient";
 
 export const metadata: Metadata = {
@@ -6,5 +7,10 @@ export const metadata: Metadata = {
 };
 
 export default function LabPage() {
-  return <LabClient />;
+  return (
+    <>
+      <LabClient />
+      <DraftLab />
+    </>
+  );
 }

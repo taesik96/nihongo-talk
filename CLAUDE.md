@@ -25,7 +25,7 @@
 - 화면 원칙: 모바일 우선, 본문 18px 이상, 버튼 높이 48px 이상, 한 화면에 주요 버튼 하나, 안내 문구는 한국어, 아바타 없음.
 - 디자인 (2026-11-29 관리자 결정, Step 4.5에서 적용): 부드러운 둥근 카드, 색 "천국의 하늘 + 금빛"(주색 #0369A1, 보조 #0EA5E9, 금빛 #F59E0B, 배경 #F0F9FF, 글자 #0C4A6E), 글꼴 Pretendard + Noto Sans JP. 자세한 것은 docs/PLAN.md Step 4.5.
 - 스택: Next.js + Vercel, Supabase(Step 5부터), Claude API(대화 claude-haiku-5-5, 콘텐츠 초안 claude-sonnet-5-5), 브라우저 Web Speech API(인식 ja-JP, 읽어주기 speechSynthesis).
-- 테이블 (Step 5에서 만든 것): themes, chapters, items, scenarios, progress, words, daily_activity, mate_memories. 사용자는 Supabase auth.users(익명 사용자). sessions·messages·mistakes는 필요할 때(Step 8) 만든다.
+- 테이블 (Step 5에서 만든 것): themes, chapters, items, scenarios, progress, words, daily_activity, mate_memories. Step 6에서 admins. 사용자는 Supabase auth.users(익명 사용자). sessions·messages·mistakes는 필요할 때(Step 8) 만든다.
 
 ## 작업 규칙
 - 한 번에 Step 하나만. 다음 Step 기능을 미리 만들지 않는다.
@@ -160,3 +160,14 @@
 - 설정 확인: `node scripts/check-supabase.ts` (콘텐츠 줄 수, 로그인 없이 막힘, 익명 사용자 A·B로 RLS, 시험 기록 정리. 시험용 익명 사용자 2명이 남는다).
 - 휴대폰은 앱을 바꿀 때 페이지가 그냥 꺼지기도 해서, 하루 기록 보내기와 MATE 기억 저장은 pagehide뿐 아니라 visibilitychange(hidden)에서도 한다. MATE 대화 화면은 열자마자 getMyUserId()로 익명 로그인 쿠키를 만든다 (없으면 /api/mate/memory가 401).
 - 무료 프로젝트는 1주일 안 쓰면 멈춘다. 멈추면 콘텐츠는 샘플 데이터로 열리고 기록만 안 된다.
+
+## 관리자 화면 (Step 6) 메모
+- 2026-11-30 관리자 결정으로 Step 5의 Supabase 확인보다 먼저 만들었다. 저장 확인은 Supabase 연결 뒤에 한다.
+- 관리자 = 대시보드에서 직접 만든 이메일·비밀번호 계정 + admins 표 (docs/sql/003_admin.sql, 넣는 법은 docs/SUPABASE-SETUP.md 3-2). 비밀 키는 쓰지 않는다. 확인은 화면(lib/admin.ts getAdminState)·API·DB(is_admin, RLS) 세 번. 익명 사용자는 admins에 있어도 관리자가 아니다.
+- 주소: /admin, /admin/login, /admin/chapters/[id], /admin/new/[themeId]. 편집 화면은 app/admin/ChapterEditor.tsx. 관리자 화면은 getAdminState 안의 connection()으로 요청 때마다 그린다 (Supabase가 없으면 새 챕터 id의 randomUUID에서 미리 만들기가 멈췄다).
+- 저장은 DB 함수 admin_save_chapter 한 번 (챕터·카드·상황극, 목록에 없는 카드는 지움, 카드 순서 = 화면 순서). 저장 뒤 revalidateTag("content", { expire: 0 }) (Route Handler라 updateTag는 못 쓴다).
+- AI 초안: docs/prompts/draft.md, claude-sonnet-5-5 effort medium (lib/tutor.ts runDraft, 답 길이 12,000·16,000, 120초). 결과는 목록에 "AI 초안"으로만 들어가고 [저장]을 눌러야 저장된다. 잠금 챕터는 버튼이 없고 API도 403. 다듬기는 lib/admin.ts tidyDraftCard, 검사는 checkCard (말하기 판정 100% 일치, 빈칸, 한글·숫자, 일요일 예배).
+- 읽기·발음 채우기(/api/admin/fill): 문장은 바꾸지 않는다. 읽기·발음은 사전(describeJa), 뜻은 check.md의 user_ko (이 교회 용어: 過越祭=유월절, バプテスマ=침례, 安息日=안식일). 잠금 챕터에서도 쓴다.
+- Supabase 값이 없는 개발 서버는 "미리 보기 모드"(샘플 데이터, AI 시험 가능, 저장 501). 배포(production)에서 Supabase가 없으면 관리자 화면은 닫힌다.
+- 관리자 로그인·로그아웃 뒤에는 lib/supabase/browser.ts forgetMyUserId()로 기억해 둔 익명 사용자 id를 버린다.
+- 관리자가 챕터를 더하거나 지우면 scripts/check-supabase.ts의 콘텐츠 줄 수는 샘플과 달라도 된다 (비어 있지 않으면 통과). 이 스크립트는 003 권한도 본다.

@@ -7,11 +7,14 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { AutoParseableOutputFormat } from "@anthropic-ai/sdk/lib/parser";
 import {
   CheckReplySchema,
+  DraftReplySchema,
   MemoryReplySchema,
   ReportReplySchema,
   TutorReplySchema,
   type CheckRequest,
   type CheckResponse,
+  type DraftRequest,
+  type DraftResponse,
   type MemoryRequest,
   type MemoryResponse,
   type ReportRequest,
@@ -27,8 +30,13 @@ export const TUTOR_MODEL = "claude-haiku-5-5";
 const TUTOR_EFFORT = "medium" as const;
 // 보내기 전 확인(check.md)은 뜻과 교정만 하므로 빠르게 low로 한다 (2026-11-23).
 const CHECK_EFFORT = "low" as const;
-// claude-haiku-5-5, 프롬프트 10만 토큰 이하 요금 (100만 토큰당 달러)
-const PRICE_PER_MTOK = { input: 0.1, output: 0.5 };
+// 콘텐츠 초안(관리자 화면, Step 6)은 claude-sonnet-5-5. 2026-11-30 공식 자료로 다시 확인 (입력 $2, 출력 $10).
+export const DRAFT_MODEL = "claude-sonnet-5-5";
+// 모델별 요금 (100만 토큰당 달러). claude-haiku-5-5는 프롬프트 10만 토큰 이하 요금이다.
+const PRICE_PER_MTOK: Record<string, { input: number; output: number }> = {
+  [TUTOR_MODEL]: { input: 0.1, output: 0.5 },
+  [DRAFT_MODEL]: { input: 2, output: 10 },
+};
 // 생각 단계도 이 한도에 들어간다. 답이 잘리면 한도를 올려 한 번만 다시 요청한다.
 const MAX_TOKENS = [4096, 8192];
 
@@ -41,6 +49,7 @@ const replyFormat = zodOutputFormat(TutorReplySchema);
 const checkFormat = zodOutputFormat(CheckReplySchema);
 const reportFormat = zodOutputFormat(ReportReplySchema);
 const memoryFormat = zodOutputFormat(MemoryReplySchema);
+const draftFormat = zodOutputFormat(DraftReplySchema);
 
 /** 화면에 그대로 보여 줘도 되는 한국어 오류 */
 export class TutorError extends Error {
@@ -53,7 +62,7 @@ export class TutorError extends Error {
   }
 }
 
-type PromptName = "tutor.md" | "check.md" | "report.md" | "memory.md";
+type PromptName = "tutor.md" | "check.md" | "report.md" | "memory.md" | "draft.md";
 const cachedPrompts = new Map<PromptName, string>();
 
 /**
@@ -139,6 +148,20 @@ function buildReportMessage(input: ReportRequest): string {
   ].join("\n");
 }
 
+/** 콘텐츠 초안 입력 (Step 6) */
+function buildDraftMessage(input: DraftRequest): string {
+  return [
+    `<theme>${input.theme}</theme>`,
+    `<chapter_title>${input.chapter_title}</chapter_title>`,
+    `<chapter_description>${input.chapter_description || "(없음)"}</chapter_description>`,
+    `<level>${input.level}</level>`,
+    `<word_count>${input.word_count}</word_count>`,
+    `<sentence_count>${input.sentence_count}</sentence_count>`,
+    `<existing>\n${input.existing.join("\n") || "(없음)"}\n</existing>`,
+    `<note>${input.note || "(없음)"}</note>`,
+  ].join("\n");
+}
+
 /** 대화 기억 입력: 캐릭터, 지난 메모, 이번 대화 */
 function buildMemoryMessage(input: MemoryRequest): string {
   const lines = input.lines.map((line) => `${line.role === "ai" ? "상대" : "학습자"}: ${line.text}`);
@@ -210,23 +233,35 @@ async function runStructured<T>(options: {
   content: string;
   effort: "low" | "medium";
   format: AutoParseableOutputFormat<T>;
+  /** 정하지 않으면 대화용 모델(claude-haiku-5-5) */
+  model?: string;
+  /** 답이 길면 늘린다 (밀리초) */
+  timeoutMs?: number;
+  /** 시도마다 답 길이 한도. 정하지 않으면 MAX_TOKENS */
+  maxTokens?: number[];
 }): Promise<{ reply: T; meta: TutorMeta }> {
   const system = await loadPrompt(options.prompt);
   const client = getClient();
+  const model = options.model ?? TUTOR_MODEL;
+  const price = PRICE_PER_MTOK[model];
+  const limits = options.maxTokens ?? MAX_TOKENS;
   const startedAt = Date.now();
   let inputTokens = 0;
   let outputTokens = 0;
 
-  for (let attempt = 1; attempt <= MAX_TOKENS.length; attempt++) {
+  for (let attempt = 1; attempt <= limits.length; attempt++) {
     let message: Anthropic.Message;
     try {
-      message = await client.messages.create({
-        model: TUTOR_MODEL,
-        max_tokens: MAX_TOKENS[attempt - 1],
-        system,
-        messages: [{ role: "user", content: options.content }],
-        output_config: { effort: options.effort, format: options.format },
-      });
+      message = await client.messages.create(
+        {
+          model,
+          max_tokens: limits[attempt - 1],
+          system,
+          messages: [{ role: "user", content: options.content }],
+          output_config: { effort: options.effort, format: options.format },
+        },
+        options.timeoutMs ? { timeout: options.timeoutMs } : undefined,
+      );
     } catch (error) {
       throw toTutorError(error);
     }
@@ -257,14 +292,12 @@ async function runStructured<T>(options: {
       return {
         reply,
         meta: {
-          model: TUTOR_MODEL,
+          model,
           effort: options.effort,
           ms: Date.now() - startedAt,
           inputTokens,
           outputTokens,
-          estimatedCostUsd:
-            (inputTokens * PRICE_PER_MTOK.input + outputTokens * PRICE_PER_MTOK.output) /
-            1_000_000,
+          estimatedCostUsd: (inputTokens * price.input + outputTokens * price.output) / 1_000_000,
           attempts: attempt,
         },
       };
@@ -315,5 +348,21 @@ export async function runMemory(input: MemoryRequest): Promise<MemoryResponse> {
     content: buildMemoryMessage(input),
     effort: CHECK_EFFORT,
     format: memoryFormat,
+  });
+}
+
+/**
+ * 콘텐츠 초안(draft.md, Step 6): 챕터에 넣을 단어·문장 카드 초안. 관리자가 미리보기에서 고친 뒤에만 저장한다.
+ * 모델은 claude-sonnet-5-5, 생각 깊이 medium. 카드 20장이면 30초 넘게 걸릴 수 있어 기다리는 시간을 늘린다.
+ */
+export async function runDraft(input: DraftRequest): Promise<DraftResponse> {
+  return runStructured({
+    prompt: "draft.md",
+    content: buildDraftMessage(input),
+    effort: "medium",
+    format: draftFormat,
+    model: DRAFT_MODEL,
+    timeoutMs: 120_000,
+    maxTokens: [12_000, 16_000],
   });
 }
