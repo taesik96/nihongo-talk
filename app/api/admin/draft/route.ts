@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { isRequestUnlocked } from "@/lib/access";
+import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { checkAdminApi, checkCard, isStoredChapterLocked, tidyDraftCard } from "@/lib/admin";
 import { AdminDraftSchema, type DraftedCard } from "@/lib/admin-schema";
 import { THEMES } from "@/lib/sample-data";
@@ -11,7 +11,7 @@ import type { DraftCard } from "@/lib/tutor-schema";
 // 잠금(ai_locked) 챕터는 거절한다 (AI가 교리 문장을 만들지 않게).
 export async function POST(request: NextRequest) {
   if (!(await isRequestUnlocked(request))) {
-    return Response.json({ error: "접속 코드가 필요해요." }, { status: 401 });
+    return Response.json({ error: lockedMessage() }, { status: 401 });
   }
   const access = await checkAdminApi();
   if (!access.ok) return Response.json({ error: access.error }, { status: access.status });

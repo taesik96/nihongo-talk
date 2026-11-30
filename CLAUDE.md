@@ -25,7 +25,7 @@
 - 화면 원칙: 모바일 우선, 본문 18px 이상, 버튼 높이 48px 이상, 한 화면에 주요 버튼 하나, 안내 문구는 한국어, 아바타 없음.
 - 디자인 (2026-11-29 관리자 결정, Step 4.5에서 적용): 부드러운 둥근 카드, 색 "천국의 하늘 + 금빛"(주색 #0369A1, 보조 #0EA5E9, 금빛 #F59E0B, 배경 #F0F9FF, 글자 #0C4A6E), 글꼴 Pretendard + Noto Sans JP. 자세한 것은 docs/PLAN.md Step 4.5.
 - 스택: Next.js + Vercel, Supabase(Step 5부터), Claude API(대화 claude-haiku-5-5, 콘텐츠 초안 claude-sonnet-5-5), 브라우저 Web Speech API(인식 ja-JP, 읽어주기 speechSynthesis).
-- 테이블 (Step 5에서 만든 것): themes, chapters, items, scenarios, progress, words, daily_activity, mate_memories. Step 6에서 admins. 사용자는 Supabase auth.users(익명 사용자). sessions·messages·mistakes는 필요할 때(Step 8) 만든다.
+- 테이블 (Step 5에서 만든 것): themes, chapters, items, scenarios, progress, words, daily_activity, mate_memories. Step 6에서 admins. Step 7에서 members(아이디·닉네임), invite_code. 사용자는 Supabase auth.users(아이디로 가입한 회원). sessions·messages·mistakes는 필요할 때(Step 8) 만든다.
 
 ## 작업 규칙
 - 한 번에 Step 하나만. 다음 Step 기능을 미리 만들지 않는다.
@@ -61,7 +61,7 @@
 ## 자주 쓰는 명령어
 - `npm run dev`: 개발 서버 실행 (http://localhost:3000, 튜터 시험은 /lab)
 - `npm run build`: 배포 전에 빌드가 되는지 확인
-- `npm run start`: 빌드 결과를 실제 서비스 모드로 실행 (접속 코드 잠금 시험용)
+- `npm run start`: 빌드 결과를 실제 서비스 모드로 실행 (Supabase 연결 전 접속 코드 잠금 시험용)
 - `npm run lint`: 코드 검사
 
 ## 기술 메모
@@ -69,7 +69,8 @@
 - 튜터 호출은 lib/tutor.ts(서버 전용)에서만 한다. tutor.md의 "=== 시작 ===" ~ "=== 끝 ===" 사이를 시스템 프롬프트로 쓰고 [테스트] 부분은 보내지 않는다. 입력 변수는 태그로 묶어 사용자 메시지로 보낸다 (goal·steps·examples는 있는 챕터만). 개발 모드에서는 요청마다 tutor.md를 다시 읽는다.
 - 튜터 답 형식은 structured outputs(output_config.format + zodOutputFormat)로 보장한다. 거절(refusal)을 먼저 확인하고, 형식이 깨지면(길이 초과 등) 한 번만 다시 요청한다. effort는 medium이다(2026-11-19 /lab에서 low와 비교: 규칙을 더 잘 지키고, 응답은 평균 약 4.7초).
 - Anthropic 클라이언트는 공식 주소(baseURL)와 authToken: null을 고정한다. Claude 데스크톱 앱 안에서 켠 개발 서버에는 앱의 ANTHROPIC_* 환경변수가 섞여, 키가 맞아도 401이 났었다.
-- 접속 코드 잠금: proxy.ts + lib/access.ts. NODE_ENV=production(배포, npm run start)에서만 잠근다. 쿠키 nt_access에는 코드 자체가 아니라 코드로 만든 HMAC 확인값을 180일 저장한다. ACCESS_CODE가 비면 전부 막는다. API 라우트 안에서도 다시 확인한다.
+- 앱 잠금 (Step 7, 2026-12-01): Supabase 값이 있으면 아이디로 로그인한 회원만 (개발 서버도). 없으면 아래 접속 코드 잠금. 자세한 것은 "가입과 로그인 (Step 7) 메모".
+- 접속 코드 잠금 (Supabase 연결 전): proxy.ts + lib/access.ts. NODE_ENV=production(배포, npm run start)에서만 잠근다. 쿠키 nt_access에는 코드 자체가 아니라 코드로 만든 HMAC 확인값을 180일 저장한다. ACCESS_CODE가 비면 전부 막는다. API 라우트 안에서도 다시 확인한다.
 - 배포 결과에 docs/prompts/, docs/scripts/, kuromoji 사전이 들어가도록 next.config.ts의 outputFileTracingIncludes에 API별로 넣어 두었다. 챕터 화면(/chapters/**)도 카드 후리가나를 서버에서 만들어 사전이 필요하다. 빠뜨려서 Vercel에서만 챕터를 누르면 "This page couldn't load"가 났다 (2026-11-29, 내 컴퓨터는 node_modules가 다 있어서 안 보인다). 서버에서 파일을 읽는 코드를 새 화면·API에 쓰면 .next/server/app/**/*.nft.json에 그 파일이 들어갔는지 확인한다.
 - /lab 테스트 6번(교리 잠금)은 "유월절 이야기" 챕터 문장을 쓴다(app/lab/test-cases.ts). 챕터 문장 밖의 문장에 교리 낱말이 있으면 "확인 필요"로 표시한다.
 - next.config.ts에 cacheComponents와 partialPrefetching이 켜져 있다 (create-next-app 기본값). 데이터를 읽는 코드는 node_modules/next/dist/docs/01-app/01-getting-started/08-caching.md를 보고 쓴다.
@@ -153,11 +154,11 @@
 ## 저장소 (Step 5) 메모
 - 설정 안내는 docs/SUPABASE-SETUP.md, 표 SQL은 docs/sql/001_tables.sql, 샘플 데이터 SQL은 docs/sql/002_seed.sql (`node scripts/make-seed-sql.ts`로 다시 만든다. scripts/는 tsconfig에서 뺐다).
 - 연결 코드는 lib/supabase/: config.ts(값), public.ts(쿠키 없는 콘텐츠 읽기, 캐시용), server.ts(API에서 그 사람으로 읽기, getClaims), browser.ts(화면, 익명 로그인 getMyUserId), proxy-session.ts(proxy.ts가 부르는 토큰 새로 고침). 공식 안내: https://supabase.com/docs/guides/auth/server-side/nextjs
-- 가입 전에는 휴대폰마다 익명 사용자. 익명 사용자는 authenticated 역할이라 RLS 규칙은 `to authenticated using ((select auth.uid()) = user_id)`. 익명 로그인은 IP당 1시간 30명이 기본 한도 (같은 와이파이에서 여럿이 처음 들어오면 대시보드 Rate Limits에서 올린다).
+- (Step 7 전) 가입 전에는 휴대폰마다 익명 사용자였다. Step 7부터 익명 사용자는 쓰지 않는다. 익명 사용자는 authenticated 역할이라 RLS 규칙은 `to authenticated using ((select auth.uid()) = user_id)`. 익명 로그인은 IP당 1시간 30명이 기본 한도 (같은 와이파이에서 여럿이 처음 들어오면 대시보드 Rate Limits에서 올린다).
 - 진도·하루 기록 lib/progress.ts, 단어장 lib/wordbook.ts(이 기기 localStorage + words 표, 처음 열 때 합치고 옮긴다), 대화 기억 lib/memory.ts·/api/mate/memory·docs/prompts/memory.md. 대화 전문은 저장하지 않고 MATE 요약만 저장한다(관리자 결정). 요약은 실명·연락처 없이 만들고 서버가 전화번호·이메일 모양을 한 번 더 지운다. MY에서 지운다.
 - 기억에는 언제 나눈 이야기인지 붙여 보낸다 (lib/memory.ts memoryForTutor, 2026-11-30): "(지난 대화: 30일 전. … 이미 지났으니 「どうだった？」로 묻는다)". 날짜 계산을 AI에게 맡기면 한 달 뒤에도 "다음 주 여행 준비는?"이라고 해서 코드가 풀어 적는다. memory.md는 "다음 주" 같은 말을 "~할 예정이라고 했다"로 적는다. 시험(캐릭터 3명 × 오늘·어제·3일·10일·30일 × 2번): 지난 일/아직 안 온 일 30번 중 30번 맞음, 이름·전화번호·교회 이름이 요약에 남은 적 0번.
 - SQL 미리 시험 (2026-11-30): 001·002를 PGlite(브라우저용 Postgres)에 Supabase 흉내(auth.uid, anon/authenticated 역할)를 만들어 두 번씩 실행해 봤다. 오류 없음, 줄 수 맞음, RLS 38개 항목 통과. 진짜 Supabase 확인은 check-supabase.ts로 한다.
-- 설정 확인: `node scripts/check-supabase.ts` (콘텐츠 줄 수, 로그인 없이 막힘, 익명 사용자 A·B로 RLS, 시험 기록 정리. 시험용 익명 사용자 2명이 남는다).
+- 설정 확인: `$env:CHECK_INVITE_CODE = "가입 코드"` 뒤 `node scripts/check-supabase.ts` (콘텐츠 줄 수, 로그인 없이 막힘, 익명·틀린 코드 가입 막힘, 시험 회원 A·B로 RLS, 시험 기록 정리. 시험 회원 2명(check…)이 남는다).
 - 휴대폰은 앱을 바꿀 때 페이지가 그냥 꺼지기도 해서, 하루 기록 보내기와 MATE 기억 저장은 pagehide뿐 아니라 visibilitychange(hidden)에서도 한다. MATE 대화 화면은 열자마자 getMyUserId()로 익명 로그인 쿠키를 만든다 (없으면 /api/mate/memory가 401).
 - 무료 프로젝트는 1주일 안 쓰면 멈춘다. 멈추면 콘텐츠는 샘플 데이터로 열리고 기록만 안 된다.
 
@@ -176,11 +177,21 @@
 
 ## 관리자 화면 (Step 6) 메모
 - 2026-11-30 관리자 결정으로 Step 5의 Supabase 확인보다 먼저 만들었다. 저장 확인은 Supabase 연결 뒤에 한다.
-- 관리자 = 대시보드에서 직접 만든 이메일·비밀번호 계정 + admins 표 (docs/sql/003_admin.sql, 넣는 법은 docs/SUPABASE-SETUP.md 3-2). 비밀 키는 쓰지 않는다. 확인은 화면(lib/admin.ts getAdminState)·API·DB(is_admin, RLS) 세 번. 익명 사용자는 admins에 있어도 관리자가 아니다.
+- 관리자 = 앱에서 아이디로 가입한 회원 + admins 표 (docs/sql/003_admin.sql, 넣는 법은 docs/SUPABASE-SETUP.md 5. Step 7 전에는 대시보드에서 만든 이메일 계정이었다). 비밀 키는 쓰지 않는다. 확인은 화면(lib/admin.ts getAdminState)·API·DB(is_admin, RLS) 세 번. 익명 사용자는 admins에 있어도 관리자가 아니다.
 - 주소: /admin, /admin/login, /admin/chapters/[id], /admin/new/[themeId]. 편집 화면은 app/admin/ChapterEditor.tsx. 관리자 화면은 getAdminState 안의 connection()으로 요청 때마다 그린다 (Supabase가 없으면 새 챕터 id의 randomUUID에서 미리 만들기가 멈췄다).
 - 저장은 DB 함수 admin_save_chapter 한 번 (챕터·카드·상황극, 목록에 없는 카드는 지움, 카드 순서 = 화면 순서). 저장 뒤 revalidateTag("content", { expire: 0 }) (Route Handler라 updateTag는 못 쓴다).
 - AI 초안: docs/prompts/draft.md, claude-sonnet-5-5 effort medium (lib/tutor.ts runDraft, 답 길이 12,000·16,000, 120초). 결과는 목록에 "AI 초안"으로만 들어가고 [저장]을 눌러야 저장된다. 잠금 챕터는 버튼이 없고 API도 403. 다듬기는 lib/admin.ts tidyDraftCard, 검사는 checkCard (말하기 판정 100% 일치, 빈칸, 한글·숫자, 일요일 예배).
 - 읽기·발음 채우기(/api/admin/fill): 문장은 바꾸지 않는다. 읽기·발음은 사전(describeJa), 뜻은 check.md의 user_ko (이 교회 용어: 過越祭=유월절, バプテスマ=침례, 安息日=안식일). 잠금 챕터에서도 쓴다.
 - Supabase 값이 없는 개발 서버는 "미리 보기 모드"(샘플 데이터, AI 시험 가능, 저장 501). 배포(production)에서 Supabase가 없으면 관리자 화면은 닫힌다.
-- 관리자 로그인·로그아웃 뒤에는 lib/supabase/browser.ts forgetMyUserId()로 기억해 둔 익명 사용자 id를 버린다.
+- 관리자도 /login으로 로그인한다 (/admin/login은 /admin으로 보낸다). 로그인·로그아웃 뒤에는 화면 전체를 새로 연다 (window.location).
+
+## 가입과 로그인 (Step 7) 메모
+- 2026-12-01 관리자 결정: 아이디·닉네임·비밀번호 + 가입 코드. 실명·이메일·전화번호는 받지 않는다. 하루 AI 횟수 제한은 없다.
+- Supabase는 아이디 로그인이 없어서 lib/login-id.ts가 아이디를 `아이디@nihongo-talk.local`(받을 수 없는 주소)로 바꿔 signUp·signInWithPassword에 넘긴다. 대시보드에서 Confirm email을 끄고(가입하자마자 로그인), 익명 로그인도 끈다. 도메인을 바꾸면 004_members.sql 트리거도 바꾼다. 이 주소를 Supabase가 받아 주는지는 진짜 프로젝트에서 처음 가입할 때 확인한다 (2026-12-01 기준 확인 전).
+- 가입 코드: docs/sql/004_members.sql. auth.users BEFORE INSERT 트리거(nt_check_new_user)가 user_metadata의 invite_code를 invite_code 표의 sha256과 비교하고, 아이디 모양·닉네임 길이·익명 여부를 본 뒤 invite_code를 지워 저장한다. AFTER INSERT 트리거가 members에 아이디·닉네임을 넣는다. 코드가 틀리면 Supabase는 "Database error saving new user"만 주므로 화면은 "가입 코드가 맞지 않아요"로 안내한다 (lib/auth-messages.ts). 앱을 거치지 않은 가입도 코드 없이는 안 된다. 그래서 proxy·API는 "익명이 아닌 로그인"만 확인한다 (DB를 다시 읽지 않는다).
+- 처음 코드는 SQL Editor에서 set_invite_code_from_dashboard, 그 뒤로는 관리자 화면(admin_set_invite_code). 코드는 해시만 저장해 다시 볼 수 없다.
+- 비밀번호를 잊으면 관리자 화면 회원 목록의 [비밀번호 새로 정하기] (admin_set_member_password: is_admin 확인, extensions.crypt bf로 auth.users.encrypted_password를 바꾸고 그 회원의 auth.sessions를 지운다). 비밀 키 없이 하는 방법이라 공식 Admin API가 아니다. 진짜 Supabase에서 처음 쓸 때 그 회원이 새 비밀번호로 로그인되는지 확인한다.
+- 화면: /login, /signup (components/auth/AuthFields.tsx), MY의 내 계정(app/(tabs)/my/MyAccount.tsx: 아이디·닉네임, 비밀번호 바꾸기 updateUser, 로그아웃), 관리자 화면 아래 MembersPanel(가입 코드, 회원 목록).
+- 로그아웃하면 이 기기의 단어장 사본(nt_wordbook_v1)을 지운다 (lib/wordbook.ts forgetLocalWords: 다음 사람 계정으로 옮겨지지 않게). 로그인 전에 이 기기에 쌓인 단어장은 처음 로그인한 계정으로 옮겨진다 (원래 있던 syncOnce). 천국의 집·전도 데모(nt_heaven_demo_v1)는 기기에 그대로 남는다.
+- SQL 시험: PGlite에 auth.users(is_anonymous, raw_user_meta_data, encrypted_password)·auth.sessions·extensions.crypt 흉내를 만들어 001~004를 여러 번 실행 (56개 통과, 2026-12-01). 화면 시험은 가짜 Supabase 주소(https://localhost:9)로 개발 서버를 켜서 잠금·이동·입력 확인만 봤다. 진짜 가입·로그인은 Supabase 연결 뒤에 본다.
 - 관리자가 챕터를 더하거나 지우면 scripts/check-supabase.ts의 콘텐츠 줄 수는 샘플과 달라도 된다 (비어 있지 않으면 통과). 이 스크립트는 003 권한도 본다.

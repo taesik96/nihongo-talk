@@ -4,11 +4,12 @@ import { getMates } from "@/lib/content";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { CARD_LINK } from "@/lib/ui";
 import MateMemories from "./MateMemories";
+import MyAccount from "./MyAccount";
 import MySettings from "./MySettings";
 
 export const metadata: Metadata = { title: "MY | 니혼고 토크" };
 
-// MY 탭: 보기 설정과 MATE 대화 기억(Step 5)을 모은다. 가입·내 기록은 Step 7·8에서 더한다.
+// MY 탭: 보기 설정, MATE 대화 기억(Step 5), 내 계정(Step 7: 아이디·비밀번호 바꾸기·로그아웃)을 모은다. 내 기록은 Step 8에서 더한다.
 export default async function MyPage() {
   const mates = (await getMates()).map((m) => ({ id: m.id, name_ko: m.name_ko }));
   return (
@@ -23,6 +24,7 @@ export default async function MyPage() {
       </Link>
       <MySettings />
       {isSupabaseConfigured() && <MateMemories mates={mates} />}
+      {isSupabaseConfigured() && <MyAccount />}
     </main>
   );
 }

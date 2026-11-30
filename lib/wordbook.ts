@@ -96,6 +96,19 @@ function writeWords(list: WordEntry[]) {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/**
+ * 로그아웃할 때 (Step 7, 2026-12-01): 이 기기에 남은 단어장 사본을 지운다.
+ * 같은 휴대폰에서 다른 사람이 로그인했을 때 앞사람 단어가 그 사람 계정으로 옮겨지지 않게. 단어는 계정(DB)에 남아 있다.
+ */
+export function forgetLocalWords() {
+  memory = null;
+  try {
+    window.localStorage.removeItem(KEY);
+  } catch {
+    // 막혀 있으면 그대로 둔다
+  }
+}
+
 /* ---------------- Supabase 맞추기 (Step 5) ---------------- */
 
 type WordRow = {

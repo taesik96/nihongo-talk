@@ -1,7 +1,7 @@
 import { revalidateTag } from "next/cache";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { isRequestUnlocked } from "@/lib/access";
+import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { getAdminState } from "@/lib/admin";
 import { ID_PATTERN } from "@/lib/admin-schema";
 import { createUserClient } from "@/lib/supabase/server";
@@ -12,7 +12,7 @@ const BodySchema = z.object({ chapter_id: z.string().regex(ID_PATTERN) });
 
 export async function POST(request: NextRequest) {
   if (!(await isRequestUnlocked(request))) {
-    return Response.json({ error: "접속 코드가 필요해요." }, { status: 401 });
+    return Response.json({ error: lockedMessage() }, { status: 401 });
   }
   const state = await getAdminState();
   if (state.kind === "no-supabase") {

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { isRequestUnlocked } from "@/lib/access";
+import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { describeJa, describeJaWithReading } from "@/lib/furigana";
 import { dropPunctuationOnlyCorrection } from "@/lib/talk";
 import { runCheck, TutorError } from "@/lib/tutor";
@@ -15,7 +15,7 @@ const HANGUL = /[가-힣]/;
 
 export async function POST(request: NextRequest) {
   if (!(await isRequestUnlocked(request))) {
-    return Response.json({ error: "접속 코드가 필요해요." }, { status: 401 });
+    return Response.json({ error: lockedMessage() }, { status: 401 });
   }
   let body: unknown;
   try {

@@ -1,21 +1,42 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ACCESS_COOKIE, isAccessTokenValid, isLockEnabled } from "@/lib/access";
+import { ACCESS_COOKIE, isAccessTokenValid, isLockEnabled, isLoginRequired } from "@/lib/access";
+import { safeNextPath } from "@/lib/login-id";
 import { refreshSession } from "@/lib/supabase/proxy-session";
 
-/** 잠그지 않는 경로: 접속 코드 입력 화면과 그 확인 API */
-const OPEN_PATHS = new Set(["/unlock", "/api/unlock"]);
+/** 접속 코드 잠금에서 열어 두는 곳: 접속 코드 입력 화면과 그 확인 API */
+const OPEN_FOR_CODE = new Set(["/unlock", "/api/unlock"]);
+/** 아이디 로그인에서 열어 두는 곳: 로그인·가입 화면 */
+const OPEN_FOR_LOGIN = new Set(["/login", "/signup"]);
 
 /**
- * 모든 화면과 API 앞에서 접속 코드를 먼저 확인하는 문지기 (Next.js 16의 Proxy).
- * 배포 환경에서만 동작하고, 코드가 없으면 화면은 코드 입력 화면으로 보내고 API는 거부한다.
+ * 모든 화면과 API 앞의 문지기 (Next.js 16의 Proxy).
+ * - Supabase가 연결되어 있으면 (Step 7, 2026-12-01): 아이디로 로그인한 회원만. 아니면 화면은 로그인 화면으로, API는 거부.
+ * - 연결 전에는: 배포 환경에서만 접속 코드를 확인한다.
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  if (!isLockEnabled() || OPEN_PATHS.has(pathname)) return refreshSession(request);
+
+  if (isLoginRequired()) {
+    const { response, signedIn } = await refreshSession(request);
+    if (OPEN_FOR_LOGIN.has(pathname)) {
+      // 이미 로그인했으면 로그인·가입 화면 대신 가려던 곳(없으면 홈)으로
+      if (!signedIn) return response;
+      const target = new URL(safeNextPath(request.nextUrl.searchParams.get("next")), request.url);
+      return withCookies(NextResponse.redirect(target), response);
+    }
+    if (signedIn) return response;
+    if (pathname.startsWith("/api/")) {
+      return withCookies(NextResponse.json({ error: "로그인이 필요해요." }, { status: 401 }), response);
+    }
+    const loginUrl = new URL("/login", request.url);
+    if (pathname !== "/") loginUrl.searchParams.set("next", pathname + search);
+    return withCookies(NextResponse.redirect(loginUrl), response);
+  }
+
+  if (!isLockEnabled() || OPEN_FOR_CODE.has(pathname)) return (await refreshSession(request)).response;
 
   if (await isAccessTokenValid(request.cookies.get(ACCESS_COOKIE)?.value)) {
-    // 통과하면 Supabase 로그인(익명 사용자) 토큰도 새로 고쳐 준다 (Step 5).
-    return refreshSession(request);
+    return (await refreshSession(request)).response;
   }
 
   if (pathname.startsWith("/api/")) {
@@ -25,6 +46,12 @@ export async function proxy(request: NextRequest) {
   const unlockUrl = new URL("/unlock", request.url);
   unlockUrl.searchParams.set("next", pathname + search);
   return NextResponse.redirect(unlockUrl);
+}
+
+/** 토큰을 새로 고치며 바뀐 로그인 쿠키(지워진 것 포함)를 다른 응답에도 옮긴다 */
+function withCookies(target: NextResponse, from: NextResponse): NextResponse {
+  for (const cookie of from.cookies.getAll()) target.cookies.set(cookie);
+  return target;
 }
 
 export const config = {

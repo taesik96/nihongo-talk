@@ -1,0 +1,228 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { Field, FormError } from "@/components/auth/AuthFields";
+import { INVITE_CODE_MIN, PASSWORD_MAX, PASSWORD_MIN } from "@/lib/login-id";
+import { getBrowserClient } from "@/lib/supabase/browser";
+import { CARD, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
+
+type Member = { user_id: string; login_id: string; nickname: string; joined_at: string };
+
+const DAY = new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Seoul" });
+
+/**
+ * 관리자: 가입 코드 바꾸기, 회원 목록, 비밀번호 새로 정해 주기 (Step 7, 2026-12-01).
+ * 모두 DB 함수(docs/sql/004_members.sql)가 관리자인지 다시 확인한다. 비밀 키는 쓰지 않는다.
+ */
+export default function MembersPanel() {
+  return (
+    <>
+      <InviteCode />
+      <Members />
+    </>
+  );
+}
+
+function InviteCode() {
+  const [updatedAt, setUpdatedAt] = useState<string | null | undefined>(undefined);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const supabase = getBrowserClient();
+      if (!supabase) return;
+      const { data, error: rpcError } = await supabase.rpc("admin_invite_code_updated_at");
+      if (!alive) return;
+      if (rpcError) {
+        setError("가입 코드를 읽지 못했어요. docs/sql/004_members.sql을 실행했는지 확인해 주세요.");
+        setUpdatedAt(null);
+        return;
+      }
+      setUpdatedAt((data as string | null) ?? null);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const next = code.trim();
+    if (next.length < INVITE_CODE_MIN || next.length > 40) return setError(`가입 코드는 ${INVITE_CODE_MIN}~40자로 정해 주세요.`);
+    if (!window.confirm(`가입 코드를 "${next}"(으)로 바꿀까요? 이전 코드로는 더 가입할 수 없어요. 이미 가입한 사람은 그대로예요.`)) return;
+    const supabase = getBrowserClient();
+    if (!supabase) return;
+    setBusy(true);
+    setError("");
+    const { error: rpcError } = await supabase.rpc("admin_set_invite_code", { p_code: next });
+    setBusy(false);
+    if (rpcError) return setError("가입 코드를 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
+    setSaved(next);
+    setCode("");
+    setUpdatedAt(new Date().toISOString());
+  }
+
+  return (
+    <section className="mt-12">
+      <h2 className="text-2xl font-bold">가입 코드</h2>
+      <div className={`mt-3 ${CARD} px-5 py-4`}>
+        <p className="text-base text-slate-700">
+          {updatedAt === undefined
+            ? "불러오는 중…"
+            : updatedAt
+              ? `지금 코드는 ${DAY.format(new Date(updatedAt))}에 정했어요. 코드는 안전하게 바꿔서 저장해서 다시 볼 수 없어요. 잊었으면 새로 정해 주세요.`
+              : "아직 가입 코드가 없어요. 코드를 정해야 회원이 가입할 수 있어요."}
+        </p>
+        {saved && (
+          <p role="status" className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-base font-semibold text-emerald-800">
+            새 가입 코드: {saved} (모임에 알려 주세요)
+          </p>
+        )}
+        <form onSubmit={submit} className="mt-4 flex flex-col gap-3" noValidate>
+          <Field label="새 가입 코드" help={`${INVITE_CODE_MIN}~40자. 대문자·소문자는 가리지 않아요.`}>
+            {({ id, describedBy }) => (
+              <input
+                id={id}
+                aria-describedby={describedBy}
+                type="text"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                autoComplete="off"
+                maxLength={40}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                className={TEXT_INPUT}
+              />
+            )}
+          </Field>
+          <FormError message={error} />
+          <button type="submit" disabled={busy || !code.trim()} className={PRIMARY_BUTTON}>
+            {busy ? "바꾸는 중…" : "가입 코드 바꾸기"}
+          </button>
+        </form>
+      </div>
+    </section>
+  );
+}
+
+function Members() {
+  const [members, setMembers] = useState<Member[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [resetting, setResetting] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const supabase = getBrowserClient();
+      if (!supabase) return;
+      const { data, error } = await supabase
+        .from("members")
+        .select("user_id, login_id, nickname, joined_at")
+        .order("joined_at", { ascending: true });
+      if (!alive) return;
+      if (error) setFailed(true);
+      setMembers((data as Member[] | null) ?? []);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return (
+    <section className="mt-12">
+      <h2 className="text-2xl font-bold">회원 {members ? `${members.length}명` : ""}</h2>
+      <p className="mt-1 text-base text-slate-600">비밀번호를 잊은 회원에게 새 비밀번호를 정해 줄 수 있어요.</p>
+      {failed && <p className="mt-3 text-base text-red-700">회원 목록을 읽지 못했어요. docs/sql/004_members.sql을 실행했는지 확인해 주세요.</p>}
+      <ul className="mt-3 flex flex-col gap-3">
+        {members === null && <li className="text-base text-slate-600">불러오는 중…</li>}
+        {members?.length === 0 && !failed && <li className={`${CARD} px-5 py-4 text-base text-slate-600`}>아직 가입한 회원이 없어요.</li>}
+        {members?.map((m) => (
+          <li key={m.user_id} className={`${CARD} px-5 py-4`}>
+            <p className="text-xl font-bold">{m.nickname}</p>
+            <p className="mt-1 text-base text-slate-600">
+              아이디 <b className="break-all text-slate-800">{m.login_id}</b> · {DAY.format(new Date(m.joined_at))} 가입
+            </p>
+            {resetting === m.user_id ? (
+              <ResetPassword member={m} onDone={() => setResetting(null)} />
+            ) : (
+              <button type="button" onClick={() => setResetting(m.user_id)} className={`mt-3 w-full ${SECONDARY_BUTTON}`}>
+                비밀번호 새로 정하기
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ResetPassword({ member, onDone }: { member: Member; onDone: () => void }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
+      return setError(`비밀번호는 ${PASSWORD_MIN}~${PASSWORD_MAX}자로 정해 주세요.`);
+    }
+    if (!window.confirm(`${member.nickname}(${member.login_id})의 비밀번호를 바꿀까요? 그 회원은 모든 기기에서 다시 로그인해야 해요.`)) return;
+    const supabase = getBrowserClient();
+    if (!supabase) return;
+    setBusy(true);
+    setError("");
+    const { error: rpcError } = await supabase.rpc("admin_set_member_password", { p_user: member.user_id, p_password: password });
+    setBusy(false);
+    if (rpcError) return setError("비밀번호를 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
+    setDone(password);
+    setPassword("");
+  }
+
+  if (done) {
+    return (
+      <div className="mt-3 flex flex-col gap-3">
+        <p role="status" className="rounded-2xl bg-emerald-50 px-4 py-3 text-base font-semibold text-emerald-800">
+          새 비밀번호: {done} — 회원에게 알려 주고, 로그인한 뒤 MY에서 바꾸라고 해 주세요.
+        </p>
+        <button type="button" onClick={onDone} className={SECONDARY_BUTTON}>
+          닫기
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-3 flex flex-col gap-3" noValidate>
+      <Field label="새 비밀번호" help={`${PASSWORD_MIN}자 이상. 회원에게 직접 알려 주세요.`}>
+        {({ id, describedBy }) => (
+          <input
+            id={id}
+            aria-describedby={describedBy}
+            type="text"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            autoComplete="off"
+            maxLength={PASSWORD_MAX}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className={TEXT_INPUT}
+          />
+        )}
+      </Field>
+      <FormError message={error} />
+      <button type="submit" disabled={busy || !password} className={PRIMARY_BUTTON}>
+        {busy ? "바꾸는 중…" : "이 비밀번호로 정하기"}
+      </button>
+      <button type="button" onClick={onDone} className={SECONDARY_BUTTON}>
+        그만두기
+      </button>
+    </form>
+  );
+}

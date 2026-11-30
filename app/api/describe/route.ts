@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { isRequestUnlocked } from "@/lib/access";
+import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { describeJa } from "@/lib/furigana";
 
 // 일본어 한 줄에 후리가나와 한글 발음을 붙여 돌려준다 (AI를 부르지 않는다).
@@ -9,7 +9,7 @@ const DescribeSchema = z.object({ text: z.string().trim().min(1).max(200) });
 
 export async function POST(request: NextRequest) {
   if (!(await isRequestUnlocked(request))) {
-    return Response.json({ error: "접속 코드가 필요해요." }, { status: 401 });
+    return Response.json({ error: lockedMessage() }, { status: 401 });
   }
   let body: unknown;
   try {

@@ -1,6 +1,6 @@
 import { revalidateTag } from "next/cache";
 import type { NextRequest } from "next/server";
-import { isRequestUnlocked } from "@/lib/access";
+import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { checkCard, getAdminState } from "@/lib/admin";
 import { AdminSaveSchema } from "@/lib/admin-schema";
 import { createUserClient } from "@/lib/supabase/server";
@@ -10,7 +10,7 @@ import { createUserClient } from "@/lib/supabase/server";
 // 저장하면 콘텐츠 캐시("content")를 바로 비워서 사용자 화면에 곧바로 나오게 한다.
 export async function POST(request: NextRequest) {
   if (!(await isRequestUnlocked(request))) {
-    return Response.json({ error: "접속 코드가 필요해요." }, { status: 401 });
+    return Response.json({ error: lockedMessage() }, { status: 401 });
   }
   const state = await getAdminState();
   if (state.kind === "no-supabase") {

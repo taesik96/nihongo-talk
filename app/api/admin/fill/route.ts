@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { isRequestUnlocked } from "@/lib/access";
+import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { checkAdminApi, checkCard, fillReading } from "@/lib/admin";
 import { AdminFillSchema } from "@/lib/admin-schema";
 import { runCheck, TutorError } from "@/lib/tutor";
@@ -9,7 +9,7 @@ import { runCheck, TutorError } from "@/lib/tutor";
 // 잠금 챕터에서도 쓴다 (AI가 문장을 새로 만들거나 고치지 않는다). 저장은 관리자가 확인한 뒤 [저장]으로.
 export async function POST(request: NextRequest) {
   if (!(await isRequestUnlocked(request))) {
-    return Response.json({ error: "접속 코드가 필요해요." }, { status: 401 });
+    return Response.json({ error: lockedMessage() }, { status: 401 });
   }
   const access = await checkAdminApi();
   if (!access.ok) return Response.json({ error: access.error }, { status: access.status });

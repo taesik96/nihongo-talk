@@ -2,13 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { getAdminState, isPreviewMode, readAdminContent } from "@/lib/admin";
+import { loginIdFromEmail } from "@/lib/login-id";
 import { BACK_LINK, CARD, CARD_LINK, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 import AdminGate from "./AdminGate";
+import MembersPanel from "./MembersPanel";
 import SignOutButton from "./SignOutButton";
 
 export const metadata: Metadata = { title: "관리자 | 니혼고 토크" };
 
 // 관리자 화면 첫 페이지 (Step 6, 2026-11-30): 테마별 챕터 목록. 챕터를 눌러 고치고, [새 챕터]로 만든다.
+// Step 7 (2026-12-01): 아래에 가입 코드와 회원 목록(비밀번호 새로 정하기).
 export default function AdminPage() {
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-4 pb-12">
@@ -33,7 +36,7 @@ async function AdminHome() {
     <>
       {state.kind === "admin" ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-base text-slate-600">{state.email ?? "관리자"}로 로그인했어요.</p>
+          <p className="text-base text-slate-600">{loginIdFromEmail(state.email) ?? "관리자"}로 로그인했어요.</p>
           <SignOutButton />
         </div>
       ) : (
@@ -82,6 +85,9 @@ async function AdminHome() {
           </section>
         );
       })}
+      {/* 가입 코드와 회원 (Step 7). 저장소가 연결되어 있을 때만 */}
+      {state.kind === "admin" && <MembersPanel />}
+
       <Link href="/lab" className={`${PRIMARY_BUTTON} mt-12`}>
         초안 프롬프트 시험하기 (/lab)
       </Link>

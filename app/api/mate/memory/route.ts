@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { isRequestUnlocked } from "@/lib/access";
+import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { getMate } from "@/lib/content";
 import { readMateMemory, scrubPersonal } from "@/lib/memory";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -20,7 +20,7 @@ const MemoryBodySchema = z.object({
 
 export async function POST(request: NextRequest) {
   if (!(await isRequestUnlocked(request))) {
-    return Response.json({ error: "접속 코드가 필요해요." }, { status: 401 });
+    return Response.json({ error: lockedMessage() }, { status: 401 });
   }
   if (!isSupabaseConfigured()) {
     return Response.json({ error: "저장소가 아직 연결되지 않았어요." }, { status: 501 });

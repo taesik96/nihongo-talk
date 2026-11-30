@@ -3,12 +3,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, isSupabaseConfigured } from "./config";
 
 /**
- * proxy.ts에서 부른다. 로그인(익명 사용자) 토큰이 곧 끝나면 새로 받아 쿠키에 다시 써 준다.
+ * proxy.ts에서 부른다. 로그인 토큰이 곧 끝나면 새로 받아 쿠키에 다시 써 준다.
  * 공식 안내대로 getClaims()를 부르고, setAll이 마지막으로 만든 응답을 그대로 돌려준다.
+ * signedIn: 아이디로 로그인한 사람인가 (익명 사용자는 아니다. Step 7, 2026-12-01)
  */
-export async function refreshSession(request: NextRequest): Promise<NextResponse> {
+export async function refreshSession(request: NextRequest): Promise<{ response: NextResponse; signedIn: boolean }> {
   let response = NextResponse.next({ request });
-  if (!isSupabaseConfigured()) return response;
+  if (!isSupabaseConfigured()) return { response, signedIn: false };
 
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     cookies: {
@@ -23,10 +24,12 @@ export async function refreshSession(request: NextRequest): Promise<NextResponse
       },
     },
   });
+  let signedIn = false;
   try {
-    await supabase.auth.getClaims();
+    const { data, error } = await supabase.auth.getClaims();
+    signedIn = !error && Boolean(data?.claims?.sub) && data?.claims?.is_anonymous !== true;
   } catch {
-    // Supabase에 닿지 않아도 화면은 열어 준다 (기록만 안 될 뿐).
+    // Supabase에 닿지 않으면 로그인하지 않은 것으로 본다 (로그인 화면이 안내한다).
   }
-  return response;
+  return { response, signedIn };
 }

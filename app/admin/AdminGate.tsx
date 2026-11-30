@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { AdminState } from "@/lib/admin";
+import { loginIdFromEmail } from "@/lib/login-id";
 import { PRIMARY_BUTTON } from "@/lib/ui";
 import SignOutButton from "./SignOutButton";
 
@@ -16,8 +17,8 @@ export default function AdminGate({ state }: { state: AdminState }) {
     return (
       <div className="mt-6 flex flex-col gap-4">
         <p className="rounded-2xl bg-gold-50 px-5 py-4 text-base text-gold-800">
-          {state.email ?? "이 계정"}은 관리자가 아니에요. 관리자 계정으로 다시 로그인해 주세요. (대시보드에서 admins 표에 넣었는지도
-          확인해 주세요.)
+          {loginIdFromEmail(state.email) ?? "이 계정"}은 관리자가 아니에요. 관리자 아이디로 다시 로그인해 주세요. (대시보드에서 admins 표에
+          넣었는지도 확인해 주세요.)
         </p>
         <SignOutButton />
       </div>
@@ -26,8 +27,8 @@ export default function AdminGate({ state }: { state: AdminState }) {
   return (
     <div className="mt-6 flex flex-col gap-4">
       <p className="rounded-2xl bg-brand-50 px-5 py-4 text-base text-slate-700">관리자 계정으로 로그인해야 쓸 수 있어요.</p>
-      <Link href="/admin/login" className={PRIMARY_BUTTON}>
-        관리자 로그인
+      <Link href="/login?next=/admin" className={PRIMARY_BUTTON}>
+        관리자 아이디로 로그인
       </Link>
     </div>
   );

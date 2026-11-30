@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { isRequestUnlocked } from "@/lib/access";
+import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { getItem } from "@/lib/content";
 import { judgeSpeech, toHiragana } from "@/lib/reading";
 
@@ -16,7 +16,7 @@ const SpeakCheckSchema = z.union([
 export async function POST(request: NextRequest) {
   // Proxy가 먼저 막지만, 공식 문서 권고대로 API 안에서도 한 번 더 확인한다.
   if (!(await isRequestUnlocked(request))) {
-    return Response.json({ error: "접속 코드가 필요해요." }, { status: 401 });
+    return Response.json({ error: lockedMessage() }, { status: 401 });
   }
 
   let body: unknown;

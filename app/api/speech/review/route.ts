@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { isRequestUnlocked } from "@/lib/access";
+import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { getChapter, getItems } from "@/lib/content";
 import { describeJa, describeJaWithReading, rubyFromReading } from "@/lib/furigana";
 import type { JaDisplay } from "@/lib/ruby";
@@ -43,7 +43,7 @@ function bare(text: string): string {
 
 export async function POST(request: NextRequest) {
   if (!(await isRequestUnlocked(request))) {
-    return Response.json({ error: "접속 코드가 필요해요." }, { status: 401 });
+    return Response.json({ error: lockedMessage() }, { status: 401 });
   }
   let body: unknown;
   try {

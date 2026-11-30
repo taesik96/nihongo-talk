@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { isRequestUnlocked } from "@/lib/access";
+import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { getItems, getTalkSetup } from "@/lib/content";
 
 // 말한 소리를 글자로 바꾸는 API (2026-11-29 관리자 결정: 한국어·일본어를 섞어 말해도 알아듣게).
@@ -53,7 +53,7 @@ async function chapterKeywords(chapterId: string | null): Promise<string[]> {
 export async function POST(request: NextRequest) {
   // Proxy가 먼저 막지만, 공식 문서 권고대로 API 안에서도 한 번 더 확인한다.
   if (!(await isRequestUnlocked(request))) {
-    return Response.json({ error: "접속 코드가 필요해요." }, { status: 401 });
+    return Response.json({ error: lockedMessage() }, { status: 401 });
   }
 
   const apiKey = process.env.OPENAI_API_KEY;
