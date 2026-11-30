@@ -1,0 +1,13 @@
+# 손질 결과물(조합 사진, 맞춘 그림 등)은 올리지 않는다. 재료만 올린다.
+*
+!.gitignore
+!ref.png
+!ref-clean.png
+!v4-bald-al.png
+!v5-body-basic.png
+!v5-body-cardigan.png
+!v5-body-dress.png
+!v3-hair-bob-face.png
+!v3-hair-bun-face.png
+!v3-hair-ponytail-face.png
+!v3-acc-glasses-face.png
