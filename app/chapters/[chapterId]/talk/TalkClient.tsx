@@ -665,6 +665,42 @@ export default function TalkClient({
     void requestReply(held.aiText, messages.slice(0, index), reaction, held.correction ? held.text : undefined);
   }
 
+  /** 잘못 알아들은 말 취소 (2026-11-30 관리자 요청): 기다리던 내 말을 지우고 처음부터 다시 말한다 */
+  function cancelHeld(id: number) {
+    if (waiting) return;
+    stopSpeaking();
+    setFollow(null);
+    setFollowResult(null);
+    setMessages((current) => current.filter((m) => m.id !== id));
+    setNotice("방금 말은 지웠어요. 마이크를 누르고 다시 말해 주세요.");
+  }
+
+  /**
+   * 따라 말한 것이 고친 문장·힌트와 달라도 들린 그대로 보낸다 (2026-11-30 관리자 요청).
+   * 기다리던 원래 말은 보내지 않은 채로 둔다.
+   */
+  function sendHeard() {
+    if (!follow || !followResult) return;
+    const target = follow;
+    const heard = followResult.heard;
+    if (target.messageId !== undefined) {
+      setMessages((current) =>
+        current.map((m) => (m.id === target.messageId && m.role === "user" ? { ...m, delivery: "resent" } : m)),
+      );
+    }
+    setFollow(null);
+    setFollowResult(null);
+    void sendSpokenDirect(heard);
+  }
+
+  /** 확인(교정) 없이 들린 말을 바로 보낸다. 뜻은 확인 API로 받아 보여 주기만 한다 */
+  async function sendSpokenDirect(raw: string) {
+    const clean = raw.trim().slice(0, 200);
+    if (!clean) return;
+    const display = HANGUL.test(clean) ? null : ((await postJson("/api/describe", { text: clean }).catch(() => null)) as JaDisplay | null);
+    sendKnown(clean, display, "");
+  }
+
   /**
    * 누르면 듣기 시작해서, 가운데 버튼을 다시 누를 때까지 듣는다 (잠깐 쉬어도 끊기지 않는다).
    * 서버 음성 인식이 있으면 녹음해서 /api/transcribe로 글자를 받고, 없으면 브라우저 음성 인식을 쓴다.
@@ -1139,6 +1175,7 @@ export default function TalkClient({
               disabled={busy}
               practicing={follow?.messageId === message.id}
               onSendAsIs={() => sendHeldAsIs(message.id)}
+              onCancel={() => cancelHeld(message.id)}
               onPractice={() =>
                 message.correction &&
                 chooseFollow(
@@ -1254,11 +1291,23 @@ export default function TalkClient({
             <p className="mt-2 text-base text-slate-600">연습이라서 맞게 말해도 보내지 않아요.</p>
           )}
           {followResult && (
-            <p role="status" className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900">
-              조금 달라요. 일치율 {Math.round(followResult.ratio * 100)}% (통과 기준 {PASS_PERCENT}%)
-              <br />
-              들린 말: <span lang="ja">{followResult.heard}</span>
-            </p>
+            <div role="status" className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900">
+              <p>
+                조금 달라요. 일치율 {Math.round(followResult.ratio * 100)}% (통과 기준 {PASS_PERCENT}%)
+                <br />
+                들린 말: <span lang="ja">{followResult.heard}</span>
+              </p>
+              {follow.mode === "send" && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={sendHeard}
+                  className={`mt-2 w-full ${SECONDARY_BUTTON}`}
+                >
+                  달라도 방금 말한 대로 보내기
+                </button>
+              )}
+            </div>
           )}
         </section>
       )}
@@ -1516,6 +1565,8 @@ function UserBubble(props: {
   onPractice: () => void;
   /** 고칠 곳이 있어 기다리던 말을 그대로 보내기 */
   onSendAsIs: () => void;
+  /** 잘못 알아들었을 때: 이 말을 지우고 다시 말하기 */
+  onCancel: () => void;
 }) {
   const { text, korean, display, ko, correction, correctionDisplay, status, practice, kind, delivery } = props.message;
   const held = delivery === "held";
@@ -1658,6 +1709,17 @@ function UserBubble(props: {
               className={`mt-2 min-h-12 w-full rounded-xl px-3 text-base font-semibold text-slate-600 underline underline-offset-4 active:bg-brand-100 disabled:text-slate-400 ${FOCUS_RING}`}
             >
               고치지 않고 내 말 그대로 보내기
+            </button>
+          )}
+          {held && (
+            // 잘못 알아들은 말이면 지우고 처음부터 다시 말한다 (2026-11-30 관리자 요청)
+            <button
+              type="button"
+              disabled={props.disabled}
+              onClick={props.onCancel}
+              className={`mt-1 min-h-12 w-full rounded-xl px-3 text-base font-semibold text-slate-600 underline underline-offset-4 active:bg-brand-100 disabled:text-slate-400 ${FOCUS_RING}`}
+            >
+              잘못 알아들었어요. 지우고 다시 말하기
             </button>
           )}
           {practice && (
