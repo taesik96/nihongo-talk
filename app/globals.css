@@ -12,6 +12,17 @@
   --background: #f0f9ff;
   --foreground: #0c4a6e;
   color-scheme: light;
+  /* 아래 탭 높이 (2026-12-01 관리자: 모든 화면에 아래 탭). 탭이 없는 화면(로그인·관리자)에서는 0 */
+  --nav-h: 0px;
+  /* 화면 아래 버튼 띠의 아래 여백: 탭이 있으면 탭이 휴대폰 아래 빈칸(safe area)을 맡는다 */
+  --bar-safe: env(safe-area-inset-bottom);
+}
+:root:has(nav[data-bottom-nav]) {
+  --nav-h: calc(4rem + 1px + env(safe-area-inset-bottom));
+  --bar-safe: 0px;
+}
+body {
+  padding-bottom: var(--nav-h);
 }
 
 @theme inline {

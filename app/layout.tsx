@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Noto_Sans_JP } from "next/font/google";
 import { FONT_SIZE_BOOT_SCRIPT } from "@/lib/font-size";
 import "./globals.css";
+import BottomNav from "@/components/BottomNav";
 
 // 일본어 글꼴: 구글 Noto Sans JP. next/font가 빌드 때 받아서 우리 사이트에서 내려준다 (공식 문서 01-app/01-getting-started/13-fonts.md).
 // 일본어 글자는 구글이 나눠 둔 조각(unicode-range)으로 필요한 것만 받는다. 미리 받기(preload)는 끈다.
@@ -35,7 +36,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
         <link rel="stylesheet" href={PRETENDARD_CSS} crossOrigin="anonymous" />
       </head>
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        {children}
+        {/* 아래 탭은 모든 화면에 (2026-12-01 관리자). 로그인·관리자 화면에서는 스스로 숨는다 */}
+        <BottomNav />
+      </body>
     </html>
   );
 }

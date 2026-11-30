@@ -53,7 +53,8 @@ export default function HeavenLand({
   const th = tw * 0.56; // 칸 세로 (비스듬히 봐서 납작하다)
   const bx = (100 - n * tw) / 2;
   const top = tw * 2.5 + ring * th * 0.6;
-  const height = top + n * th + tw * (signposts.length ? 2.9 : 1.8);
+  // 표지판이 3개를 넘으면 두 줄 (2026-12-01: 공방·목장·옷가게를 더함)
+  const height = top + n * th + tw * (signposts.length > 3 ? 4.3 : signposts.length ? 2.9 : 1.8);
   const half = n / 2;
   const cellLeft = (x: number) => bx + (x + half) * tw;
   const cellTop = (y: number) => top + (y + half) * th;
@@ -277,20 +278,20 @@ export default function HeavenLand({
 
         {/* HOME: 그림 아래 길 안내 표지판 */}
         {signposts.length > 0 && (
-          <div className="absolute inset-x-0 flex justify-center gap-2 px-2" style={{ bottom: "2.5cqw", zIndex: 970 }}>
+          <div className="absolute inset-x-0 grid grid-cols-3 gap-1.5 px-2" style={{ bottom: "2.5cqw", zIndex: 970 }}>
             {signposts.map((sign) => (
               <Link
                 key={sign.href}
                 href={sign.href}
                 prefetch
-                className={`flex min-h-12 items-center gap-1 rounded-2xl border-2 border-[#a16207] bg-[#fef3c7]/95 px-2.5 py-1 text-left whitespace-nowrap shadow-card active:scale-95 ${FOCUS_RING}`}
+                className={`flex min-h-12 min-w-0 items-center gap-1 rounded-2xl border-2 border-[#a16207] bg-[#fef3c7]/95 px-2 py-1 text-left whitespace-nowrap shadow-card active:scale-95 ${FOCUS_RING}`}
               >
                 <span aria-hidden="true" className="text-[#92400e]">
                   {sign.icon}
                 </span>
-                <span>
+                <span className="min-w-0">
                   <span className="block text-base leading-tight font-bold text-[#78350f]">{sign.label}</span>
-                  <span className="block text-sm leading-tight text-[#92400e]">{sign.sub}</span>
+                  <span className="block truncate text-sm leading-tight text-[#92400e]">{sign.sub}</span>
                 </span>
               </Link>
             ))}

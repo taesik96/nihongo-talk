@@ -332,7 +332,7 @@ function PresentSession({ chapterId, topicLabel, items, serverStt, backHref, bac
             </p>
           </details>
         )}
-        <div className="sticky bottom-0 -mx-4 mt-6 flex flex-col gap-2 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="sticky bottom-[var(--nav-h)] -mx-4 mt-6 flex flex-col gap-2 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,var(--bar-safe))]">
           {nextAction}
           {!tripPerson && (
             <button type="button" onClick={() => { setResult(null); setTranscript(""); setNotice(null); setPhase("ready"); }} className={`w-full ${SECONDARY_BUTTON}`}>
@@ -381,7 +381,7 @@ function PresentSession({ chapterId, topicLabel, items, serverStt, backHref, bac
           {notice}
         </p>
       )}
-      <div className="sticky bottom-0 -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="sticky bottom-[var(--nav-h)] -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,var(--bar-safe))]">
         <p className="mb-2 text-center text-base text-slate-700" role="status">
           {recording
             ? `녹음 중 ${clock(elapsed)} / ${clock(PRESENT_MAX_MS)} · 다 하면 [발표 끝]`

@@ -8,6 +8,7 @@ import { gain, levelFromXp, MAX_LEVEL, resetHeaven, stageForLevel, useHeaven, xp
 import { CARD, FOCUS_RING, SECONDARY_BUTTON } from "@/lib/ui";
 
 // HOME = 내 천국 공간 (Step 10 데모, 2026-11-30). 타일 땅(2차) 아래 표지판을 누르면 PT·MATE·전도로 간다.
+// 2026-12-01: 둘째 줄 표지판 공방(집 꾸미기)·목장(펫)·옷가게(내 캐릭터)는 /heaven의 그 탭으로 간다.
 // 데모라서 이 기기에만 저장한다.
 
 function SmallIcon({ d }: { d: string }) {
@@ -22,6 +23,10 @@ const SIGNPOSTS: Signpost[] = [
   { href: "/pt", label: "학교", sub: "PT", icon: <SmallIcon d="M3 10 12 5l9 5-9 5zM7 12v5l5 3 5-3v-5" /> },
   { href: "/trip", label: "기차역", sub: "전도", icon: <SmallIcon d="M6 4h12v11H6zM6 10h12M8 19l-2 2M16 19l2 2M9 15h.01M15 15h.01" /> },
   { href: "/mate", label: "카페", sub: "MATE", icon: <SmallIcon d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2" /> },
+  // 2026-12-01 관리자: 집 꾸미기·펫·내 캐릭터도 표지판으로
+  { href: "/heaven?tab=items", label: "공방", sub: "꾸미기", icon: <SmallIcon d="M14 4l6 6-9 9H5v-6zM12 6l6 6" /> },
+  { href: "/heaven?tab=pet", label: "목장", sub: "펫", icon: <SmallIcon d="M8 9a1.5 1.5 0 1 0 0-.1M16 9a1.5 1.5 0 1 0 0-.1M5 13a1.5 1.5 0 1 0 0-.1M19 13a1.5 1.5 0 1 0 0-.1M12 13c-3 0-5 3-5 5 0 1.5 1.5 2 2.5 2 1 0 1.5-.5 2.5-.5s1.5.5 2.5.5c1 0 2.5-.5 2.5-2 0-2-2-5-5-5z" /> },
+  { href: "/heaven?tab=avatar", label: "옷가게", sub: "캐릭터", icon: <SmallIcon d="M9 4 4 7l2 4 2-1v10h8V10l2 1 2-4-5-3a3 3 0 0 1-6 0z" /> },
 ];
 
 export default function HeavenHome() {

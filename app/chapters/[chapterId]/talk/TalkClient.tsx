@@ -1066,7 +1066,7 @@ function TalkSession({
               <p className="mt-1 text-base text-slate-700">{tripPerson.about}</p>
               <TripIntro stage={tripStage} />
             </section>
-            <div className="sticky bottom-0 -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="sticky bottom-[var(--nav-h)] -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,var(--bar-safe))]">
               <button type="button" onClick={() => start(tripReaction)} className={`w-full ${PRIMARY_BUTTON}`}>
                 {tripStage === "invite" ? "발표 소감 묻기" : tripStage === "contact" ? "이야기 시작" : "말 걸기"}
               </button>
@@ -1085,7 +1085,7 @@ function TalkSession({
             </div>
           </>
         ) : (
-          <div className="sticky bottom-0 -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="sticky bottom-[var(--nav-h)] -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,var(--bar-safe))]">
             <button type="button" onClick={() => start(null)} className={`w-full ${PRIMARY_BUTTON}`}>
               대화 시작
             </button>
@@ -1129,7 +1129,7 @@ function TalkSession({
         {tripPerson ? (
           <TripNext person={tripPerson} result={tripResult} part="bar" />
         ) : (
-          <div className="sticky bottom-0 -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="sticky bottom-[var(--nav-h)] -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,var(--bar-safe))]">
             <Link href={back.href} prefetch className={`w-full ${PRIMARY_BUTTON}`}>
               챕터 목록으로
             </Link>
@@ -1393,7 +1393,7 @@ function TalkSession({
       <div className="flex-1" />
 
       {/* ---------------- 아래 띠: 한국어 · 마이크 · 글자 ---------------- */}
-      <div className="sticky bottom-0 z-20 -mx-4 mt-4 border-t border-brand-100 bg-background px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div className="sticky bottom-[var(--nav-h)] z-20 -mx-4 mt-4 border-t border-brand-100 bg-background px-4 pt-2 pb-[max(0.5rem,var(--bar-safe))]">
         {/* 접어 둔 힌트를 여는 띠 (2026-11-30): 스크롤하지 않아도 늘 마이크 위에 있다 */}
         {canOpenHints && (
           <button
@@ -2008,7 +2008,7 @@ function TripNext({ person, result, part }: { person: TripPerson; result: TripRe
     );
   }
   return (
-    <div className="sticky bottom-0 -mx-4 mt-6 flex flex-col gap-2 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className="sticky bottom-[var(--nav-h)] -mx-4 mt-6 flex flex-col gap-2 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,var(--bar-safe))]">
       {action}
       {action !== toStreet && toStreet}
     </div>

@@ -7,7 +7,10 @@ import { FOCUS_RING } from "@/lib/ui";
 
 // 아래 탭 (2026-11-29 관리자 결정: 맥스AI처럼 HOME · PT · MATE · 단어장 · MY).
 // 2026-11-30: 전도 탭을 더하고 단어장은 MY 안으로 (HOME · PT · 전도 · MATE · MY).
-// 목록 화면에만 보인다. 레슨 화면(배우기·말하기·대화)은 자기 아래 버튼 띠가 있어서 탭을 숨긴다.
+// 2026-12-01 관리자: 어디서든 바로 이동할 수 있게 모든 화면에 둔다. 레슨·대화·전도 거리의 버튼 띠는 탭 바로 위에 붙는다 (--nav-h).
+// 로그인·가입·접속 코드·관리자·/lab 화면에서는 숨긴다.
+
+const HIDDEN = ["/login", "/signup", "/unlock", "/admin", "/lab"];
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -86,8 +89,10 @@ const TABS: { href: string; label: string; match: (path: string) => boolean; ico
 
 export default function BottomNav() {
   const pathname = usePathname() ?? "/";
+  if (HIDDEN.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
   return (
     <nav
+      data-bottom-nav
       aria-label="아래 메뉴"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-brand-100 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgb(3_105_161/0.08)] backdrop-blur"
     >

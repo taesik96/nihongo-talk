@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import JaRuby from "@/components/JaRuby";
 import { CoinIcon, PetArt } from "@/components/heaven/HeavenArt";
@@ -32,19 +33,22 @@ import { FOCUS_RING } from "@/lib/ui";
 // 아래에서 물건을 고르고 땅의 빈칸을 누르면 미리 보기 → ✓ 놓기 / ↻ 돌리기 / ✕ 취소.
 // 놓은 물건을 누르면 옮기기·돌리기·가방에 넣기. 땅은 레벨로 저절로, 포인트로 먼저 넓힌다.
 
-type Tab = "items" | "pet" | "land";
+type Tab = "items" | "pet" | "avatar" | "land";
+const TABS: Tab[] = ["items", "pet", "avatar", "land"];
 /* eslint-disable @next/next/no-img-element -- 작은 그림 */
 
 export default function HeavenEdit() {
   const state = useHeaven();
-  const [tab, setTab] = useState<Tab>("items");
+  // HOME 땅의 표지판(공방·목장·옷가게)에서 ?tab=으로 바로 그 탭을 연다 (2026-12-01)
+  const asked = useSearchParams().get("tab");
+  const [tab, setTab] = useState<Tab>(TABS.includes(asked as Tab) ? (asked as Tab) : "items");
   const [item, setItem] = useState<string | null>(null);
   const [ghost, setGhost] = useState<Ghost | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [moving, setMoving] = useState(false);
   const [notice, setNotice] = useState("");
 
-  if (!state) return <div className="h-dvh w-full animate-pulse bg-brand-100" aria-label="불러오는 중" />;
+  if (!state) return <div className="h-[calc(100dvh-var(--nav-h))] w-full animate-pulse bg-brand-100" aria-label="불러오는 중" />;
 
   const level = levelFromXp(state.xp);
   const stage = stageForLevel(level);
@@ -99,7 +103,7 @@ export default function HeavenEdit() {
   }
 
   return (
-    <div className="flex h-dvh flex-col bg-[#a8d0ff]">
+    <div className="flex h-[calc(100dvh-var(--nav-h))] flex-col bg-[#a8d0ff]">
       {/* 위: 뒤로, 레벨, 포인트 */}
       <div className="flex items-center gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
         <Link href="/" prefetch aria-label="HOME으로" className={`flex size-12 shrink-0 items-center justify-center rounded-full bg-white/90 shadow-card ${FOCUS_RING}`}>
@@ -137,13 +141,14 @@ export default function HeavenEdit() {
       </div>
 
       {/* 아래 판 */}
-      <section className="rounded-t-3xl bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgb(12_74_110/0.15)]">
-        <div className="grid grid-cols-3 gap-2" role="tablist">
+      <section className="rounded-t-3xl bg-white px-4 pt-3 pb-[max(0.75rem,var(--bar-safe))] shadow-[0_-8px_24px_rgb(12_74_110/0.15)]">
+        <div className="grid grid-cols-4 gap-1.5" role="tablist">
           {(
             [
               ["items", "꾸미기"],
               ["pet", "펫"],
-              ["land", "땅 넓히기"],
+              ["avatar", "캐릭터"],
+              ["land", "땅"],
             ] as [Tab, string][]
           ).map(([id, label]) => (
             <button
@@ -272,6 +277,15 @@ export default function HeavenEdit() {
               </li>
             )}
           </ul>
+        )}
+
+        {tab === "avatar" && (
+          <div className="mt-3 rounded-2xl bg-brand-50 px-4 py-3">
+            <p className="text-lg font-bold">내 캐릭터 꾸미기 (준비 중)</p>
+            <p className="mt-1 text-base text-slate-700">
+              머리 모양, 옷, 모자를 따로 골라 꾸미고, 전도 거리에서도 그 모습으로 걸어요. 그림을 만들고 있어서 곧 열려요.
+            </p>
+          </div>
         )}
 
         {tab === "land" && (

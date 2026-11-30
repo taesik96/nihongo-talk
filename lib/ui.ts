@@ -24,8 +24,9 @@ export const SECONDARY_BUTTON = `flex min-h-12 items-center justify-center round
 export const BACK_LINK = `inline-flex min-h-12 items-center text-base font-semibold text-brand-800 ${FOCUS_RING}`;
 
 /** 화면 아래에 붙어 있는 버튼 띠 (긴 카드에서도 스크롤 없이 누를 수 있게) */
+/** 아래 탭 바로 위에 붙는다 (탭이 없는 화면에서는 맨 아래, 2026-12-01) */
 export const BOTTOM_BAR =
-  "sticky bottom-0 -mx-4 mt-6 grid grid-cols-2 gap-3 border-t border-brand-100 bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur";
+  "sticky bottom-[var(--nav-h)] -mx-4 mt-6 grid grid-cols-2 gap-3 border-t border-brand-100 bg-background/95 px-4 pt-3 pb-[max(0.75rem,var(--bar-safe))] backdrop-blur";
 
 /** 글자 입력칸 */
 export const TEXT_INPUT = `min-h-12 rounded-2xl border border-brand-200 bg-white px-4 py-2 text-base text-brand-900 placeholder:text-slate-500 ${FOCUS_RING}`;

@@ -80,7 +80,7 @@ function spriteOf(name: string, face: Face): string {
 
 export default function TripGame() {
   const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
-  if (!mounted) return <div className="h-dvh w-full bg-[#9ac9fd]" aria-label="불러오는 중" />;
+  if (!mounted) return <div className="h-[calc(100dvh-var(--nav-h))] w-full bg-[#9ac9fd]" aria-label="불러오는 중" />;
   return <Game />;
 }
 
@@ -405,7 +405,7 @@ function Game() {
   if (ignored) coach = `「あの、すみません…」 ${josa(ignored.person.name, "이가")} 그냥 지나가 버렸어요`;
 
   return (
-    <div ref={viewRef} className="relative h-dvh w-full touch-none overflow-hidden bg-[#bc9e9b] select-none">
+    <div ref={viewRef} className="relative h-[calc(100dvh-var(--nav-h))] w-full touch-none overflow-hidden bg-[#bc9e9b] select-none">
       {/* 거리 (그림 + 사람). 카메라가 이 판을 옮긴다 */}
       <div ref={stageRef} className="absolute top-0 left-0 will-change-transform">
         {/* eslint-disable-next-line @next/next/no-img-element -- 게임 판 그림은 크기를 직접 맞춘다 */}
@@ -520,7 +520,7 @@ function Game() {
         type="button"
         onClick={talk}
         disabled={!canTalk}
-        className={`absolute right-5 bottom-[max(2.25rem,calc(env(safe-area-inset-bottom)+1.5rem))] z-[3000] flex size-28 flex-col items-center justify-center gap-0.5 rounded-full border-[5px] border-white text-lg font-extrabold shadow-float transition-colors ${FOCUS_RING} ${
+        className={`absolute right-5 bottom-[max(1.25rem,calc(var(--bar-safe)+1rem))] z-[3000] flex size-28 flex-col items-center justify-center gap-0.5 rounded-full border-[5px] border-white text-lg font-extrabold shadow-float transition-colors ${FOCUS_RING} ${
           canTalk ? "bg-gold-500 text-white active:scale-95" : "bg-slate-300/90 text-slate-600"
         }`}
       >
@@ -589,7 +589,7 @@ function Joystick({ onSteer }: { onSteer: (x: number, y: number) => void }) {
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}
-      className="absolute bottom-[max(2rem,calc(env(safe-area-inset-bottom)+1.25rem))] left-5 z-[3000] size-32 touch-none rounded-full border-4 border-white/85 bg-white/35 shadow-[inset_0_0_0_10px_rgba(255,255,255,0.15)] backdrop-blur-[2px]"
+      className="absolute bottom-[max(1rem,calc(var(--bar-safe)+0.75rem))] left-5 z-[3000] size-32 touch-none rounded-full border-4 border-white/85 bg-white/35 shadow-[inset_0_0_0_10px_rgba(255,255,255,0.15)] backdrop-blur-[2px]"
     >
       <span
         className="absolute top-1/2 left-1/2 size-14 rounded-full bg-white shadow-float"
