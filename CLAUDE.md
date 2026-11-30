@@ -163,7 +163,9 @@
 
 ## 천국의 집·전도 여행 데모 (Step 10·11 데모, 2026-11-30) 메모
 - 관리자가 Step 7보다 먼저 보고 싶어 해서 데모를 만들었다. 이 기기(localStorage nt_heaven_demo_v1)에만 저장한다. 정식으로 만들 때 Supabase 표와 하루 상한을 붙인다. 자세한 것은 docs/PLAN.md Step 10·11의 "데모".
-- 코드: lib/heaven.ts(상태·레벨·보상·아이템·펫), lib/trip.ts(가상 인물), components/heaven/(장면·임시 SVG 그림·펫 카드), app/(tabs)/HeavenHome.tsx, app/(tabs)/heaven, app/(tabs)/trip. 대화 화면은 ?trip=&reaction= 이 있으면 반응을 고르지 않고, 목표를 이루면 recordTrip.
+- 코드: lib/heaven.ts(상태·레벨·보상·아이템·땅·펫), lib/trip.ts(장소 3곳·가상 인물 13명·걷는 곳 다각형), components/heaven/HeavenLand.tsx(타일 땅), app/(tabs)/HeavenHome.tsx, app/heaven(꾸미기, 전체 화면), app/trip(걷는 거리, 전체 화면), components/trip/TripTalkScene.tsx(말 걸기 장면). 대화 화면은 ?trip=&reaction= 이 있으면 반응을 고르지 않고, 목표를 이루면 recordTrip.
+- 2차 데모 (2026-11-30 관리자가 예시 화면 https://claude.ai/artifact/AM2c52HF7ANb1d6qWB6vzr 을 보고 "이대로" 확정): 거리는 위에서 비스듬히 + 캐릭터 뒤 위 카메라 + 조이스틱, 장소마다 한 화면, 사람 4~6명. 집은 타일 땅(6×6 → 8×8 → 10×10, 레벨로 저절로 또는 포인트로). 자세한 것은 docs/PLAN.md Step 10·11 "데모 2차".
+- 게임 그림: scripts/game-art/gen.mjs(OpenAI gpt-image-2.5-sunburst 투명 배경, 배경은 2.6 + 마스크)가 예시 그림(art/game/src)에서 떼어 다시 그리고, prep.mjs가 public/game/{trip,home}/*.webp와 lib/game-sprites.ts(크기 표)를 만든다. 새 사람·물건은 gen.mjs 목록에 더하고 두 스크립트를 다시 돌린다. 원본·중간 결과(art/game/work)는 git에 올리지 않는다. proxy.ts는 /game/ 그림을 건너뛴다.
 - 그림: 시안 public/heaven/samples/. 그림 만들기 스크립트는 OpenAI Images API(gpt-image-2.6-sunburst)와 Gemini Interactions API(gemini-nano-banana-2.1)를 쓴다. 키는 .env.local의 OPENAI_API_KEY·GEMINI_API_KEY (앱 화면에서는 부르지 않는다).
 - 아래 탭은 HOME · PT · 전도 · MATE · MY. 단어장은 MY 안(/words 주소 그대로, 탭은 MY가 켜진다).
 - 대화 화면 촘촘하게 (2026-11-30 관리자: 한 번 주고받을 때마다 스크롤했다): 힌트 카드는 접어 두고 마이크 위 [힌트 보기] 띠로 연다(상대가 마지막에 말했을 때만). 대화 화면만 일본어 18px, 발음·뜻 16px, 말풍선 여백·마이크(64px)를 줄였다. 배우기·말하기 화면은 그대로. 누르는 버튼은 48px 그대로.

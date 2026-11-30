@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import HeavenScene, { type Signpost } from "@/components/heaven/HeavenScene";
+import HeavenLand, { type Signpost } from "@/components/heaven/HeavenLand";
 import { CoinIcon } from "@/components/heaven/HeavenArt";
 import PetCard from "@/components/heaven/PetCard";
 import { gain, levelFromXp, MAX_LEVEL, resetHeaven, stageForLevel, useHeaven, xpForLevel } from "@/lib/heaven";
 import { CARD, FOCUS_RING, SECONDARY_BUTTON } from "@/lib/ui";
 
-// HOME = 내 천국 공간 (Step 10 데모, 2026-11-30). 그림 속 표지판을 누르면 PT·MATE·전도로 간다.
+// HOME = 내 천국 공간 (Step 10 데모, 2026-11-30). 타일 땅(2차) 아래 표지판을 누르면 PT·MATE·전도로 간다.
 // 데모라서 이 기기에만 저장한다.
 
 function SmallIcon({ d }: { d: string }) {
@@ -19,9 +19,9 @@ function SmallIcon({ d }: { d: string }) {
 }
 
 const SIGNPOSTS: Signpost[] = [
-  { href: "/pt", label: "학교", sub: "PT", left: 17, top: 91, icon: <SmallIcon d="M3 10 12 5l9 5-9 5zM7 12v5l5 3 5-3v-5" /> },
-  { href: "/trip", label: "기차역", sub: "전도", left: 50, top: 91, icon: <SmallIcon d="M6 4h12v11H6zM6 10h12M8 19l-2 2M16 19l2 2M9 15h.01M15 15h.01" /> },
-  { href: "/mate", label: "카페", sub: "MATE", left: 83, top: 91, icon: <SmallIcon d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2" /> },
+  { href: "/pt", label: "학교", sub: "PT", icon: <SmallIcon d="M3 10 12 5l9 5-9 5zM7 12v5l5 3 5-3v-5" /> },
+  { href: "/trip", label: "기차역", sub: "전도", icon: <SmallIcon d="M6 4h12v11H6zM6 10h12M8 19l-2 2M16 19l2 2M9 15h.01M15 15h.01" /> },
+  { href: "/mate", label: "카페", sub: "MATE", icon: <SmallIcon d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10h2a2 2 0 0 1 0 4h-2" /> },
 ];
 
 export default function HeavenHome() {
@@ -57,7 +57,9 @@ export default function HeavenHome() {
           {level >= MAX_LEVEL ? "가장 높은 레벨이에요!" : `다음 레벨까지 ${to - state.xp}점 · 공부할수록 집이 자라요`}
         </p>
         <div className="mt-3">
-          <HeavenScene state={state} stage={stage} signposts={SIGNPOSTS} />
+          <div className="-mx-4 overflow-hidden">
+            <HeavenLand state={state} signposts={SIGNPOSTS} />
+          </div>
         </div>
         <Link href="/heaven" prefetch className={`mt-3 w-full ${SECONDARY_BUTTON}`}>
           집 꾸미기 · 펫 고르기

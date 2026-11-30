@@ -29,5 +29,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // 정적 파일(_next/static, _next/image)과 파비콘만 빼고 모든 화면과 API를 확인한다.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // 게임 그림(/game/, 2026-11-30)도 뺀다: 한 화면에 그림이 50장쯤이라 그림마다 로그인 토큰을 새로 고치지 않게. 비밀이 아닌 그림이다.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|game/).*)"],
 };

@@ -30,7 +30,7 @@ export default function PetCard({ state }: { state: HeavenState }) {
           <p className="text-lg font-bold">함께할 펫을 골라 주세요</p>
           <p className="text-base text-slate-600">매일 한 문장씩 같이 말하면 자라요.</p>
         </div>
-        <Link href="/heaven#pet" className={SECONDARY_BUTTON}>
+        <Link href="/heaven" className={SECONDARY_BUTTON}>
           고르기
         </Link>
       </section>

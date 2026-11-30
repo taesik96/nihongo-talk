@@ -13,6 +13,7 @@ import { SPEAK_PASS_RATIO, TALK_RECENT_MESSAGES, TALK_TURNS_BEFORE_FINISH } from
 import { SPEECH_RATE_KEY, SPEECH_RATES, speakJa, stopSpeaking, useJapaneseVoice, useSpeaking, type SpeechRate } from "@/lib/speech";
 import { canRecord, fileNameFor, RecordError, startRecording, type RecordFailure } from "@/lib/recorder";
 import { canRecognize, listenUntilStopped, type ListenFailure, type ListenLang } from "@/lib/speech-recognition";
+import TripTalkScene from "@/components/trip/TripTalkScene";
 import { findTripPerson } from "@/lib/trip";
 import { FOCUS_RING, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
 
@@ -1003,7 +1004,8 @@ export default function TalkClient({
     return (
       <>
         {header}
-        <section className="mt-2 rounded-3xl bg-white px-5 py-4 shadow-card">
+        {tripPerson && <TripTalkScene person={tripPerson} />}
+        <section className={`mt-2 rounded-3xl bg-white px-5 py-4 shadow-card ${tripPerson ? "hidden" : ""}`}>
           <span className="rounded-full bg-brand-100 px-3 py-1 text-base font-semibold text-brand-900">
             AI 대화
           </span>
@@ -1123,6 +1125,7 @@ export default function TalkClient({
   return (
     <>
       {header}
+      {tripPerson && <TripTalkScene person={tripPerson} compact={messages.length > 2} />}
       {voice === "none" && (
         <p role="status" className="mt-2 rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900">
           이 기기에는 일본어 읽어 주기 음성이 없어서 소리를 들려 드릴 수 없어요. 자막을 보고 대화해 주세요.
