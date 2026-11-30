@@ -174,6 +174,11 @@
 - 게임 그림: scripts/game-art/gen.mjs(OpenAI gpt-image-2.5-sunburst 투명 배경, 배경은 2.6 + 마스크)가 예시 그림(art/game/src)에서 떼어 다시 그리고, prep.mjs가 public/game/{trip,home}/*.webp와 lib/game-sprites.ts(크기 표)를 만든다. 새 사람·물건은 gen.mjs 목록에 더하고 두 스크립트를 다시 돌린다. 원본·중간 결과(art/game/work)는 git에 올리지 않는다. proxy.ts는 /game/ 그림을 건너뛴다.
 - 그림: 시안 public/heaven/samples/. 그림 만들기 스크립트는 OpenAI Images API(gpt-image-2.6-sunburst)와 Gemini Interactions API(gemini-nano-banana-2.1)를 쓴다. 키는 .env.local의 OPENAI_API_KEY·GEMINI_API_KEY (앱 화면에서는 부르지 않는다).
 - 아래 탭은 HOME · PT · 전도 · MATE · MY. 단어장은 MY 안(/words 주소 그대로, 탭은 MY가 켜진다).
+- 아래 탭은 모든 화면에 (2026-12-01 관리자): components/BottomNav.tsx를 app/layout.tsx에 두고, 로그인·가입·접속 코드·관리자·/lab에서만 숨긴다. globals.css의 --nav-h(탭 높이, 탭이 없으면 0)를 body 아래 여백으로 쓰고, 화면 아래 버튼 띠는 sticky bottom-[var(--nav-h)], 아래 빈칸은 --bar-safe. 전도 거리·꾸미기 화면 높이는 calc(100dvh - var(--nav-h)). 주소를 읽는 부분은 Suspense 안 (빼면 배포 빌드에서 /admin/chapters/[chapterId] 미리 만들기가 실패한다). globals.css를 고쳤는데 화면에 안 바뀌면 개발 서버를 끄고 .next/dev를 지운 뒤 다시 켠다 (2026-12-01 옛 CSS가 남아 있었다).
+- HOME 땅 표지판 둘째 줄 (2026-12-01): 공방(/heaven?tab=items), 목장(?tab=pet), 옷가게(?tab=avatar, 내 캐릭터 꾸미기는 그림을 만든 뒤 연다. 관리자 결정: 머리·옷·모자 따로 섞기).
+- 전도 거리에서 이야기를 끝낸 사람은 12시간 뒤 다시 만날 수 있다 (lib/heaven.ts metAt, metWaitMs, metNow. 2026-12-01 관리자). 아주 가끔 지나가 버리는 사람도 같은 규칙.
+- HOME 관리자 판 (2026-12-01): 레벨 +1·+5, 경험치 +100, 포인트 +1,000, 처음부터. 관리자에게만 보인다 (lib/use-is-admin.ts가 is_admin RPC. Supabase가 없는 개발 서버에서는 보인다). 집·포인트 데모는 아직 이 기기 저장이라 관리자 판도 이 기기에만 쓴다.
+- 왕초보 생존 문장 (2026-12-01): PT 생활 일본어 맨 앞 "왕초보 첫걸음" 챕터(life-survival, 상황극·대본), 대화 화면 힌트 카드의 "못 알아들었으면" 3문장(lib/survival.ts). tutor.md [규칙]에 다시 말해 달라면 더 짧고 쉽게 다시 말하기. 새 챕터는 Supabase에 002_seed.sql을 다시 실행해야 앱에 나온다.
 - 대화 화면 촘촘하게 (2026-11-30 관리자: 한 번 주고받을 때마다 스크롤했다): 힌트 카드는 접어 두고 마이크 위 [힌트 보기] 띠로 연다(상대가 마지막에 말했을 때만). 대화 화면만 일본어 18px, 발음·뜻 16px, 말풍선 여백·마이크(64px)를 줄였다. 배우기·말하기 화면은 그대로. 누르는 버튼은 48px 그대로.
 
 ## 관리자 화면 (Step 6) 메모
