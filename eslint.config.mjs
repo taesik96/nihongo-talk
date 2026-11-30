@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 아바타 그림 손질 도구 (내 컴퓨터에서만 돌리는 스크립트, 앱 코드가 아니다)
+    "scripts/avatar/**",
   ]),
 ]);
 
