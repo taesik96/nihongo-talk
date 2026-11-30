@@ -160,6 +160,7 @@
 - SQL 미리 시험 (2026-11-30): 001·002를 PGlite(브라우저용 Postgres)에 Supabase 흉내(auth.uid, anon/authenticated 역할)를 만들어 두 번씩 실행해 봤다. 오류 없음, 줄 수 맞음, RLS 38개 항목 통과. 진짜 Supabase 확인은 check-supabase.ts로 한다.
 - 설정 확인: `$env:CHECK_INVITE_CODE = "가입 코드"` 뒤 `node scripts/check-supabase.ts` (콘텐츠 줄 수, 로그인 없이 막힘, 익명·틀린 코드 가입 막힘, 시험 회원 A·B로 RLS, 시험 기록 정리. 시험 회원 2명(check…)이 남는다).
 - 휴대폰은 앱을 바꿀 때 페이지가 그냥 꺼지기도 해서, 하루 기록 보내기와 MATE 기억 저장은 pagehide뿐 아니라 visibilitychange(hidden)에서도 한다. MATE 대화 화면은 열자마자 getMyUserId()로 익명 로그인 쿠키를 만든다 (없으면 /api/mate/memory가 401).
+- 2026-12-01 관리자가 Supabase를 연결했다 (서울 리전, 무료). 프로젝트 주소를 Data API 화면에서 복사하면 끝에 /rest/v1/가 붙어 와서 표를 못 읽었다. lib/supabase/config.ts가 주소 뒤를 떼어 낸다. .env.local은 열어 보지 않고, 값 모양만 node로 검사한다 (값은 찍지 않는다).
 - 무료 프로젝트는 1주일 안 쓰면 멈춘다. 멈추면 콘텐츠는 샘플 데이터로 열리고 기록만 안 된다.
 
 ## 천국의 집·전도 여행 데모 (Step 10·11 데모, 2026-11-30) 메모
@@ -187,7 +188,7 @@
 
 ## 가입과 로그인 (Step 7) 메모
 - 2026-12-01 관리자 결정: 아이디·닉네임·비밀번호 + 가입 코드. 실명·이메일·전화번호는 받지 않는다. 하루 AI 횟수 제한은 없다.
-- Supabase는 아이디 로그인이 없어서 lib/login-id.ts가 아이디를 `아이디@nihongo-talk.local`(받을 수 없는 주소)로 바꿔 signUp·signInWithPassword에 넘긴다. 대시보드에서 Confirm email을 끄고(가입하자마자 로그인), 익명 로그인도 끈다. 도메인을 바꾸면 004_members.sql 트리거도 바꾼다. 이 주소를 Supabase가 받아 주는지는 진짜 프로젝트에서 처음 가입할 때 확인한다 (2026-12-01 기준 확인 전).
+- Supabase는 아이디 로그인이 없어서 lib/login-id.ts가 아이디를 `아이디@nihongo-talk.local`(받을 수 없는 주소)로 바꿔 signUp·signInWithPassword에 넘긴다. 대시보드에서 Confirm email을 끄고(가입하자마자 로그인), 익명 로그인도 끈다. 도메인을 바꾸면 004_members.sql 트리거도 바꾼다. 이 주소로 가입되는 것을 진짜 Supabase에서 확인했다 (2026-12-01).
 - 가입 코드: docs/sql/004_members.sql. auth.users BEFORE INSERT 트리거(nt_check_new_user)가 user_metadata의 invite_code를 invite_code 표의 sha256과 비교하고, 아이디 모양·닉네임 길이·익명 여부를 본 뒤 invite_code를 지워 저장한다. AFTER INSERT 트리거가 members에 아이디·닉네임을 넣는다. 코드가 틀리면 Supabase는 "Database error saving new user"만 주므로 화면은 "가입 코드가 맞지 않아요"로 안내한다 (lib/auth-messages.ts). 앱을 거치지 않은 가입도 코드 없이는 안 된다. 그래서 proxy·API는 "익명이 아닌 로그인"만 확인한다 (DB를 다시 읽지 않는다).
 - 처음 코드는 SQL Editor에서 set_invite_code_from_dashboard, 그 뒤로는 관리자 화면(admin_set_invite_code). 코드는 해시만 저장해 다시 볼 수 없다.
 - 비밀번호를 잊으면 관리자 화면 회원 목록의 [비밀번호 새로 정하기] (admin_set_member_password: is_admin 확인, extensions.crypt bf로 auth.users.encrypted_password를 바꾸고 그 회원의 auth.sessions를 지운다). 비밀 키 없이 하는 방법이라 공식 Admin API가 아니다. 진짜 Supabase에서 처음 쓸 때 그 회원이 새 비밀번호로 로그인되는지 확인한다.
