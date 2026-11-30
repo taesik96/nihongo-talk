@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { getMates } from "@/lib/content";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { CARD_LINK } from "@/lib/ui";
 import MateMemories from "./MateMemories";
 import MySettings from "./MySettings";
 
@@ -14,6 +16,11 @@ export default async function MyPage() {
       <p className="text-base font-bold tracking-wide text-brand-600">MY</p>
       <h1 className="mt-1 text-3xl font-bold">내 설정</h1>
       <p className="mt-2 text-base text-slate-600">보기 설정은 이 휴대폰에만 기억해요.</p>
+      {/* 단어장은 아래 탭에서 MY 안으로 옮겼다 (2026-11-30, 전도 탭을 더하면서) */}
+      <Link href="/words" prefetch className={`mt-6 ${CARD_LINK}`}>
+        <span className="text-xl font-bold">단어장</span>
+        <span className="mt-1 text-base text-slate-600">★로 담은 말, 천국의 집에서 산 아이템 이름</span>
+      </Link>
       <MySettings />
       {isSupabaseConfigured() && <MateMemories mates={mates} />}
     </main>

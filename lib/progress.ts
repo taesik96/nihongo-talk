@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { gain } from "./heaven";
 import { getBrowserClient, getMyUserId } from "./supabase/browser";
 
 // 챕터 진도와 하루 학습 기록 (Step 5, 2026-11-29). 화면(브라우저)에서만 쓴다.
@@ -123,6 +124,8 @@ async function flushActivity() {
  */
 export function recordActivity(kind: keyof typeof pending, count = 1) {
   if (typeof window === "undefined") return;
+  // 천국의 집 데모 (2026-11-30): 공부한 만큼 경험치·포인트가 이 기기에 쌓인다
+  gain(kind === "cards" ? "card" : kind, count);
   pending[kind] += count;
   if (flushTimer === null) flushTimer = window.setTimeout(() => void flushActivity(), 3000);
 }

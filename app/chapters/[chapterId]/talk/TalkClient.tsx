@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import JaRuby from "@/components/JaRuby";
 import SaveWordButton from "@/components/SaveWordButton";
+import { gain, recordTrip } from "@/lib/heaven";
 import { useBooleanPref, useChoicePref } from "@/lib/prefs";
 import { recordActivity, saveProgress } from "@/lib/progress";
 import { getMyUserId } from "@/lib/supabase/browser";
@@ -12,6 +13,7 @@ import { SPEAK_PASS_RATIO, TALK_RECENT_MESSAGES, TALK_TURNS_BEFORE_FINISH } from
 import { SPEECH_RATE_KEY, SPEECH_RATES, speakJa, stopSpeaking, useJapaneseVoice, useSpeaking, type SpeechRate } from "@/lib/speech";
 import { canRecord, fileNameFor, RecordError, startRecording, type RecordFailure } from "@/lib/recorder";
 import { canRecognize, listenUntilStopped, type ListenFailure, type ListenLang } from "@/lib/speech-recognition";
+import { findTripPerson } from "@/lib/trip";
 import { FOCUS_RING, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
 
 // AI 대화 화면 (레슨 ③). AI 호출은 서버(/api/talk, /api/talk/check)에서만 한다.
@@ -300,7 +302,8 @@ function JaBlock({
   fallback,
   ko,
   showPron,
-  size = "text-xl",
+  // 2026-11-30 관리자: 대화 화면은 글씨가 커서 한 번 주고받을 때마다 스크롤해야 했다. 일본어 18px, 발음·뜻 16px로 한 단계 줄였다.
+  size = "text-base",
 }: {
   display: JaDisplay | null;
   fallback: string;
@@ -313,8 +316,8 @@ function JaBlock({
       <p className={`font-bold ${size}`}>
         {display ? <JaRuby segments={display.ruby} /> : <span lang="ja" className="break-words">{fallback}</span>}
       </p>
-      {showPron && display?.pron && <p className="mt-1 text-lg">{display.pron}</p>}
-      {ko && <p className="mt-1 text-base text-slate-600">{ko}</p>}
+      {showPron && display?.pron && <p className="mt-0.5 text-sm">{display.pron}</p>}
+      {ko && <p className="mt-0.5 text-sm text-slate-600">{ko}</p>}
     </>
   );
 }
@@ -323,7 +326,7 @@ function JaBlock({
 function Chip({ tone, children }: { tone: "dark" | "violet"; children: ReactNode }) {
   return (
     <span
-      className={`inline-block rounded-lg px-2.5 py-0.5 text-base font-bold ${
+      className={`inline-block rounded-lg px-2 py-0.5 text-sm font-bold ${
         tone === "dark" ? "bg-brand-900 text-white" : "bg-brand-600 text-white"
       }`}
     >
@@ -352,7 +355,7 @@ function PillButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`flex min-h-12 items-center gap-1.5 rounded-full border px-4 text-base font-semibold disabled:text-slate-400 ${FOCUS_RING} ${
+      className={`flex min-h-12 items-center gap-1 rounded-full border px-3 text-sm font-semibold disabled:text-slate-400 ${FOCUS_RING} ${
         pressed
           ? "border-brand-600 bg-brand-600 text-white"
           : "border-brand-200 bg-white text-slate-800 active:bg-brand-50"
@@ -399,6 +402,13 @@ export default function TalkClient({
   const [showPron, setShowPron] = useBooleanPref("nt_talk_pron", true);
   const [autoListen, setAutoListen] = useBooleanPref("nt_talk_autoplay", true);
 
+  // 전도 여행 데모 (2026-11-30): /trip에서 사람을 눌러 들어오면 ?trip=사람&reaction=수락/거절이 붙는다.
+  // 상대 반응은 그 사람의 성격으로 이미 정해져 있어서 고르지 않고, 대화 목표를 이루면 결과를 천국의 집에 기록한다.
+  const search = useSyncExternalStore(subscribeNothing, () => window.location.search, () => "");
+  const searchParams = new URLSearchParams(search);
+  const tripPerson = mateId ? null : findTripPerson(searchParams.get("trip"));
+  const tripReaction: Reaction = searchParams.get("reaction") === "refuse" ? "refuse" : "accept";
+  const back = tripPerson ? { href: "/trip", label: "전도 거리" } : { href: backHref, label: backLabel };
   const [stage, setStage] = useState<"intro" | "talk" | "finished">("intro");
   const [reaction, setReaction] = useState<Reaction | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -518,9 +528,14 @@ export default function TalkClient({
       setMessages((current) => [...current, { id: newId(), role: "ai", reply, display }]);
       // 오늘 대화에서 보낸 말 수, 챕터 대화 목표를 이뤘는지 저장한다 (Step 5).
       if (text) recordActivity("talk");
-      if (reply.done && !mateId) void saveProgress(chapterId, { talk_done: true });
-      // 힌트 카드는 새 말마다 다시 펼친다 (맥스AI처럼). 대화가 끝났으면 펼치지 않는다.
-      setHintsOpen(!reply.done);
+      if (reply.done && !mateId) {
+        void saveProgress(chapterId, { talk_done: true });
+        gain("goal"); // 천국의 집 데모: 대화 목표 달성 보상
+        if (tripPerson) recordTrip(tripPerson, chosen === "refuse" ? "courage" : "led");
+      }
+      // 힌트 카드는 접어 둔다 (2026-11-30 관리자: 펼쳐 두면 화면 절반을 차지해 상대 말이 밀려 올라갔다).
+      // 마이크 위 [힌트 보기] 띠를 누르면 펼친다.
+      setHintsOpen(false);
       if (autoListen) speakJa(reply.reply_ja);
     } catch (error) {
       setFailedSend({ text, history, original });
@@ -878,9 +893,9 @@ export default function TalkClient({
     <header className="sticky top-0 z-20 -mx-4 bg-background/95 px-4 pt-2 pb-3 backdrop-blur">
       <div className="grid grid-cols-[3rem_1fr_3rem] items-center">
         <Link
-          href={backHref}
+          href={back.href}
           prefetch
-          aria-label={`${backLabel}(으)로 돌아가기`}
+          aria-label={`${back.label}(으)로 돌아가기`}
           className={`flex size-12 items-center justify-center rounded-full active:bg-slate-200 ${FOCUS_RING}`}
         >
           <ArrowLeftIcon />
@@ -973,7 +988,25 @@ export default function TalkClient({
           </dl>
         </section>
 
-        {scenario.has_reactions ? (
+        {tripPerson ? (
+          <>
+            <section className="mt-4 rounded-3xl border border-gold-200 bg-gold-50 px-5 py-4">
+              <p className="text-base font-bold text-gold-800">전도 여행</p>
+              <p className="mt-1 text-lg font-bold">
+                {tripPerson.name} <span lang="ja" className="text-base font-normal text-slate-600">{tripPerson.nameJa}</span>
+              </p>
+              <p className="mt-1 text-base text-slate-700">{tripPerson.about}</p>
+              <p className="mt-2 text-base text-slate-600">
+                들어 주시든 거절하시든 끝까지 인사하면 포인트를 받아요. 거절당해도 용기 포인트가 있어요.
+              </p>
+            </section>
+            <div className="sticky bottom-0 -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <button type="button" onClick={() => start(tripReaction)} className={`w-full ${PRIMARY_BUTTON}`}>
+                말 걸기
+              </button>
+            </div>
+          </>
+        ) : scenario.has_reactions ? (
           <>
             <p className="mt-6 text-lg font-semibold">상대가 어떻게 답할지 골라 주세요</p>
             <div className="mt-3 flex flex-col gap-3 pb-8">
@@ -1026,8 +1059,8 @@ export default function TalkClient({
           onRetry={() => void loadReport()}
         />
         <div className="sticky bottom-0 -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <Link href={backHref} prefetch className={`w-full ${PRIMARY_BUTTON}`}>
-            챕터 목록으로
+          <Link href={back.href} prefetch className={`w-full ${PRIMARY_BUTTON}`}>
+            {tripPerson ? "전도 거리로 돌아가기" : "챕터 목록으로"}
           </Link>
         </div>
       </>
@@ -1037,6 +1070,8 @@ export default function TalkClient({
   /* ---------------- 대화 화면 ---------------- */
   const waitingForFirstUserLine = scenario.first_speaker === "user" && messages.length === 0;
   const showHintCard = lastAi && hintsOpen && !busy && !follow && !goalReached;
+  // 힌트 띠는 상대가 마지막으로 말했을 때만 (내 말이 교정 카드에서 기다리는 중이면 숨긴다)
+  const canOpenHints = messages[messages.length - 1]?.role === "ai" && !hintsOpen && !busy && !follow && !goalReached && !typing && mic === "idle";
 
   let status: string;
   if (waiting) status = "상대가 말하는 중…";
@@ -1058,7 +1093,7 @@ export default function TalkClient({
         </p>
       )}
 
-      <ol className="mt-3 flex flex-col gap-5" aria-live="polite">
+      <ol className="mt-3 flex flex-col gap-3" aria-live="polite">
         {waitingForFirstUserLine && opening && (
           <li className="rounded-2xl border border-dashed border-brand-300 bg-white px-5 py-4">
             <p className="mb-1 text-base font-semibold text-brand-800">먼저 말을 걸어 보세요</p>
@@ -1150,9 +1185,11 @@ export default function TalkClient({
 
       {/* 이렇게 대답해 보세요! (힌트 카드: AI 답과 함께 미리 받아 둔 것이라 바로 뜬다) */}
       {showHintCard && lastAi && (
-        <section className="mt-5 rounded-3xl border border-brand-200 bg-brand-50 px-5 pt-3 pb-4">
+        <section className="mt-3 rounded-3xl border border-brand-200 bg-brand-50 px-4 pt-1 pb-3">
           <div className="flex items-center justify-between">
-            <p className="text-lg font-bold text-brand-900">이렇게 대답해 보세요!</p>
+            <p className="text-base font-bold text-brand-900">
+              이렇게 대답해 보세요! <span className="text-sm font-normal text-slate-600">누르면 따라 말해요</span>
+            </p>
             <button
               type="button"
               aria-label="힌트 닫기"
@@ -1162,8 +1199,7 @@ export default function TalkClient({
               <CloseIcon />
             </button>
           </div>
-          <p className="text-base text-slate-600">누르면 들려 드려요. 따라 말하면 그 말이 보내져요.</p>
-          <div className="mt-3 flex flex-col gap-2">
+          <div className="flex flex-col gap-2">
             {(
               [
                 ["답 예시 1", lastAi.reply.hints.a, lastAi.display.a],
@@ -1174,13 +1210,13 @@ export default function TalkClient({
                 key={label}
                 type="button"
                 onClick={() => chooseFollow({ ja: hint.ja, ko: hint.ko, display: hintDisplay, label, mode: "send" })}
-                className={`rounded-xl border border-brand-200 bg-white px-4 py-3 text-left active:bg-brand-100 ${FOCUS_RING}`}
+                className={`rounded-xl border border-brand-200 bg-white px-3 py-2 text-left active:bg-brand-100 ${FOCUS_RING}`}
               >
-                <span className="block text-lg font-bold">
+                <span className="block text-base font-bold">
                   <JaRuby segments={hintDisplay.ruby} />
                 </span>
-                {showPron && <span className="block text-base">{hintDisplay.pron}</span>}
-                <span className="block text-base text-slate-600">{hint.ko}</span>
+                {showPron && <span className="block text-sm">{hintDisplay.pron}</span>}
+                <span className="block text-sm text-slate-600">{hint.ko}</span>
               </button>
             ))}
           </div>
@@ -1189,7 +1225,7 @@ export default function TalkClient({
 
       {/* 따라 말하기 */}
       {follow && (
-        <section className="mt-5 rounded-3xl border-2 border-brand-300 bg-white px-5 pt-3 pb-4 shadow-card">
+        <section className="mt-3 rounded-3xl border-2 border-brand-300 bg-white px-4 pt-1 pb-3 shadow-card">
           <div className="flex items-center justify-between">
             <p className="text-base font-bold text-brand-800">따라 말하기 · {follow.label}</p>
             <button
@@ -1252,7 +1288,18 @@ export default function TalkClient({
       <div className="flex-1" />
 
       {/* ---------------- 아래 띠: 한국어 · 마이크 · 글자 ---------------- */}
-      <div className="sticky bottom-0 z-20 -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="sticky bottom-0 z-20 -mx-4 mt-4 border-t border-brand-100 bg-background px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        {/* 접어 둔 힌트를 여는 띠 (2026-11-30): 스크롤하지 않아도 늘 마이크 위에 있다 */}
+        {canOpenHints && (
+          <button
+            type="button"
+            onClick={() => setHintsOpen(true)}
+            className={`mb-2 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-2xl border border-brand-200 bg-brand-50 px-4 text-base font-semibold text-brand-800 active:bg-brand-100 ${FOCUS_RING}`}
+          >
+            <BulbIcon />
+            무슨 말을 할지 모르겠으면 힌트 보기
+          </button>
+        )}
         {typedMode ? (
           <form onSubmit={submitTyped}>
             {typedOnly && (
@@ -1353,7 +1400,7 @@ export default function TalkClient({
                 aria-label={mic === "listening" ? "다 말했어요" : follow ? "따라 말하기" : koreanMode ? "한국어로 말하기" : "말하기"}
                 disabled={(busy && mic !== "listening") || recognitionSupported === null}
                 onClick={onMic}
-                className={`flex size-20 items-center justify-center rounded-full text-white shadow-lg disabled:bg-slate-400 ${FOCUS_RING} ${
+                className={`flex size-16 items-center justify-center rounded-full text-white shadow-lg disabled:bg-slate-400 ${FOCUS_RING} ${
                   mic === "listening"
                     ? "animate-pulse bg-red-600"
                     : follow
@@ -1387,7 +1434,7 @@ export default function TalkClient({
                 )}
               </div>
             </div>
-            <p role="status" className="mt-2 text-center text-base font-semibold text-slate-700">
+            <p role="status" className="mt-1 text-center text-sm font-semibold text-slate-700">
               {status}
             </p>
             {canFinish && !goalReached && (
@@ -1431,13 +1478,13 @@ function AiBubble(props: {
     <li className="mr-4">
       <div className="flex items-center gap-2">
         <LetterCircle badge={props.badge} />
-        <span className="text-base font-semibold text-slate-700">{props.aiName}</span>
+        <span className="text-sm font-semibold text-slate-700">{props.aiName}</span>
         {props.state && <StateBadge state={props.state} />}
       </div>
-      <div className="mt-2 rounded-3xl rounded-tl-md bg-white px-5 py-4 shadow-card">
+      <div className="mt-1 rounded-3xl rounded-tl-md bg-white px-4 py-3 shadow-card">
         <JaBlock display={display.reply} fallback={reply.reply_ja} showPron={props.showPron} />
-        {props.koOpen && <p className="mt-2 rounded-xl bg-brand-50 px-3 py-2 text-lg">{reply.reply_ko}</p>}
-        <div className="mt-3 flex flex-wrap gap-2 border-t border-brand-100 pt-3">
+        {props.koOpen && <p className="mt-1.5 rounded-xl bg-brand-50 px-3 py-1.5 text-sm">{reply.reply_ko}</p>}
+        <div className="mt-2 flex flex-wrap gap-1.5 border-t border-brand-100 pt-2">
           <PillButton icon={<TranslateIcon />} label="해석" pressed={props.koOpen} onClick={props.onToggleKo} />
           <PillButton
             icon={<SpeakerIcon />}
@@ -1445,7 +1492,6 @@ function AiBubble(props: {
             disabled={!props.canListen}
             onClick={() => speakJa(reply.reply_ja)}
           />
-          {props.showHintButton && <PillButton icon={<BulbIcon />} label="힌트" onClick={props.onOpenHints} />}
           {/* ★ 상대가 한 말을 단어장에 담기 (2026-11-29) */}
           <SaveWordButton
             compact
@@ -1476,8 +1522,8 @@ function UserBubble(props: {
   const asked = kind === "ask";
   return (
     <li className="ml-8 flex flex-col items-end">
-      <div className="w-full rounded-3xl rounded-tr-md bg-brand-100 px-5 py-4 text-brand-900">
-        <p className="text-xl">
+      <div className="w-full rounded-3xl rounded-tr-md bg-brand-100 px-4 py-3 text-brand-900">
+        <p className="text-base">
           {display ? (
             <JaRuby segments={display.ruby} />
           ) : (
@@ -1486,9 +1532,9 @@ function UserBubble(props: {
             </span>
           )}
         </p>
-        {props.showPron && display?.pron && <p className="mt-1 text-lg text-slate-700">{display.pron}</p>}
-        {!korean && ko && <p className="mt-1 text-base text-slate-600">{ko}</p>}
-        <div className="mt-3 border-t border-brand-200 pt-2 text-base font-semibold">
+        {props.showPron && display?.pron && <p className="mt-0.5 text-sm text-slate-700">{display.pron}</p>}
+        {!korean && ko && <p className="mt-0.5 text-sm text-slate-600">{ko}</p>}
+        <div className="mt-2 border-t border-brand-200 pt-1.5 text-sm font-semibold">
           {status === "checking" && (
             <p className="text-slate-600">{korean ? "일본어로 옮기는 중…" : "확인하는 중…"}</p>
           )}
@@ -1516,7 +1562,7 @@ function UserBubble(props: {
       </div>
 
       {correction && (
-        <div className="mt-2 w-full rounded-3xl border border-brand-200 bg-brand-50 px-5 py-4">
+        <div className="mt-2 w-full rounded-3xl border border-brand-200 bg-brand-50 px-4 py-3">
           {asked ? (
             <>
               <Chip tone="dark">선생님</Chip>
@@ -1524,7 +1570,7 @@ function UserBubble(props: {
               <div className="mt-1">
                 <JaBlock display={correctionDisplay} fallback={correction.corrected} showPron={props.showPron} />
               </div>
-              <p className="mt-2 text-base">{correction.reason_ko}</p>
+              <p className="mt-1.5 text-sm">{correction.reason_ko}</p>
             </>
           ) : korean ? (
             <>
@@ -1536,7 +1582,7 @@ function UserBubble(props: {
           ) : (
             <>
               <Chip tone="dark">내가 말한 문장</Chip>
-              <p lang="ja" className="mt-1 text-lg break-words text-slate-700">
+              <p lang="ja" className="mt-1 text-base break-words text-slate-700">
                 {text}
               </p>
               <div className="mt-3">
@@ -1548,7 +1594,7 @@ function UserBubble(props: {
               <div className="mt-3">
                 <Chip tone="violet">AI 피드백</Chip>
               </div>
-              <p className="mt-1 text-base">{correction.reason_ko}</p>
+              <p className="mt-1 text-sm">{correction.reason_ko}</p>
             </>
           )}
 
@@ -1633,7 +1679,7 @@ function StateBadge({ state }: { state: "thinking" | "speaking" | "listening" })
   return (
     <span
       role="status"
-      className="inline-flex items-center gap-1.5 rounded-full bg-brand-100 px-3 py-1 text-base font-semibold text-brand-800"
+      className="inline-flex items-center gap-1.5 rounded-full bg-brand-100 px-2.5 py-0.5 text-sm font-semibold text-brand-800"
     >
       <span aria-hidden="true" className="flex gap-0.5">
         {[0, 1, 2].map((i) => (

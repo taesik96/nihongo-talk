@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { FOCUS_RING } from "@/lib/ui";
 
 // 아래 탭 (2026-11-29 관리자 결정: 맥스AI처럼 HOME · PT · MATE · 단어장 · MY).
+// 2026-11-30: 전도 탭을 더하고 단어장은 MY 안으로 (HOME · PT · 전도 · MATE · MY).
 // 목록 화면에만 보인다. 레슨 화면(배우기·말하기·대화)은 자기 아래 버튼 띠가 있어서 탭을 숨긴다.
 
 function Icon({ children }: { children: ReactNode }) {
@@ -49,6 +50,17 @@ const TABS: { href: string; label: string; match: (path: string) => boolean; ico
     ),
   },
   {
+    href: "/trip",
+    label: "전도",
+    match: (p) => p.startsWith("/trip"),
+    icon: (
+      <Icon>
+        <path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" />
+        <circle cx="12" cy="10" r="2.5" />
+      </Icon>
+    ),
+  },
+  {
     href: "/mate",
     label: "MATE",
     match: (p) => p.startsWith("/mate"),
@@ -60,19 +72,9 @@ const TABS: { href: string; label: string; match: (path: string) => boolean; ico
     ),
   },
   {
-    href: "/words",
-    label: "단어장",
-    match: (p) => p.startsWith("/words"),
-    icon: (
-      <Icon>
-        <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
-      </Icon>
-    ),
-  },
-  {
     href: "/my",
     label: "MY",
-    match: (p) => p.startsWith("/my"),
+    match: (p) => p.startsWith("/my") || p.startsWith("/words"),
     icon: (
       <Icon>
         <circle cx="12" cy="8" r="4" />
