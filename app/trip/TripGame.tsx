@@ -632,7 +632,11 @@ function Notebook({ onClose, led, courage }: { onClose: () => void; led: { id: s
         <p className="mt-3 text-sm text-slate-500">
           데모에서는 첫 만남 → 발표 → 유월절 초대 → 라인 교환까지 해 볼 수 있어요. 교회 가는 길 → 침례 권면으로 이어지는 것은 다음에 만들어요. 인도한 분은 나중에 내 천국 마을의 주민이 돼요.
         </p>
-        <button type="button" onClick={onClose} className={`mt-4 min-h-12 w-full rounded-2xl bg-brand-600 text-lg font-bold text-white ${FOCUS_RING}`}>
+        {/* 현장 카드 (2026-12-01): 실제 전도 나가기 전에 볼 문장 모음 */}
+        <Link href="/trip/cards" prefetch className={`mt-4 flex min-h-12 w-full items-center justify-center rounded-2xl border border-brand-200 bg-white text-lg font-bold text-brand-800 ${FOCUS_RING}`}>
+          현장 카드 보기 (전도 문장 모음)
+        </Link>
+        <button type="button" onClick={onClose} className={`mt-3 min-h-12 w-full rounded-2xl bg-brand-600 text-lg font-bold text-white ${FOCUS_RING}`}>
           닫기
         </button>
       </section>

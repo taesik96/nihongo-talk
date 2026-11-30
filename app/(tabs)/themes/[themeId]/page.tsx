@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import ChapterProgressBadges from "@/components/ChapterProgressBadges";
 import { getChapters, getItems, getTheme, getThemes } from "@/lib/content";
-import { BACK_LINK, CARD_LINK } from "@/lib/ui";
+import { BACK_LINK, CARD_LINK, SECONDARY_BUTTON } from "@/lib/ui";
 
 // 샘플 데이터의 테마는 모두 빌드 때 미리 만들어 둔다.
 export async function generateStaticParams() {
@@ -55,6 +55,12 @@ async function ThemeContent({ params }: Pick<PageProps<"/themes/[themeId]">, "pa
     <>
       <h1 className="mt-1 text-3xl font-bold">{theme.title}</h1>
       <p className="mt-2 text-base text-slate-600">챕터를 골라 주세요.</p>
+      {/* 선교 테마: 전도 현장 카드 바로가기 (2026-12-01) */}
+      {theme.id === "mission" && (
+        <Link href="/trip/cards" prefetch className={`mt-4 ${SECONDARY_BUTTON}`}>
+          현장 카드 보기 (전도 문장 모음)
+        </Link>
+      )}
 
       <ul className="mt-8 flex flex-col gap-4">
         {rows.map(({ chapter, words, sentences }) => (

@@ -28,6 +28,8 @@ const nextConfig: NextConfig = {
     // 챕터 화면(배우기·말하기·대화)도 카드 후리가나를 서버에서 만들어 사전이 필요하다.
     // 빠뜨렸더니 Vercel에서 챕터를 누르면 "This page couldn't load"가 났다 (2026-11-29).
     "/chapters/**": ["./node_modules/kuromoji/dict/**/*"],
+    // 전도 현장 카드도 카드 후리가나를 서버에서 만든다 (2026-12-01)
+    "/trip/cards": ["./node_modules/kuromoji/dict/**/*"],
   },
   turbopack: {
     rules: {
