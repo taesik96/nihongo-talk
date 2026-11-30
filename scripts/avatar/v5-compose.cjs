@@ -150,7 +150,8 @@ async function head(hairName, color) {
     if (y > 340 && !hair && !inJaw && !refFace[y * W + x]) continue; // 귀는 기준 그림 피부 자리라 남긴다 (턱 타원 밖이라 귀 끝이 잘려 하얗게 보였다)
     // 턱 근처(330 아래)의 얼굴은 기준 그림 얼굴 모양 안쪽만 (옆으로 삐져나온 피부 "날개"가 가로 직선으로 보였다)
     if (y > 360 && !hair && !refFace[y * W + x]) continue; // 귀(~345)보다 아래부터만 (330부터 하니 귀 밑 머리카락이 잘려 하얀 틈이 났다)
-    if (y > 390 && y < 424 && Math.abs(x - 500) < 62 && !inJaw && !hair) continue; // 목 둘레(턱 아래~옷깃)는 몸 쪽 그림만
+    const tone = img[i] > 150 && img[i] - img[i + 2] > 40;
+    if (y > 390 && y < 424 && Math.abs(x - 500) < 62 && !inJaw && !hair && tone) continue; // 목 둘레는 몸 쪽 목만 (머리카락 그늘은 남긴다)
     if (y > 392 && hair && Math.abs(x - 500) < 45) continue; // 목 앞에는 머리카락이 오지 않는다 (턱 밑 그늘이 잘못 잡힌 것)
     if (y > 440 && hair && Math.abs(x - 500) < 70) continue; // 가슴 가운데로 내려온 "머리카락"은 가방끈 그림자다
     if (!hair && refFace[y * W + x] && y > 378 && Math.abs(x - 501) < 44) {
@@ -241,6 +242,42 @@ function shift(buf, dx, dy) {
 const raw = (buf) => ({ input: buf, raw: { width: W, height: H, channels: 4 } });
 
 /**
+ * 턱 끝과 목 사이 이음새 다듬기 (2026-11-30 관리자: 모자이크처럼 보이고 직선이 있다)
+ * 목 폭 안의 세로 줄마다, 턱 끝 바로 위(378) 색에서 목 윗부분(400) 색으로 부드럽게 이어 칠한다.
+ * 피부색 픽셀만 바꾸고, 바깥(배경·머리카락·옷깃)은 그대로 둔다.
+ */
+async function smoothSeam(png) {
+  const buf = await sharp(png).ensureAlpha().raw().toBuffer();
+  const skin = (i) => buf[i + 3] > 200 && buf[i] > 150 && buf[i] - buf[i + 2] > 25 && buf[i] - buf[i + 2] < 125;
+  // 턱 끝 바로 아래 좁은 띠(383~396)만, 목 폭(가운데 ±32) 안에서만. 턱선은 남긴다
+  const Y0 = 383, Y1 = 396, X0 = 469, X1 = 533;
+  // 위·아래 기준색은 옆 줄 7칸 평균 (줄마다 색이 튀어 세로 줄무늬가 생겼었다)
+  const avg = (y, x) => {
+    const s = [0, 0, 0]; let n = 0;
+    for (let dx = -3; dx <= 3; dx++) { const i = (y * W + x + dx) * 4; if (skin(i)) { for (let k = 0; k < 3; k++) s[k] += buf[i + k]; n++; } }
+    return n ? s.map((v) => v / n) : null;
+  };
+  const top = [], bottom = [];
+  for (let x = X0; x <= X1; x++) { top[x] = avg(Y0, x); bottom[x] = avg(Y1, x); }
+  for (let x = X0; x <= X1; x++) {
+    if (!top[x] || !bottom[x]) continue;
+    const edge = Math.min(1, (Math.min(x - X0, X1 - x) + 1) / 8); // 양옆 8px은 원래 색과 섞는다
+    for (let y = Y0 + 1; y < Y1; y++) {
+      const i = (y * W + x) * 4;
+      if (buf[i + 3] < 30) continue;
+      const t = (y - Y0) / (Y1 - Y0);
+      const e = t * t * (3 - 2 * t);
+      for (let k = 0; k < 3; k++) {
+        const v = top[x][k] * (1 - e) + bottom[x][k] * e;
+        buf[i + k] = Math.round(buf[i + k] * (1 - edge) + v * edge);
+      }
+      buf[i + 3] = 255;
+    }
+  }
+  return sharp(buf, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
+}
+
+/**
  * 목 통일: 턱 끝(386)~어깨(424) 사이 목은 모든 모습이 기준 그림의 목 하나를 쓴다.
  *  - 기준 목 피부 자리: 기준 그림 픽셀 (단, 그 옷의 옷깃이 있으면 옷깃을 남긴다)
  *  - 기준 목 밖인데 몸 쪽이 피부: 지운다 (몸 쪽 목이 더 굵게 그려졌었다)
@@ -287,7 +324,8 @@ async function neckFix(body) {
       console.log(hair, "안경 이동", dx, dy);
       layers.push(raw(shift(g.buf, dx, dy)));
     }
-    const full = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers).png().toBuffer();
+    let full = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers).png().toBuffer();
+    full = await smoothSeam(full);
     await sharp(full).toFile(`${D}/v5-look-${k + 1}.png`);
     tiles.push(await sharp(full).flatten({ background: "#fff7e6" }).resize(t, t).toBuffer());
     if (k === 2 || k === 7) await sharp(full).extract({ left: 260, top: 0, width: 504, height: 640 }).flatten({ background: "#fff7e6" }).jpeg({ quality: 92 }).toFile(`${D}/v5-zoom-${k + 1}.jpg`);
