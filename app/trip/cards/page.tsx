@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getItem } from "@/lib/content";
 import { rubyFromReading } from "@/lib/furigana";
 import { HELP_LINES } from "@/lib/survival";
-import { BACK_LINK } from "@/lib/ui";
+import { BACK_LINK, SECONDARY_BUTTON } from "@/lib/ui";
 import FieldCards, { type FieldSection } from "./FieldCards";
 
 export const metadata: Metadata = { title: "현장 카드 | 니혼고 토크" };
@@ -74,6 +74,10 @@ export default async function FieldCardsPage() {
       </Link>
       <h1 className="mt-1 text-3xl font-bold">현장 카드</h1>
       <p className="mt-1 text-base text-slate-600">전도 나가기 전에 한 번 읽어 봐요. 문장을 누르면 들려줘요.</p>
+      {/* 거절 표현 듣기 퀴즈 (2026-12-01) */}
+      <Link href="/trip/quiz" prefetch className={`mt-4 ${SECONDARY_BUTTON}`}>
+        거절 표현 듣기 퀴즈
+      </Link>
       <FieldCards sections={sections} />
     </main>
   );
