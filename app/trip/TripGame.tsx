@@ -99,6 +99,8 @@ function Game() {
   const movers = useRef(new Map<string, Mover>());
   const cam = useRef({ x: -1, y: -1 });
   const nearestRef = useRef<string | null>(null);
+  /** 이미 말을 건 사람 (움직임 계산에서 읽는다) */
+  const metRef = useRef<string[]>([]);
   const switching = useRef(false);
   const placedFor = useRef<string | null>(null);
 
@@ -119,6 +121,10 @@ function Game() {
     for (const p of TRIP_PEOPLE.filter((q) => q.place === place.id)) for (const f of ["front", "side"] as Face[]) new Image().src = spriteOf(p.sprite, f);
     for (const f of ["front", "side", "back"] as Face[]) new Image().src = spriteOf("me", f);
   }, [place, start]);
+
+  useEffect(() => {
+    metRef.current = heaven?.met ?? [];
+  }, [heaven]);
 
   useEffect(() => {
     if (!banner) return;
@@ -224,7 +230,9 @@ function Game() {
         const range = (TALK_RANGE * Math.max(heightAt(place, m.y), heightAt(place, me.y))) / place.depth.h1;
         const d = Math.hypot(m.x - me.x, (m.y - me.y) * 1.1);
         const close = d < range;
-        if (close && (!best || d < best.d)) best = { id: person.id, d };
+        // 아직 말을 걸지 않은 사람을 먼저 고른다 (이미 말한 사람이 더 가까워도)
+        const score = d + (metRef.current.includes(person.id) ? 100000 : 0);
+        if (close && (!best || score < best.d)) best = { id: person.id, d: score };
         if (close) {
           // 내가 가까이 오면 멈춰서 나를 본다
           m.moving = false;
@@ -317,8 +325,12 @@ function Game() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place]);
 
+  const nearMet = nearest ? met.includes(nearest.id) : false;
+  const canTalk = nearest !== null && !nearMet;
+
   function talk() {
-    if (!nearest) return;
+    // 전도 탭에서는 한 사람에게 한 번만 말을 건다 (2026-11-30 관리자)
+    if (!nearest || nearMet) return;
     const me = player.current;
     save(place.id, [me.x, me.y]);
     // 수락할지 거절할지는 그 사람 성격대로 지금 정한다 (대화하면서 알게 된다)
@@ -326,10 +338,9 @@ function Game() {
     router.push(`/chapters/${TRIP_CHAPTER}/talk?trip=${nearest.id}&reaction=${reaction}`);
   }
 
-  const nearMet = nearest ? met.includes(nearest.id) : false;
   let coach = "왼쪽 동그라미를 밀어서 걸어 보세요. 사람 가까이 가면 머리 위에 ! 가 떠요";
   if (walkedOnce) coach = "말을 걸고 싶은 사람에게 다가가 보세요";
-  if (nearest) coach = nearMet ? `${nearest.name}에게는 이미 말을 걸었어요. 한 번 더 해 봐도 돼요` : `${nearest.name} 가까이에 왔어요. [말 걸기]를 눌러 보세요`;
+  if (nearest) coach = nearMet ? `${nearest.name}와는 이미 이야기했어요. 다른 사람에게 가 보세요` : `${nearest.name} 가까이에 왔어요. [말 걸기]를 눌러 보세요`;
 
   return (
     <div ref={viewRef} className="relative h-dvh w-full touch-none overflow-hidden bg-[#bc9e9b] select-none">
@@ -442,9 +453,9 @@ function Game() {
       <button
         type="button"
         onClick={talk}
-        disabled={!nearest}
+        disabled={!canTalk}
         className={`absolute right-5 bottom-[max(2.25rem,calc(env(safe-area-inset-bottom)+1.5rem))] z-[3000] flex size-28 flex-col items-center justify-center gap-0.5 rounded-full border-[5px] border-white text-lg font-extrabold shadow-float transition-colors ${FOCUS_RING} ${
-          nearest ? "bg-gold-500 text-white active:scale-95" : "bg-slate-300/90 text-slate-600"
+          canTalk ? "bg-gold-500 text-white active:scale-95" : "bg-slate-300/90 text-slate-600"
         }`}
       >
         <svg viewBox="0 0 24 24" className="size-9" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

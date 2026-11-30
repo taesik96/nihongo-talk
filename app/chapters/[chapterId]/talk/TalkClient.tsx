@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import JaRuby from "@/components/JaRuby";
 import SaveWordButton from "@/components/SaveWordButton";
@@ -385,7 +386,16 @@ function ToggleButton({ label, on, onChange }: { label: string; on: boolean; onC
 
 /* ---------------- 화면 ---------------- */
 
-export default function TalkClient({
+// 링크나 전도 거리 [말 걸기]로 들어올 때마다 새 대화로 시작한다 (2026-11-30 관리자: 가토 씨와 대화를 마치고
+// 야마모토 씨에게 말을 걸었는데 가토 씨 대화의 "대화를 마쳤어요"가 그대로 나왔다).
+// Next.js(cacheComponents)는 다녀간 화면의 상태를 그대로 되살리는데, bfcacheId를 key로 주면
+// 새로 들어올 때는 처음부터, 뒤로 가기로 돌아올 때만 하던 대화가 남는다 (use-router.md bfcacheId).
+export default function TalkClient(props: Props) {
+  const { bfcacheId } = useRouter();
+  return <TalkSession key={bfcacheId} {...props} />;
+}
+
+function TalkSession({
   chapterId,
   serverStt,
   chapterTitle,
