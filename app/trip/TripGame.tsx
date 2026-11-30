@@ -407,30 +407,34 @@ function Game() {
         })}
       </div>
 
-      {/* 위쪽: 뒤로, 장소, 전도 수첩 */}
-      <div className="absolute inset-x-0 top-0 z-[3000] flex items-center gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <Link href="/" prefetch aria-label="HOME으로 돌아가기" className={`flex size-12 items-center justify-center rounded-full bg-white/90 shadow-card ${FOCUS_RING}`}>
-          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M15 5l-7 7 7 7" />
+      {/* 위쪽: 홈, 장소, 전도 수첩. 375px 휴대폰에 한 줄로 들어가게, 좁으면 장소 이름이 줄어든다 */}
+      <div className="absolute inset-x-0 top-0 z-[3000] flex items-center gap-1.5 px-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        {/* 홈 버튼 (2026-11-30 관리자: 뒤로 화살표만으로는 홈으로 가는 줄 몰랐다) */}
+        <Link
+          href="/"
+          prefetch
+          aria-label="HOME으로 가기"
+          className={`flex min-h-12 shrink-0 items-center gap-1 rounded-full bg-white/90 px-3 text-base font-bold whitespace-nowrap text-brand-900 shadow-card ${FOCUS_RING}`}
+        >
+          <svg viewBox="0 0 24 24" className="size-6 text-brand-700" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3.5 11L12 4l8.5 7" />
+            <path d="M5.5 9.5V20h4.5v-5.5h4V20h4.5V9.5" />
           </svg>
+          홈
         </Link>
-        <span className="flex min-h-10 items-center gap-1.5 rounded-full bg-white/90 px-3 text-base font-bold whitespace-nowrap text-brand-900 shadow-card">
-          <svg viewBox="0 0 24 24" className="size-5 text-brand-700" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
-            <circle cx="12" cy="9.5" r="2.5" />
-          </svg>
-          {place.name}
+        <span className="flex min-h-10 min-w-0 items-center rounded-full bg-white/90 px-3 text-base font-bold text-brand-900 shadow-card">
+          <span className="truncate">{place.name}</span>
         </span>
         <span className="flex-1" />
         <button
           type="button"
           onClick={() => setNotebook(true)}
-          className={`flex min-h-12 items-center gap-1 rounded-full bg-white/90 px-3 text-[0.9rem] font-bold whitespace-nowrap text-gold-800 shadow-card ${FOCUS_RING}`}
+          className={`flex min-h-12 shrink-0 items-center gap-1 rounded-full bg-white/90 px-2.5 text-[0.9rem] font-bold whitespace-nowrap text-gold-800 shadow-card ${FOCUS_RING}`}
         >
           <svg viewBox="0 0 24 24" className="size-5" fill="#F59E0B" aria-hidden="true">
             <path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z" />
           </svg>
-          인도 {led.length} · 용기 {heaven?.courage ?? 0}
+          인도 {led.length}·용기 {heaven?.courage ?? 0}
         </button>
       </div>
 
