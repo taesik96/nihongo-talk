@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReviewCard, ReviewResult } from "@/app/api/speech/review/route";
 import JaRuby from "@/components/JaRuby";
 import SaveWordButton from "@/components/SaveWordButton";
+import { addRetry } from "@/lib/retry";
 import TripTalkScene from "@/components/trip/TripTalkScene";
 import { gain, josa, readHeaven, recordTripPresent, tripStepOf } from "@/lib/heaven";
 import { canRecord, fileNameFor, RecordError, startRecording, type RecordFailure } from "@/lib/recorder";
@@ -159,6 +160,10 @@ function PresentSession({ chapterId, topicLabel, items, serverStt, backHref, bac
       const data = (await postJson("/api/speech/review", { chapter_id: chapterId, transcript: text })) as ReviewResult;
       setResult(data);
       setPhase("result");
+      // 틀린 문장 다시 말하기 (2026-12-01): 고친 문장과 원고 문장을 모아 두고 다음 날 다시 말해 본다
+      void addRetry(
+        data.cards.map((card) => ({ ja: card.ja, ko: card.ko, display: card.view, said: card.said, source: "present" as const, from: `발표 · ${topicLabel}` })),
+      );
     } catch (error) {
       setPhase("result");
       setNotice(error instanceof Error ? error.message : "검수하지 못했어요. 다시 해 주세요.");

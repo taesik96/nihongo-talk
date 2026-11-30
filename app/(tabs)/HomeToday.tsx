@@ -3,10 +3,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useProgress, type ChapterProgress } from "@/lib/progress";
+import { useRetryDue } from "@/lib/retry";
 import { CARD, PRIMARY_BUTTON } from "@/lib/ui";
 
 // HOME "오늘은 이것만" (2026-12-01 관리자: 왕초보가 무엇부터 할지 고민하지 않게, 할 일 하나만).
 // 내 진도를 보고 다음에 할 챕터와 단계(배우기 → 말하기 → AI 대화) 하나를 고른다.
+//  0) 어제까지 고친 문장이 남아 있으면 다시 말하기(/retry)
 //  1) 하다 만 챕터가 있으면 그 챕터  2) 없으면 추천 순서(page.tsx)에서 아직 다 하지 않은 첫 챕터
 // 모두 했으면 MATE 자유 대화를 권한다. 진도를 읽기 전(로그인 전)에는 첫 챕터의 배우기.
 
@@ -46,6 +48,22 @@ function pick(chapters: TodayChapter[], progress: Record<string, ChapterProgress
 
 export default function HomeToday({ chapters }: { chapters: TodayChapter[] }) {
   const progress = useProgress();
+  const retryDue = useRetryDue();
+
+  // 어제까지 AI 대화·발표에서 고친 문장이 남아 있으면 그것부터 (2026-12-01 틀린 문장 다시 말하기)
+  if (retryDue) {
+    return (
+      <Frame>
+        <p className="text-xl font-bold">고친 문장 다시 말해 보기</p>
+        <p className="mt-1 text-base text-slate-600">
+          전에 AI 대화와 발표에서 고친 문장이 {retryDue}개 있어요. 듣고 다시 말해 봐요.
+        </p>
+        <Link href="/retry" prefetch className={`mt-4 w-full ${PRIMARY_BUTTON}`}>
+          다시 말하기 시작
+        </Link>
+      </Frame>
+    );
+  }
   if (chapters.length === 0) return null;
   const today = pick(chapters, progress);
 

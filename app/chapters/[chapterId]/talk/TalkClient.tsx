@@ -13,6 +13,7 @@ import type { JaDisplay } from "@/lib/ruby";
 import { SPEAK_PASS_RATIO, TALK_RECENT_MESSAGES, TALK_TURNS_BEFORE_FINISH } from "@/lib/settings";
 import { SPEECH_RATE_KEY, SPEECH_RATES, speakJa, stopSpeaking, useJapaneseVoice, useSpeaking, type SpeechRate } from "@/lib/speech";
 import { HELP_LINES } from "@/lib/survival";
+import { addRetry } from "@/lib/retry";
 import { canRecord, fileNameFor, RecordError, startRecording, type RecordFailure } from "@/lib/recorder";
 import { canRecognize, listenUntilStopped, type ListenFailure, type ListenLang } from "@/lib/speech-recognition";
 import TripTalkScene from "@/components/trip/TripTalkScene";
@@ -663,7 +664,20 @@ function TalkSession({
     }
     // 일본어로 말했는데 고칠 곳이 있으면 바로 보내지 않고 기다린다 (2026-11-29 관리자 요청).
     // 한국어를 일본어로 옮긴 말은 관리자 결정대로 바로 보낸다.
-    if (finished.kind === "say" && finished.correction && !korean) finished.delivery = "held";
+    if (finished.kind === "say" && finished.correction && !korean) {
+      finished.delivery = "held";
+      // 틀린 문장 다시 말하기 (2026-12-01): 고친 문장을 모아 두고 다음 날 다시 말해 본다
+      void addRetry([
+        {
+          ja: finished.correction.corrected,
+          ko: finished.ko ?? "",
+          display: finished.correctionDisplay,
+          said: clean,
+          source: "talk",
+          from: chapterTitle,
+        },
+      ]);
+    }
     setMessages((current) => current.map((m) => (m.id === id ? finished : m)));
     if (finished.kind === "ask" && finished.correction) {
       // 선생님 카드: 알려 준 말을 바로 따라 말하게 한다. 맞게 말하면 상대에게 보낸다.
