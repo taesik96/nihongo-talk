@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { avatarLayers, avatarStand, DEFAULT_LOOK, isDefaultLook, type AvatarLook } from "@/lib/avatar";
 import { josa, metNow, metWaitMs, recordTripIgnored, tripStepOf, useHeaven } from "@/lib/heaven";
 import { speakJa } from "@/lib/speech";
 import {
@@ -54,6 +55,9 @@ function rollPassBy(): boolean {
 }
 
 type Face = "front" | "side" | "back";
+/** 꾸민 캐릭터의 조각 수 (몸·머리·안경·모자) */
+const AVATAR_SLOTS = 4;
+
 type Mover = { x: number; y: number; tx: number; ty: number; wait: number; face: Face; flip: boolean; moving: boolean; phase: number };
 
 function subscribeNothing() {
@@ -110,6 +114,11 @@ function Game() {
   const stageRef = useRef<HTMLDivElement>(null);
   const spriteRefs = useRef(new Map<string, HTMLDivElement>());
   const imgRefs = useRef(new Map<string, HTMLImageElement>());
+  /** 옷가게에서 꾸민 모습이면 내 캐릭터를 조각(앞·뒤·옆)으로 겹쳐 그린다 (2026-12-01 관리자: 전도할 때도 꾸민 모습으로) */
+  const look: AvatarLook = heaven?.look ?? DEFAULT_LOOK;
+  const custom = !isDefaultLook(look);
+  const lookRef = useRef(look);
+  const meStackRef = useRef<HTMLSpanElement>(null);
   const input = useRef({ x: 0, y: 0 });
   const keys = useRef(new Set<string>());
   const player = useRef<Mover>({ x: 0, y: 0, tx: 0, ty: 0, wait: 0, face: "back", flip: false, moving: false, phase: 0 });
@@ -146,6 +155,13 @@ function Game() {
   useEffect(() => {
     metRef.current = heaven ? metNow(heaven) : [];
   }, [heaven]);
+
+  // 꾸민 모습이 바뀌면 다음 프레임에 조각을 다시 고른다. 세 방향 조각을 미리 받아 둔다
+  useEffect(() => {
+    lookRef.current = look;
+    if (meStackRef.current) meStackRef.current.dataset.key = "";
+    if (!isDefaultLook(look)) for (const f of ["front", "side", "back"] as Face[]) for (const src of avatarLayers(look, f)) new Image().src = src;
+  }, [look]);
 
   useEffect(() => {
     if (!banner) return;
@@ -316,6 +332,34 @@ function Game() {
       stage.style.transform = `translate3d(${-cam.current.x}px, ${-cam.current.y}px, 0)`;
 
       // ---- 그리기 ----
+      // 꾸민 내 캐릭터: 기본 캐릭터 그림과 같은 키(발끝~머리 끝)로 세우고 조각을 겹친다
+      const drawMe = (stack: HTMLSpanElement, m: Mover) => {
+        const el = spriteRefs.current.get("me");
+        if (!el) return;
+        const hh = heightAt(place, m.y) * s;
+        const bob = m.moving ? Math.abs(Math.sin(m.phase)) * hh * 0.035 : 0;
+        const tilt = m.moving ? Math.sin(m.phase) * 2.5 : 0;
+        el.style.transform = `translate3d(${m.x * s}px, ${m.y * s}px, 0)`;
+        el.style.zIndex = String(Math.round(m.y));
+        el.style.setProperty("--h", `${hh}px`);
+        const v = avatarStand(m.face);
+        const key = `${m.face}|${JSON.stringify(lookRef.current)}`;
+        if (stack.dataset.key !== key) {
+          stack.dataset.key = key;
+          const srcs = avatarLayers(lookRef.current, m.face);
+          stack.querySelectorAll("img").forEach((img, k) => {
+            if (srcs[k]) {
+              if (img.getAttribute("src") !== srcs[k]) img.src = srcs[k];
+              img.style.display = "";
+            } else img.style.display = "none";
+          });
+          stack.style.height = `calc(var(--h) * ${v.scale})`;
+          stack.style.aspectRatio = `${1 / v.ratio}`;
+          stack.style.bottom = `calc(var(--h) * ${-v.drop})`;
+          stack.style.transformOrigin = `${v.cx * 100}% ${v.bottom * 100}%`;
+        }
+        stack.style.transform = `translate(${-v.cx * 100}%, ${-bob}px) rotate(${tilt}deg) scaleX(${m.flip ? -1 : 1})`;
+      };
       const draw = (id: string, sprite: string, m: Mover, wide = false) => {
         const el = spriteRefs.current.get(id);
         const img = imgRefs.current.get(id);
@@ -333,7 +377,9 @@ function Game() {
         }
         img.style.transform = `translate(-50%, ${-bob}px) rotate(${tilt}deg) scaleX(${m.flip ? -1 : 1})`;
       };
-      draw("me", "me", me);
+      const stack = meStackRef.current;
+      if (stack) drawMe(stack, me);
+      else draw("me", "me", me);
       for (const person of people) {
         const m = movers.current.get(person.id);
         if (m) draw(person.id, person.sprite, m, person.wide);
@@ -443,19 +489,29 @@ function Game() {
             >
               {/* 발밑 그림자 */}
               <span className="absolute -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[#5b3b3b]/25 blur-[2px]" style={{ width: "calc(var(--h) * 0.42)", height: "calc(var(--h) * 0.09)" }} />
-              {/* eslint-disable-next-line @next/next/no-img-element -- 움직이는 그림이라 src를 직접 바꾼다 */}
-              <img
-                ref={(el) => {
-                  if (el) imgRefs.current.set(p.id, el);
-                  else imgRefs.current.delete(p.id);
-                }}
-                alt={isMe ? "나" : p.name}
-                draggable={false}
-                className="absolute bottom-0 left-0 max-w-none origin-bottom"
-                style={{ height: "var(--h)" }}
-              />
+              {isMe && custom ? (
+                // 꾸민 모습: 조각 4장을 겹친다 (src와 크기는 움직임 계산에서 정한다)
+                <span ref={meStackRef} role="img" aria-label="나" className="absolute left-0 block">
+                  {Array.from({ length: AVATAR_SLOTS }, (_, k) => (
+                    // eslint-disable-next-line @next/next/no-img-element -- 움직이는 그림이라 src를 직접 바꾼다
+                    <img key={k} alt="" draggable={false} className="absolute inset-0 size-full" style={{ display: "none" }} />
+                  ))}
+                </span>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element -- 움직이는 그림이라 src를 직접 바꾼다
+                <img
+                  ref={(el) => {
+                    if (el) imgRefs.current.set(p.id, el);
+                    else imgRefs.current.delete(p.id);
+                  }}
+                  alt={isMe ? "나" : p.name}
+                  draggable={false}
+                  className="absolute bottom-0 left-0 max-w-none origin-bottom"
+                  style={{ height: "var(--h)" }}
+                />
+              )}
               {/* 머리 위 표시 */}
-              <div className="absolute left-0 flex -translate-x-1/2 flex-col items-center gap-0.5" style={{ bottom: "calc(var(--h) + 6px)" }}>
+              <div className="absolute left-0 flex -translate-x-1/2 flex-col items-center gap-0.5" style={{ bottom: isMe && custom && look.hat ? "calc(var(--h) * 1.12 + 6px)" : "calc(var(--h) + 6px)" }}>
                 {isMe ? (
                   <span className="rounded-full bg-brand-700 px-2 text-sm font-bold text-white shadow-card">나</span>
                 ) : near ? (

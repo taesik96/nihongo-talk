@@ -223,7 +223,7 @@ export default function AvatarShop({ state }: { state: HeavenState }) {
               ({kanaToKorean(trying.reading)} · {trying.name})
             </>
           ) : (
-            "HOME 땅에서 이 모습으로 걸어요. 전도 거리에서는 아직 기본 모습이에요."
+            "HOME 땅과 전도 거리에서 이 모습으로 걸어요."
           ))}
       </p>
     </div>

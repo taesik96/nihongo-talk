@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import AvatarFigure from "@/components/heaven/AvatarFigure";
-import { AVATAR_SIZE, isDefaultLook } from "@/lib/avatar";
+import { avatarStand, isDefaultLook, type AvatarView } from "@/lib/avatar";
 import { spriteRatio } from "@/lib/game-sprites";
 import { cellFree, HOUSE_CELLS, ITEMS, landSizeOf, LANDS, stageForLevel, levelFromXp, type HeavenState } from "@/lib/heaven";
 import { FOCUS_RING } from "@/lib/ui";
@@ -84,6 +84,25 @@ export default function HeavenLand({
     };
   };
   const zOf = (x: number, y: number) => 100 + (y + 10) * 30 + (x + 10);
+  /** 꾸민 캐릭터: 기본 캐릭터 그림(키 0.78칸 폭의 me-front)과 같은 키로, 발끝을 칸에 맞춰 세운다 (모자는 위로 더 나온다) */
+  const standAvatar = (view: AvatarView, x: number, y: number, z: number, flip: boolean) => {
+    const v = avatarStand(view);
+    const figH = 0.78 * tw * spriteRatio("trip/me-front");
+    const h = figH * v.scale;
+    const w = h / v.ratio;
+    const footY = cellTop(y) + th * 0.78;
+    return {
+      style: {
+        left: `${cellLeft(x) + tw / 2 - w * v.cx}cqw`,
+        top: `${footY - h * v.bottom}cqw`,
+        width: `${w}cqw`,
+        height: `${h}cqw`,
+        zIndex: z,
+        transformOrigin: `${v.cx * 100}% ${v.bottom * 100}%`,
+        transform: flip ? "scaleX(-1)" : undefined,
+      },
+    };
+  };
 
   const cells: { x: number; y: number }[] = [];
   for (let y = -half; y < half; y++) for (let x = -half; x < half; x++) cells.push({ x, y });
@@ -198,7 +217,7 @@ export default function HeavenLand({
           );
         })}
 
-        {/* 내 캐릭터와 펫 (꾸미기 중에는 서 있다). 옷가게에서 꾸민 모습이면 그 모습(앞모습)으로 걷는다 */}
+        {/* 내 캐릭터와 펫 (꾸미기 중에는 서 있다). 옷가게에서 꾸민 모습이면 그 모습으로 걷는다 (앞·뒤·옆 조각) */}
         {isDefaultLook(state.look) ? (
           <img
             src={`/game/trip/me-${walkers.me.face}.webp`}
@@ -209,12 +228,9 @@ export default function HeavenLand({
         ) : (
           <span
             className={`absolute transition-[left,top] duration-[1600ms] ease-linear ${walkers.me.moving ? "land-hop" : ""}`}
-            {...stand("avatar", walkers.me.x, walkers.me.y, 0.82, zOf(walkers.me.x, walkers.me.y) + 1, {
-              flip: walkers.me.flip,
-              ratio: AVATAR_SIZE.height / AVATAR_SIZE.width,
-            })}
+            {...standAvatar(walkers.me.face, walkers.me.x, walkers.me.y, zOf(walkers.me.x, walkers.me.y) + 1, walkers.me.flip)}
           >
-            <AvatarFigure look={state.look} className="w-full" label="나" />
+            <AvatarFigure look={state.look} view={walkers.me.face} className="w-full" label="나" />
           </span>
         )}
         {state.pet && (

@@ -1,0 +1,314 @@
+// 전도 거리에서 걷는 꾸민 캐릭터의 뒷모습·옆모습 조각 (2026-12-01 관리자: 전도할 때도 꾸민 모습으로).
+// v7-gen.mjs가 그린 그림에서 몸·옷(맨머리 그대로), 머리카락(머리 색마다 한 장), 모자, 안경(옆모습만)을 떼어
+// public/game/avatar/{back,side}/에 앞모습(v6)과 같은 이름으로 넣는다. 앱은 몸 → 머리 → 안경 → 모자 순서로 겹친다.
+// 위치 정보(그림 크기, 기본 모습의 머리 끝·가운데)는 lib/avatar-views.ts에 적는다 (손으로 고치지 않는다).
+// 사용 (프로젝트 폴더에서): node scripts/avatar/v7-layers.cjs   (먼저 v7-gen.mjs, 앞모습은 v6-layers.cjs)
+const sharp = require("sharp");
+const { mkdirSync, writeFileSync, readFileSync } = require("node:fs");
+
+const ROOT = process.cwd().split("\\").join("/");
+const D = `${ROOT}/art/avatar/work`;
+const PUB = `${ROOT}/public/game/avatar`;
+const W = 1024, H = 1024;
+const SCALE = 0.55; // 앞모습 조각과 같은 비율
+
+const COLORS = { natural: null, black: [58, 50, 50], choco: [104, 68, 48], auburn: [170, 88, 52], honey: [214, 170, 104], gray: [196, 192, 190] };
+const BODIES = ["cardigan", "dress", "basic", "blouse", "navy", "knit"];
+const HAIRS = ["long", "bob", "ponytail", "bun", "ccurl", "short"];
+const HATS = ["beret", "straw", "knit"];
+
+const load = async (n) => sharp(`${D}/${n}.png`).ensureAlpha().raw().toBuffer();
+const lum = (b, i) => (0.299 * b[i] + 0.587 * b[i + 1] + 0.114 * b[i + 2]) / 255;
+const diffAt = (a, b, i) => (b[i + 3] < 100 ? 999 : Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]));
+const skinLike = (b, i) => b[i] > 185 && b[i] - b[i + 2] > 30 && b[i] - b[i + 2] < 120 && b[i + 1] > 130;
+const chroma = (b, i) => { const s = b[i] + b[i + 1] + b[i + 2] + 1; return [b[i] / s, b[i + 1] / s]; };
+
+/** 머리카락 색 배우기: 머리 위쪽(맨머리 그림과 다른 곳)의 색. 밝은 윤기·그늘까지 머리카락으로 보려고 색(비율)과 밝기 범위로 본다 */
+function hairModel(img, bald) {
+  let top = H;
+  for (let y = 0; y < 400 && top === H; y++) for (let x = 0; x < W; x++) if (img[(y * W + x) * 4 + 3] > 200) { top = y; break; }
+  const ch = [], ls = [];
+  for (let y = top + 12; y < top + 90; y++) for (let x = 380; x < 650; x++) {
+    const i = (y * W + x) * 4;
+    if (img[i + 3] < 200 || diffAt(img, bald, i) < 60) continue;
+    ch.push(chroma(img, i));
+    ls.push(lum(img, i));
+  }
+  // 머리끈(밝은 크림색) 같은 다른 색이 섞여도 흔들리지 않게, 가운데 색에서 먼 것은 빼고 잰다 (포니테일 그림의 베이지 옷이 머리카락으로 잡혔었다)
+  const med = (k) => ch.map((c) => c[k]).sort((a, b) => a - b)[Math.floor(ch.length / 2)];
+  const c0 = [med(0), med(1)];
+  const near = ch.map((c, k) => [c, ls[k]]).filter(([c]) => Math.hypot(c[0] - c0[0], c[1] - c0[1]) < 0.05);
+  const mr = near.reduce((s, [c]) => s + c[0], 0) / near.length, mg = near.reduce((s, [c]) => s + c[1], 0) / near.length;
+  const spread = Math.sqrt(near.reduce((s, [c]) => s + (c[0] - mr) ** 2 + (c[1] - mg) ** 2, 0) / near.length);
+  const nl = near.map(([, l]) => l).sort((a, b) => a - b);
+  return { mr, mg, spread, lo: nl[Math.floor(nl.length * 0.02)] - 0.08, hi: Math.min(0.62, nl[Math.floor(nl.length * 0.95)] + 0.05) };
+}
+const hairLike = (b, i, m) => {
+  const [r, g] = chroma(b, i), l = lum(b, i);
+  if (l < 0.22 && r > g) return true; // 아주 어두운 그늘
+  return Math.hypot(r - m.mr, g - m.mg) < Math.max(0.03, m.spread * 2.5) && l > m.lo && l < m.hi;
+};
+
+/** 덩어리 나누기 (8방향). 각 픽셀의 덩어리 번호와 덩어리 크기 */
+function components(mask) {
+  const label = new Int32Array(W * H), sizes = [0];
+  for (let p0 = 0; p0 < W * H; p0++) {
+    if (!mask[p0] || label[p0]) continue;
+    const id = sizes.length, comp = [p0];
+    label[p0] = id;
+    for (let k = 0; k < comp.length; k++) {
+      const p = comp[k], x = p % W;
+      for (const q of [p - 1, p + 1, p - W, p + W, p - W - 1, p - W + 1, p + W - 1, p + W + 1]) {
+        if (q < 0 || q >= W * H || label[q] || !mask[q] || Math.abs((q % W) - x) > 1) continue;
+        label[q] = id;
+        comp.push(q);
+      }
+    }
+    sizes.push(comp.length);
+  }
+  return { label, sizes };
+}
+
+/** 작은 구멍 메우기: 이웃 8칸 중 5칸 이상이 조각이면 조각으로 (몇 번 되풀이) */
+function close(mask, img, rounds = 3) {
+  for (let r = 0; r < rounds; r++) {
+    const add = [];
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const p = y * W + x;
+      if (mask[p] || img[p * 4 + 3] < 100) continue;
+      let n = 0;
+      for (const q of [p - 1, p + 1, p - W, p + W, p - W - 1, p - W + 1, p + W - 1, p + W + 1]) n += mask[q];
+      if (n >= 5) add.push(p);
+    }
+    for (const p of add) mask[p] = 1;
+  }
+}
+
+/** 머리카락: 맨머리 그림과 다르고 갈색인 픽셀 중 머리 위쪽에서 이어진 큰 덩어리 */
+function hairMask(img, bald) {
+  const model = hairModel(img, bald);
+  const cand = new Uint8Array(W * H);
+  for (let y = 0; y < 760; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (img[i + 3] < 100 || diffAt(img, bald, i) < 60 || !hairLike(img, i, model)) continue;
+    cand[y * W + x] = 1;
+  }
+  const { label, sizes } = components(cand);
+  // 머리 위쪽(맨머리 정수리 근처 y < 260)에 닿은 덩어리 중 큰 것만
+  const top = new Set();
+  for (let y = 0; y < 260; y++) for (let x = 0; x < W; x++) { const l = label[y * W + x]; if (l && sizes[l] > 1500) top.add(l); }
+  const mask = new Uint8Array(W * H);
+  for (let p = 0; p < W * H; p++) if (top.has(label[p])) mask[p] = 1;
+  close(mask, img);
+  // 머리카락 결 사이의 밝은 윤기가 빠져 흰 점·줄로 보였다: 가로나 세로로 8px 안에서 양쪽이 머리카락이면 머리카락
+  const gap = 8, add = [];
+  for (let y = gap; y < H - gap; y++) for (let x = gap; x < W - gap; x++) {
+    const p = y * W + x;
+    if (mask[p] || img[p * 4 + 3] < 100 || skinLike(img, p * 4)) continue;
+    let l = 0, r = 0, u = 0, d = 0;
+    for (let k = 1; k <= gap; k++) { l ||= mask[p - k]; r ||= mask[p + k]; u ||= mask[p - k * W]; d ||= mask[p + k * W]; }
+    if ((l && r) || (u && d)) add.push(p);
+  }
+  for (const p of add) mask[p] = 1;
+  return mask;
+}
+
+/**
+ * 맨머리가 삐져나오지 않게: 이 머리 그림의 머리통이 맨머리보다 작거나 아래에 그려졌으면(옆모습 긴 머리·올림머리)
+ * 맨머리 피부가 머리카락 밖으로 보인다. 그 자리를 옆 머리카락 색으로 채워 머리카락 조각에 넣는다.
+ * 얼굴·귀·목처럼 이 그림에서도 피부인 곳과, 옆모습의 눈 높이 아래는 건드리지 않는다.
+ */
+function coverScalp(img, bald, mask, view) {
+  const out = Buffer.from(img);
+  const maxY = view === "back" ? 395 : 235;
+  const todo = new Uint8Array(W * H);
+  for (let y = 0; y < maxY; y++) for (let x = 0; x < W; x++) {
+    const p = y * W + x, i = p * 4;
+    if (mask[p] || bald[i + 3] < 100 || !skinLike(bald, i)) continue;
+    if (img[i + 3] > 100 && skinLike(img, i)) continue;
+    todo[p] = 1;
+  }
+  for (let round = 0; round < 60; round++) {
+    const add = [];
+    for (let p = 0; p < W * H; p++) {
+      if (!todo[p]) continue;
+      let n = 0, r = 0, g = 0, b = 0;
+      for (const q of [p - 1, p + 1, p - W, p + W]) if (q >= 0 && q < W * H && mask[q]) { n++; r += out[q * 4]; g += out[q * 4 + 1]; b += out[q * 4 + 2]; }
+      if (n) add.push([p, r / n, g / n, b / n]);
+    }
+    if (!add.length) break;
+    for (const [p, r, g, b] of add) {
+      out[p * 4] = r; out[p * 4 + 1] = g; out[p * 4 + 2] = b; out[p * 4 + 3] = 255;
+      mask[p] = 1; todo[p] = 0;
+    }
+  }
+  return out;
+}
+
+function recolor(img, mask, color) {
+  const ls = [];
+  for (let p = 0; p < W * H; p++) if (mask[p]) ls.push(lum(img, p * 4));
+  ls.sort((a, b) => a - b);
+  const mean = ls[Math.floor(ls.length / 2)];
+  const out = Buffer.alloc(W * H * 4, 0);
+  for (let p = 0; p < W * H; p++) {
+    if (!mask[p]) continue;
+    const i = p * 4;
+    let [r, g, b] = [img[i], img[i + 1], img[i + 2]];
+    if (color) {
+      const t = Math.min(1.2, (lum(img, i) / mean) * 0.7);
+      [r, g, b] = color.map((c) => Math.max(0, Math.min(255, Math.round(c * t))));
+    }
+    out[i] = r; out[i + 1] = g; out[i + 2] = b; out[i + 3] = img[i + 3];
+  }
+  return out;
+}
+
+/** 모자: 긴 머리 그림과 다르고 머리카락이 아닌 픽셀 중 큰 덩어리 (위쪽만) */
+function hatLayer(img, base, model) {
+  const cand = new Uint8Array(W * H);
+  for (let y = 0; y < 400; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (img[i + 3] < 100 || diffAt(img, base, i) < 70) continue;
+    if (hairLike(img, i, model)) continue; // 머리카락 (와인색 베레모는 색 비율이 달라 남는다)
+    // 모자 챙 아래 그늘진 어두운 갈색 머리카락
+    const [r, g] = chroma(img, i);
+    if (lum(img, i) < 0.35 && Math.hypot(r - model.mr, g - model.mg) < 0.08) continue;
+    // 피부(귀·얼굴)는 원래 그림에서도 피부였던 곳만 뺀다 (분홍 털모자 아랫단이 피부로 빠졌었다)
+    if (skinLike(img, i) && skinLike(base, i)) continue;
+    cand[y * W + x] = 1;
+  }
+  const { label, sizes } = components(cand);
+  const biggest = Math.max(...sizes);
+  const mask = new Uint8Array(W * H);
+  for (let p = 0; p < W * H; p++) if (label[p] && sizes[label[p]] > biggest * 0.15) mask[p] = 1;
+  close(mask, img, 4);
+  // 줄마다 모자 왼쪽~오른쪽 사이에서 위아래가 모자에 막힌 곳은 메운다 (모자 무늬 속 갈색)
+  const out = Buffer.alloc(W * H * 4, 0);
+  for (let y = 0; y < 400; y++) {
+    let l = -1, r = -1;
+    for (let x = 0; x < W; x++) if (mask[y * W + x]) { if (l < 0) l = x; r = x; }
+    for (let x = l; l >= 0 && x <= r; x++) {
+      let fill = mask[y * W + x];
+      if (!fill) {
+        let up = false, down = false;
+        for (let k = 1; k < 30 && !up; k++) if (y - k >= 0 && mask[(y - k) * W + x]) up = true;
+        for (let k = 1; k < 30 && !down; k++) if (mask[(y + k) * W + x]) down = true;
+        fill = up && down;
+      }
+      if (!fill) continue;
+      const i = (y * W + x) * 4;
+      for (let c = 0; c < 4; c++) out[i + c] = img[i + c];
+    }
+  }
+  return out;
+}
+
+/** 안경(옆모습): 맨머리 그림과 다른 얼굴 근처 픽셀 중 피부가 아닌 큰 덩어리 */
+function glassesLayer(img, bald) {
+  const cand = new Uint8Array(W * H);
+  for (let y = 140; y < 420; y++) for (let x = 300; x < 700; x++) {
+    const i = (y * W + x) * 4;
+    if (img[i + 3] < 100 || diffAt(img, bald, i) < 50 || skinLike(img, i)) continue;
+    cand[y * W + x] = 1;
+  }
+  const { label, sizes } = components(cand);
+  const biggest = Math.max(...sizes);
+  const out = Buffer.alloc(W * H * 4, 0);
+  for (let p = 0; p < W * H; p++) {
+    if (!label[p] || sizes[label[p]] < biggest * 0.2) continue;
+    for (let c = 0; c < 4; c++) out[p * 4 + c] = img[p * 4 + c];
+  }
+  return out;
+}
+
+function bbox(buf, w = W, h = H) {
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (buf[(y * w + x) * 4 + 3] > 8) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  return { x0, y0, x1, y1 };
+}
+const raw = (buf) => ({ input: buf, raw: { width: W, height: H, channels: 4 } });
+const compose = async (layers) =>
+  sharp(await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers.map(raw)).png().toBuffer()).raw().toBuffer();
+
+/** 기본 모습(가디건 + 긴 머리, 모자 없음)이 상자 안 어디에 있는지 (비율) */
+const figureIn = (fig, box) => ({
+  top: +((fig.y0 - box.top) / box.height).toFixed(4),
+  bottom: +((fig.y1 - box.top) / box.height).toFixed(4),
+  cx: +(((fig.x0 + fig.x1) / 2 - box.left) / box.width).toFixed(4),
+});
+
+(async () => {
+  const views = {};
+  for (const view of ["back", "side"]) {
+    mkdirSync(`${PUB}/${view}`, { recursive: true });
+    const bald = await load(`v7-${view}-bald`);
+    const layers = {};
+    for (const id of BODIES) layers[`body-${id}`] = id === "cardigan" ? bald : await load(`v7-${view}-body-${id}`);
+    for (const hid of HAIRS) {
+      const drawn = await load(`v7-${view}-hair-${hid}`);
+      const mask = hairMask(drawn, bald);
+      const img = coverScalp(drawn, bald, mask, view);
+      for (const [cid, color] of Object.entries(COLORS)) layers[`hair-${hid}-${cid}`] = recolor(img, mask, color);
+    }
+    const longHair = await load(`v7-${view}-hair-long`);
+    const longModel = hairModel(longHair, bald);
+    for (const id of HATS) layers[`hat-${id}`] = hatLayer(await load(`v7-${view}-hat-${id}`), longHair, longModel);
+    if (view === "side") layers["acc-glasses"] = glassesLayer(await load("v7-side-glasses"), bald);
+
+    let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    for (const buf of Object.values(layers)) {
+      const b = bbox(buf);
+      x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1);
+    }
+    x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(W - 1, x1 + 4); y1 = Math.min(H - 1, y1 + 4);
+    const box = { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
+    const outW = Math.round(box.width * SCALE), outH = Math.round(box.height * SCALE);
+    for (const [name, buf] of Object.entries(layers)) {
+      await sharp(buf, { raw: { width: W, height: H, channels: 4 } }).extract(box).resize(outW, outH).webp({ quality: 86, alphaQuality: 90 }).toFile(`${PUB}/${view}/${name}.webp`);
+    }
+    const fig = bbox(await compose([layers["body-cardigan"], layers["hair-long-natural"]]));
+    views[view] = { width: outW, height: outH, ...figureIn(fig, box) };
+    console.log(view, "layers", Object.keys(layers).length, "box", box, "out", outW, outH);
+
+    // 확인용 조합 사진
+    const LOOKS = [
+      ["long", "natural", "cardigan", null, false], ["ccurl", "natural", "blouse", null, false], ["short", "black", "navy", null, true], ["bob", "honey", "knit", "beret", false],
+      ["long", "auburn", "dress", "straw", false], ["ponytail", "choco", "basic", "knit", true], ["ccurl", "gray", "navy", "straw", true], ["short", "natural", "knit", "knit", false],
+      ["bob", "natural", "blouse", "straw", false], ["ponytail", "natural", "cardigan", "beret", false], ["long", "black", "knit", "beret", true], ["bun", "gray", "navy", null, true],
+    ];
+    const t = 300, tiles = [];
+    for (const [h, c, b, hat, g] of LOOKS) {
+      const ls = [layers[`body-${b}`], layers[`hair-${h}-${c}`]];
+      if (g && layers["acc-glasses"]) ls.push(layers["acc-glasses"]);
+      if (hat && h !== "bun") ls.push(layers[`hat-${hat}`]);
+      const png = await sharp(await compose(ls), { raw: { width: W, height: H, channels: 4 } }).extract(box).png().toBuffer();
+      tiles.push(await sharp(png).flatten({ background: "#fff7e6" }).resize(t, t, { fit: "contain", background: "#fff7e6" }).png().toBuffer());
+    }
+    await sharp({ create: { width: t * 6, height: t * 2, channels: 3, background: "#fff7e6" } })
+      .composite(tiles.map((input, i) => ({ input, left: (i % 6) * t, top: Math.floor(i / 6) * t })))
+      .jpeg({ quality: 90 })
+      .toFile(`${D}/looks7-${view}.jpg`);
+  }
+
+  // 앞모습도 같은 정보를 적는다 (v6-layers.cjs가 만든 조각)
+  const front = JSON.parse(readFileSync(`${D}/v6-box.json`, "utf8"));
+  const fb = await sharp(`${PUB}/body-cardigan.webp`).ensureAlpha().raw().toBuffer();
+  const fh = await sharp(`${PUB}/hair-long-natural.webp`).ensureAlpha().raw().toBuffer();
+  const fw = front.outW, fhh = front.outH;
+  const merged = Buffer.alloc(fw * fhh * 4, 0);
+  for (let i = 0; i < merged.length; i += 4) merged[i + 3] = Math.max(fb[i + 3], fh[i + 3]);
+  const f = bbox(merged, fw, fhh);
+  views.front = { width: fw, height: fhh, ...figureIn(f, { left: 0, top: 0, width: fw, height: fhh }) };
+
+  writeFileSync(
+    `${ROOT}/lib/avatar-views.ts`,
+    `// scripts/avatar/v7-layers.cjs가 만든다. 손으로 고치지 않는다.\n` +
+      `// 방향마다 조각 그림 크기와, 그 안에서 기본 모습(가디건·긴 머리)의 머리 끝(top)·발끝(bottom)·가운데(cx) 비율.\n` +
+      `export type AvatarView = "front" | "back" | "side";\n\n` +
+      `export const AVATAR_VIEWS: Record<AvatarView, { width: number; height: number; top: number; bottom: number; cx: number }> = ${JSON.stringify(views, null, 2)};\n`,
+  );
+  console.log(views);
+})();

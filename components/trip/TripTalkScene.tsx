@@ -1,3 +1,8 @@
+"use client";
+
+import AvatarFigure from "@/components/heaven/AvatarFigure";
+import { avatarStand, isDefaultLook } from "@/lib/avatar";
+import { useHeaven } from "@/lib/heaven";
 import { findTripPlace, type TripPerson } from "@/lib/trip";
 
 // 전도 여행에서 말을 걸었을 때 대화 화면 위쪽 장면 (2026-11-30 예시 화면 2번).
@@ -5,6 +10,8 @@ import { findTripPlace, type TripPerson } from "@/lib/trip";
 /* eslint-disable @next/next/no-img-element -- 장면 그림은 겹쳐서 크기를 직접 맞춘다 */
 export default function TripTalkScene({ person, compact = false, note }: { person: TripPerson; compact?: boolean; note?: string }) {
   const place = findTripPlace(person.place);
+  const look = useHeaven()?.look;
+  const back = avatarStand("back");
   return (
     <div
       className={`relative -mx-4 overflow-hidden bg-[#bc9e9b] ${compact ? "h-[clamp(150px,22vh,200px)]" : "h-[clamp(200px,32vh,280px)]"}`}
@@ -26,7 +33,22 @@ export default function TripTalkScene({ person, compact = false, note }: { perso
         </span>
       </div>
       {/* 나 (뒷모습, 화면 앞쪽이라 크고 아래가 잘린다) */}
-      <img src="/game/trip/me-back.webp" alt="" className="absolute -bottom-[30%] left-[24%] h-[118%] w-auto max-w-none -translate-x-1/2" />
+      {look && !isDefaultLook(look) ? (
+        // 옷가게에서 꾸민 모습 (기본 그림과 같은 키: 머리 끝~발끝이 장면 높이의 118%)
+        <AvatarFigure
+          look={look}
+          view="back"
+          className="absolute"
+          style={{
+            left: "24%",
+            height: `${118 * back.scale}%`,
+            bottom: `${-30 - 118 * back.drop}%`,
+            transform: `translateX(${-back.cx * 100}%)`,
+          }}
+        />
+      ) : (
+        <img src="/game/trip/me-back.webp" alt="" className="absolute -bottom-[30%] left-[24%] h-[118%] w-auto max-w-none -translate-x-1/2" />
+      )}
       {note && (
         <span className="absolute bottom-2 left-2 rounded-full bg-[#fffbeb]/95 px-3 py-1 text-[0.8rem] font-bold whitespace-nowrap text-[#92400e] shadow-card">
           {note}

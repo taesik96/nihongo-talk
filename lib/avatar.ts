@@ -1,7 +1,11 @@
+import { AVATAR_VIEWS, type AvatarView } from "./avatar-views";
 import type { RubySegment } from "./ruby";
 
+export type { AvatarView };
+
 // 내 캐릭터 꾸미기 (2026-12-01 관리자: 머리·옷·모자 따로 섞기).
-// 그림은 scripts/avatar/v6-layers.cjs가 만든 같은 크기의 투명 조각(public/game/avatar/)이고, 몸 → 머리 → 안경 → 모자 순서로 겹친다.
+// 그림은 scripts/avatar/v6-layers.cjs(앞모습)·v7-layers.cjs(뒷모습·옆모습, 전도 거리에서 걸을 때)가 만든 같은 크기의 투명 조각(public/game/avatar/)이고,
+// 몸 → 머리 → 안경 → 모자 순서로 겹친다.
 // 바꿀 때 AI를 부르지 않는다. 사면 일본어 이름이 단어장에 들어간다 (천국의 집 물건과 같다).
 
 export type AvatarKind = "hair" | "color" | "body" | "glasses" | "hat";
@@ -263,12 +267,23 @@ export function isDefaultLook(look: AvatarLook): boolean {
   );
 }
 
-/** 조각 그림 크기 (v6-layers.cjs가 모든 조각을 같은 크기로 자른다) */
-export const AVATAR_SIZE = { width: 284, height: 536 };
+/** 앞모습 조각 그림 크기 (v6-layers.cjs가 모든 조각을 같은 크기로 자른다) */
+export const AVATAR_SIZE = { width: AVATAR_VIEWS.front.width, height: AVATAR_VIEWS.front.height };
 
-/** 겹칠 그림 주소들 (아래부터) */
-export function avatarLayers(look: AvatarLook): string[] {
-  const base = "/game/avatar";
+/**
+ * 조각 상자를 땅에 세우는 비율. 기본 모습(긴 머리)의 머리 끝~발끝 높이를 1로 볼 때
+ * 상자 높이(scale), 발끝 아래 여백(drop), 몸 가운데의 가로 자리(cx, 상자 폭 비율), 세로/가로(ratio).
+ * 모자를 쓰면 상자 위 여백에 그려진다. 전도 거리의 기본 캐릭터 그림(me-*.webp)과 키를 맞출 때 쓴다.
+ */
+export function avatarStand(view: AvatarView) {
+  const v = AVATAR_VIEWS[view];
+  const fig = v.bottom - v.top;
+  return { scale: 1 / fig, drop: (1 - v.bottom) / fig, bottom: v.bottom, cx: v.cx, ratio: v.height / v.width };
+}
+
+/** 겹칠 그림 주소들 (아래부터). 안경은 뒷모습에서 보이지 않는다 */
+export function avatarLayers(look: AvatarLook, view: AvatarView = "front"): string[] {
+  const base = view === "front" ? "/game/avatar" : `/game/avatar/${view}`;
   const hatFile: Record<string, string> = {
     beret: "hat-beret",
     knithat: "hat-knit",
@@ -278,7 +293,7 @@ export function avatarLayers(look: AvatarLook): string[] {
     `${base}/body-${look.body}.webp`,
     `${base}/hair-${look.hair}-${look.color}.webp`,
   ];
-  if (look.glasses) layers.push(`${base}/acc-glasses.webp`);
+  if (look.glasses && view !== "back") layers.push(`${base}/acc-glasses.webp`);
   if (look.hat && hatFits(look.hair) && hatFile[look.hat])
     layers.push(`${base}/${hatFile[look.hat]}.webp`);
   return layers;
