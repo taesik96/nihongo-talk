@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { getItem } from "@/lib/content";
 import { rubyFromReading } from "@/lib/furigana";
 import { HELP_LINES } from "@/lib/survival";
@@ -65,8 +66,7 @@ async function load(): Promise<FieldSection[]> {
   return sections;
 }
 
-export default async function FieldCardsPage() {
-  const sections = await load();
+export default function FieldCardsPage() {
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 pt-4 pb-8">
       <Link href="/trip" prefetch className={BACK_LINK}>
@@ -78,7 +78,14 @@ export default async function FieldCardsPage() {
       <Link href="/trip/quiz" prefetch className={`mt-4 ${SECONDARY_BUTTON}`}>
         거절 표현 듣기 퀴즈
       </Link>
-      <FieldCards sections={sections} />
+      {/* 카드와 후리가나를 읽는 부분은 Suspense 안에 (배포 빌드의 미리 만들기) */}
+      <Suspense fallback={<p className="mt-10 text-center text-base text-slate-600">불러오는 중…</p>}>
+        <Cards />
+      </Suspense>
     </main>
   );
+}
+
+async function Cards() {
+  return <FieldCards sections={await load()} />;
 }

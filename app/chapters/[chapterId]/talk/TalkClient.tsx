@@ -54,6 +54,11 @@ type Correction = { corrected: string; reason_ko: string };
 
 type AiMessage = { id: number; role: "ai"; reply: AiReply; display: AiDisplay };
 
+/** 지금 시각 (이벤트 처리에서만 부른다) */
+function nowMs(): number {
+  return Date.now();
+}
+
 type UserMessage = {
   id: number;
   role: "user";
@@ -74,6 +79,8 @@ type UserMessage = {
   status: "checking" | "done" | "failed";
   /** 고친 문장 따라 말하기 결과 */
   practice: { ratio: number } | null;
+  /** 내 목소리 다시 듣기 (2026-12-01): 녹음해서 보낸 말이면 이 화면에만 있는 소리 주소. 저장하지 않는다 */
+  voiceUrl?: string;
   /**
    * say: 상대에게 한 말 / ask: "~는 일본어로 뭐야?" 같은 한국어 질문 (2026-11-29 관리자 결정).
    * ask는 상대에게 보내지 않고 선생님 카드로 일본어를 알려 준다. AI에게 보내는 대화 기록에서도 뺀다.
@@ -458,6 +465,21 @@ function TalkSession({
   const captureRef = useRef<{ stop: () => void; cancel: () => void } | null>(null);
   /** [다시]를 눌렀다: 취소한 뒤 바로 다시 듣는다 */
   const restartRef = useRef(false);
+  /** 방금 녹음한 내 목소리 (다음에 만드는 내 말풍선에 붙인다). 화면을 떠나면 모두 버린다 */
+  const lastVoiceRef = useRef<{ url: string; at: number } | null>(null);
+  const voiceUrlsRef = useRef<string[]>([]);
+  useEffect(() => {
+    const urls = voiceUrlsRef.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+    };
+  }, []);
+  /** 20초 안에 녹음한 목소리가 있으면 꺼내 준다 (한 번만) */
+  function takeVoice(): string | undefined {
+    const voice = lastVoiceRef.current;
+    lastVoiceRef.current = null;
+    return voice && nowMs() - voice.at < 20_000 ? voice.url : undefined;
+  }
   const bottomRef = useRef<HTMLDivElement>(null);
   /** 대화 기억: 화면을 떠날 때 보낼 최신 대화와, 지난번 보낸 내 말 수 */
   const messagesRef = useRef<Message[]>([]);
@@ -605,6 +627,7 @@ function TalkSession({
         practice: null,
         kind: "say",
         delivery: "sent",
+        voiceUrl: takeVoice(),
       },
     ]);
     resetInput();
@@ -638,6 +661,7 @@ function TalkSession({
       practice: null,
       kind: "say",
       delivery: "sent",
+      voiceUrl: korean ? undefined : takeVoice(),
     };
     setMessages([...history, pending]);
     resetInput();
@@ -774,6 +798,10 @@ function TalkSession({
         setMic("idle");
         return null;
       }
+      // 내 목소리 다시 듣기: 이 화면에서만 들을 수 있게 주소를 만들어 둔다 (서버에 보내 저장하지 않는다)
+      const voiceUrl = URL.createObjectURL(blob);
+      voiceUrlsRef.current.push(voiceUrl);
+      lastVoiceRef.current = { url: voiceUrl, at: nowMs() };
       setMic("transcribing");
       try {
         const form = new FormData();
@@ -892,6 +920,7 @@ function TalkSession({
   }
 
   function submitTyped(event: FormEvent<HTMLFormElement>) {
+    lastVoiceRef.current = null; // 글자로 적은 말에는 목소리를 붙이지 않는다
     event.preventDefault();
     if (busy) return;
     const text = typed;
@@ -1638,7 +1667,7 @@ function UserBubble(props: {
   /** 잘못 알아들었을 때: 이 말을 지우고 다시 말하기 */
   onCancel: () => void;
 }) {
-  const { text, korean, display, ko, correction, correctionDisplay, status, practice, kind, delivery } = props.message;
+  const { text, korean, display, ko, correction, correctionDisplay, status, practice, kind, delivery, voiceUrl } = props.message;
   const held = delivery === "held";
   const asked = kind === "ask";
   return (
@@ -1655,6 +1684,18 @@ function UserBubble(props: {
         </p>
         {props.showPron && display?.pron && <p className="mt-0.5 text-sm text-slate-700">{display.pron}</p>}
         {!korean && ko && <p className="mt-0.5 text-sm text-slate-600">{ko}</p>}
+        {voiceUrl && (
+          <button
+            type="button"
+            onClick={() => {
+              stopSpeaking();
+              void new Audio(voiceUrl).play().catch(() => {});
+            }}
+            className={`mt-1.5 inline-flex min-h-10 items-center gap-1.5 rounded-full border border-brand-300 bg-white px-3 text-sm font-semibold text-brand-800 active:bg-brand-50 ${FOCUS_RING}`}
+          >
+            <SpeakerIcon />내 목소리 듣기
+          </button>
+        )}
         <div className="mt-2 border-t border-brand-200 pt-1.5 text-sm font-semibold">
           {status === "checking" && (
             <p className="text-slate-600">{korean ? "일본어로 옮기는 중…" : "확인하는 중…"}</p>

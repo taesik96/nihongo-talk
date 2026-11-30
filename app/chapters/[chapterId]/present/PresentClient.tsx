@@ -85,6 +85,12 @@ function PresentSession({ chapterId, topicLabel, items, serverStt, backHref, bac
   const [result, setResult] = useState<ReviewResult | null>(null);
   const sessionRef = useRef<{ stop: () => void; cancel: () => void } | null>(null);
   const rewarded = useRef(false);
+  /** 내 발표 다시 듣기 (2026-12-01): 이 화면에서만 들을 수 있는 소리 주소. 저장하지 않는다 */
+  const [voiceUrl, setVoiceUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!voiceUrl) return;
+    return () => URL.revokeObjectURL(voiceUrl);
+  }, [voiceUrl]);
 
   // 화면을 떠나면 녹음과 읽어 주기를 멈춘다.
   useEffect(
@@ -132,6 +138,7 @@ function PresentSession({ chapterId, topicLabel, items, serverStt, backHref, bac
       setPhase("ready");
       return;
     }
+    setVoiceUrl(URL.createObjectURL(blob));
     setPhase("transcribing");
     try {
       const form = new FormData();
@@ -288,6 +295,13 @@ function PresentSession({ chapterId, topicLabel, items, serverStt, backHref, bac
             </p>
           )}
           {tripPerson && result && <p className="mt-1 text-base font-bold text-gold-800">{josa(tripPerson.name, "이가")} 끝까지 들어 줬어요</p>}
+          {voiceUrl && (
+            <>
+              <p className="mt-4 text-base font-semibold text-slate-700">내 발표 다시 듣기</p>
+              {/* 녹음은 이 화면을 떠나면 사라져요 (저장하지 않아요) */}
+              <audio controls src={voiceUrl} className="mt-2 w-full" />
+            </>
+          )}
         </section>
         {notice && (
           <div role="alert" className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-base text-amber-900">
