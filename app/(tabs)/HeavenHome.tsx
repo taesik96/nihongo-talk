@@ -7,14 +7,16 @@ import PetCard from "@/components/heaven/PetCard";
 import {
   adminBoost,
   levelFromXp,
+  markStageSeen,
   MAX_LEVEL,
   resetHeaven,
+  STAGES,
   stageForLevel,
   useHeaven,
   xpForLevel,
 } from "@/lib/heaven";
 import { useIsAdmin } from "@/lib/use-is-admin";
-import { CARD, FOCUS_RING, SECONDARY_BUTTON } from "@/lib/ui";
+import { CARD, FOCUS_RING, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 
 // HOME = 내 천국 공간 (Step 10 데모, 2026-11-30). 타일 땅(2차) 아래 표지판을 누르면 PT·MATE·전도로 간다.
 // 2026-12-01: 둘째 줄 표지판 공방(집 꾸미기)·목장(펫)·옷가게(내 캐릭터)는 /heaven의 그 탭으로 간다.
@@ -98,9 +100,50 @@ export default function HeavenHome() {
   const from = xpForLevel(level);
   const to = xpForLevel(level + 1);
   const progress = level >= MAX_LEVEL ? 1 : (state.xp - from) / (to - from);
+  // 집이 다음 단계로 자랐으면 한 번 크게 보여 준다 (2026-12-01 관리자)
+  const grew =
+    STAGES.findIndex((s) => s.id === stage.id) >
+    STAGES.findIndex((s) => s.id === state.seenStage);
 
   return (
     <>
+      {grew && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="stage-grew-title"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-brand-900/45 px-4"
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-gradient-to-b from-white to-gold-50 px-5 pt-5 pb-4 text-center shadow-float">
+            <p id="stage-grew-title" className="text-2xl font-bold text-gold-800">
+              집이 자랐어요!
+            </p>
+            {/* eslint-disable-next-line @next/next/no-img-element -- 게임 그림 */}
+            <img
+              src={`/game/home/${stage.sprite}.webp`}
+              alt={stage.name}
+              className="stage-grow mx-auto mt-3 h-56 w-full object-contain"
+            />
+            <p className="mt-2 text-xl font-bold">
+              Lv.{level} {stage.name}
+            </p>
+            <p className="mt-1 text-lg text-slate-700">
+              <ruby lang="ja">
+                {stage.ja}
+                <rt>{stage.reading}</rt>
+              </ruby>
+            </p>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => markStageSeen(stage.id)}
+              className={`mt-4 w-full ${PRIMARY_BUTTON}`}
+            >
+              좋아요
+            </button>
+          </div>
+        </div>
+      )}
       <section className={`${CARD} px-4 pt-4 pb-3`}>
         <div className="flex items-center justify-between gap-3">
           <div>

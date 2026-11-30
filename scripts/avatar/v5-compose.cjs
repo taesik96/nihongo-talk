@@ -13,7 +13,9 @@ const diffAt = (a, b, i) => (b[i + 3] < 100 ? 999 : Math.abs(a[i] - b[i]) + Math
 function hairModel(img, base) {
   const ch = [], ls = [];
   const fi = (232 * W + 500) * 4; // 이마 가운데 피부
-  const skinL = lum(img[fi], img[fi + 1], img[fi + 2]);
+  // 앞머리가 이마를 덮으면(v6 C컬·숏컷) 이마가 머리카락이라 피부 밝기를 기준 그림 이마에서 잰다 (머리 끝이 잘렸었다)
+  const own = lum(img[fi], img[fi + 1], img[fi + 2]);
+  const skinL = own > 0.6 ? own : lum(base[fi], base[fi + 1], base[fi + 2]);
   for (let y = 90; y < 170; y++) for (let x = 400; x < 600; x++) {
     const i = (y * W + x) * 4;
     if (img[i + 3] < 200 || lum(img[i], img[i + 1], img[i + 2]) > skinL - 0.12) continue; // 가르마 피부는 뺀다
@@ -299,7 +301,9 @@ async function neckFix(body) {
   return body;
 }
 
-(async () => {
+// v6-layers.cjs가 머리·몸·안경 만드는 함수를 불러 쓴다
+module.exports = { head, body, glasses, smoothSeam, hairModel, isHair, inFace, W, H, load };
+if (require.main === module) (async () => {
   const COLORS = { auburn: [170, 88, 52], black: [58, 50, 50], honey: [214, 170, 104], choco: [104, 68, 48], gray: [196, 192, 190] };
   const g = await glasses();
   const LOOKS = [

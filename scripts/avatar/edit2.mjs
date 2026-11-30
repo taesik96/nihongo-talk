@@ -40,7 +40,8 @@ export async function edit(input, outName, instruction, rects = []) {
   return `${outName} ok (in ${json.usage?.input_tokens}, out ${json.usage?.output_tokens})`;
 }
 
-if (process.argv[2]) {
+// 다른 스크립트(v6-gen.mjs)가 불러 쓸 때는 실행하지 않는다
+if (process.argv[1]?.split("\\").join("/").endsWith("edit2.mjs") && process.argv[2]) {
   const [input, name, instruction, ...rectArgs] = process.argv.slice(2);
   const rects = rectArgs.map((r) => r.split(",").map(Number));
   console.log(await edit(input, name, instruction, rects));

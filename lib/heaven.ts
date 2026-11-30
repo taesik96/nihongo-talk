@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { AVATAR_PARTS, DEFAULT_LOOK, hatFits, type AvatarLook } from "./avatar";
 import { kanaToKorean } from "./korean-pron";
 import type { RubySegment } from "./ruby";
 import { addWord } from "./wordbook";
@@ -30,17 +31,30 @@ export function levelFromXp(xp: number): number {
   return level;
 }
 
-export type Stage = { id: string; name: string; ja: string; reading: string; from: number; image: string | null };
+export type Stage = {
+  id: string;
+  name: string;
+  ja: string;
+  reading: string;
+  from: number;
+  /** 땅 위 집 자리 그림 (public/game/home/<sprite>.webp) */
+  sprite: string;
+  /** 땅 위에서 그림 가로 크기 (칸 수) */
+  width: number;
+};
 
-/** 집 단계 (docs/heaven-items.md). 그림은 그림체를 고른 뒤 단계마다 만든다. 지금은 초가집 시안만 있다. */
+/**
+ * 집 단계 (docs/heaven-items.md). 2026-12-01 그림을 모두 만들었다 (scripts/game-art/gen.mjs의 STAGE_ART).
+ * 레벨이 오르면 땅 위 집 자리 그림이 바뀌고, HOME에 한 번 크게 보여 준다.
+ */
 export const STAGES: Stage[] = [
-  { id: "thatched", name: "초가집", ja: "藁葺きの家", reading: "わらぶきのいえ", from: 1, image: "/heaven/samples/openai-pastel.jpg" },
-  { id: "tiled", name: "기와집", ja: "瓦屋根の家", reading: "かわらやねのいえ", from: 6, image: null },
-  { id: "garden", name: "정원이 있는 큰 집", ja: "庭のある大きな家", reading: "にわのあるおおきないえ", from: 11, image: null },
-  { id: "village", name: "마을", ja: "村", reading: "むら", from: 16, image: null },
-  { id: "city", name: "도시", ja: "町", reading: "まち", from: 26, image: null },
-  { id: "country", name: "나라", ja: "国", reading: "くに", from: 36, image: null },
-  { id: "planet", name: "행성", ja: "惑星", reading: "わくせい", from: 46, image: null },
+  { id: "thatched", name: "초가집", ja: "藁葺きの家", reading: "わらぶきのいえ", from: 1, sprite: "house", width: 3.2 },
+  { id: "tiled", name: "기와집", ja: "瓦屋根の家", reading: "かわらやねのいえ", from: 6, sprite: "stage-tiled", width: 3.3 },
+  { id: "garden", name: "정원이 있는 큰 집", ja: "庭のある大きな家", reading: "にわのあるおおきないえ", from: 11, sprite: "stage-garden", width: 3.6 },
+  { id: "village", name: "마을", ja: "村", reading: "むら", from: 16, sprite: "stage-village", width: 3.9 },
+  { id: "city", name: "도시", ja: "町", reading: "まち", from: 26, sprite: "stage-city", width: 3.9 },
+  { id: "country", name: "나라", ja: "国", reading: "くに", from: 36, sprite: "stage-country", width: 4.1 },
+  { id: "planet", name: "행성", ja: "惑星", reading: "わくせい", from: 46, sprite: "stage-planet", width: 4 },
 ];
 
 export function stageForLevel(level: number): Stage {
@@ -118,6 +132,12 @@ export const PETS: PetKind[] = [
   { id: "lamb", name: "어린 양", ja: "子羊", reading: "こひつじ", ruby: [{ t: "子羊", r: "こひつじ" }] },
   { id: "dove", name: "흰 비둘기", ja: "白い鳩", reading: "しろいはと", ruby: [{ t: "白", r: "しろ" }, { t: "い" }, { t: "鳩", r: "はと" }] },
   { id: "rabbit", name: "별 토끼", ja: "星ウサギ", reading: "ほしウサギ", ruby: [{ t: "星", r: "ほし" }, { t: "ウサギ" }] },
+  // 2026-12-01 관리자: 백마와 귀여운 동물들
+  { id: "horse", name: "백마", ja: "白馬", reading: "はくば", ruby: [{ t: "白馬", r: "はくば" }] },
+  { id: "lion", name: "아기 사자", ja: "子ライオン", reading: "こライオン", ruby: [{ t: "子", r: "こ" }, { t: "ライオン" }] },
+  { id: "fawn", name: "아기 사슴", ja: "子鹿", reading: "こじか", ruby: [{ t: "子鹿", r: "こじか" }] },
+  { id: "puppy", name: "강아지", ja: "子犬", reading: "こいぬ", ruby: [{ t: "子犬", r: "こいぬ" }] },
+  { id: "kitten", name: "아기 고양이", ja: "子猫", reading: "こねこ", ruby: [{ t: "子猫", r: "こねこ" }] },
 ];
 
 /** 펫이 자라는 단계: 간식(따라 말하기 성공) 횟수로 */
@@ -185,6 +205,12 @@ export type HeavenState = {
   trips: Record<string, TripStep>;
   /** 받은 보상 기록 (화면 아래 "최근에 받은 것", 10개까지) */
   log: { text: string; at: number }[];
+  /** 내 캐릭터 모습 (2026-12-01) */
+  look: AvatarLook;
+  /** 산 캐릭터 조각 id (값이 0인 조각은 처음부터 있다) */
+  wardrobe: string[];
+  /** HOME에서 "집이 자랐어요"를 보여 준 마지막 집 단계 */
+  seenStage: string;
 };
 
 const INITIAL: HeavenState = {
@@ -208,6 +234,9 @@ const INITIAL: HeavenState = {
   metAt: {},
   trips: {},
   log: [],
+  look: DEFAULT_LOOK,
+  wardrobe: [],
+  seenStage: "thatched",
 };
 
 let cachedRaw: string | null | undefined;
@@ -430,6 +459,42 @@ export function expandLand(): boolean {
     log: [{ text: `땅을 ${next.size}×${next.size}로 넓혔어요 -${next.price}`, at: Date.now() }, ...s.log].slice(0, 10),
   }));
   return true;
+}
+
+/* ---------------- 내 캐릭터 (2026-12-01) ---------------- */
+
+export function ownsPart(state: HeavenState, id: string): boolean {
+  const part = AVATAR_PARTS.find((p) => p.id === id);
+  return !!part && (part.price === 0 || state.wardrobe.includes(id));
+}
+
+/** 캐릭터 조각 사기: 포인트를 쓰고 옷장에 넣고, 일본어 이름을 단어장에 넣는다. 성공하면 true */
+export function buyAvatarPart(id: string): boolean {
+  const part = AVATAR_PARTS.find((p) => p.id === id);
+  const state = readHeaven();
+  if (!part || ownsPart(state, id) || state.points < part.price) return false;
+  update((s) => ({
+    ...s,
+    points: s.points - part.price,
+    wardrobe: [...s.wardrobe, id],
+    log: [{ text: `${part.name} 샀어요 -${part.price}`, at: Date.now() }, ...s.log].slice(0, 10),
+  }));
+  addWord({ ja: part.ja, ko: part.name, display: { ruby: part.ruby, pron: kanaToKorean(part.reading) }, source: "mine", from: "옷가게" });
+  return true;
+}
+
+/** 가진 조각으로 모습 바꾸기 (올림머리로 바꾸면 모자는 벗는다) */
+export function setLook(change: Partial<AvatarLook>) {
+  update((s) => {
+    const look = { ...s.look, ...change };
+    if (look.hat && !hatFits(look.hair)) look.hat = null;
+    return { ...s, look };
+  });
+}
+
+/** HOME에서 집이 자란 것을 보여 줬다 */
+export function markStageSeen(id: string) {
+  update((s) => ({ ...s, seenStage: id }));
 }
 
 export function choosePet(kind: string) {

@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import JaRuby from "@/components/JaRuby";
 import { CoinIcon, PetArt } from "@/components/heaven/HeavenArt";
+import AvatarShop from "@/components/heaven/AvatarShop";
 import HeavenLand, { type Ghost } from "@/components/heaven/HeavenLand";
 import {
   buyItem,
@@ -21,6 +22,7 @@ import {
   PETS,
   placeFromBag,
   readHeaven,
+  STAGES,
   stageForLevel,
   storePlaced,
   useHeaven,
@@ -248,11 +250,13 @@ export default function HeavenEdit() {
         )}
 
         {tab === "pet" && (
-          <ul className="mt-3 grid grid-cols-3 gap-2">
+          <>
+          {/* 2026-12-01 펫이 8마리라 옆으로 넘겨 본다 (땅이 가려지지 않게) */}
+          <ul className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
             {PETS.map((pet) => {
               const on = state.pet?.kind === pet.id;
               return (
-                <li key={pet.id}>
+                <li key={pet.id} className="w-[5.5rem] shrink-0">
                   <button
                     type="button"
                     aria-pressed={on}
@@ -271,22 +275,14 @@ export default function HeavenEdit() {
                 </li>
               );
             })}
-            {notice && (
-              <li role="status" className="col-span-3 text-base font-semibold text-gold-800">
-                {notice}
-              </li>
-            )}
           </ul>
+          <p role="status" className="mt-1 min-h-6 text-base font-semibold text-gold-800">
+            {notice || "펫을 고르면 HOME 땅에서 함께 걸어요. 간식을 주면 자라요."}
+          </p>
+          </>
         )}
 
-        {tab === "avatar" && (
-          <div className="mt-3 rounded-2xl bg-brand-50 px-4 py-3">
-            <p className="text-lg font-bold">내 캐릭터 꾸미기 (준비 중)</p>
-            <p className="mt-1 text-base text-slate-700">
-              머리 모양, 옷, 모자를 따로 골라 꾸미고, 전도 거리에서도 그 모습으로 걸어요. 그림을 만들고 있어서 곧 열려요.
-            </p>
-          </div>
-        )}
+        {tab === "avatar" && <AvatarShop state={state} />}
 
         {tab === "land" && (
           <div className="mt-3 flex flex-col gap-2">
@@ -313,6 +309,23 @@ export default function HeavenEdit() {
             ) : (
               <p className="text-base text-slate-700">가장 넓은 땅이에요.</p>
             )}
+            {/* 집이 자라는 길 (2026-12-01 단계 그림): 지난 단계·지금·앞으로 */}
+            <p className="mt-2 text-lg font-bold">집이 자라는 길</p>
+            <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+              {STAGES.map((st) => {
+                const now = st.id === stage.id;
+                const open = level >= st.from;
+                return (
+                  <li key={st.id} className={`flex w-[5.5rem] shrink-0 flex-col items-center rounded-2xl border-2 px-1 pt-1 pb-1.5 text-center ${now ? "border-gold-400 bg-gold-50" : "border-brand-100 bg-white"}`}>
+                    <span className="flex size-16 items-center justify-center rounded-xl bg-brand-50">
+                      <img src={`/game/home/${st.sprite}.webp`} alt="" className={`max-h-14 max-w-14 object-contain ${open ? "" : "opacity-40 grayscale"}`} />
+                    </span>
+                    <span className="mt-1 text-sm leading-tight font-bold">{st.name}</span>
+                    <span className="text-sm leading-tight font-semibold text-gold-800">{now ? "지금" : `Lv.${st.from}`}</span>
+                  </li>
+                );
+              })}
+            </ul>
             {notice && (
               <p role="status" className="text-base font-semibold text-gold-800">
                 {notice}

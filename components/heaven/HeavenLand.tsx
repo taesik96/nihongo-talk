@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
+import AvatarFigure from "@/components/heaven/AvatarFigure";
+import { AVATAR_SIZE, isDefaultLook } from "@/lib/avatar";
 import { spriteRatio } from "@/lib/game-sprites";
 import { cellFree, HOUSE_CELLS, ITEMS, landSizeOf, LANDS, stageForLevel, levelFromXp, type HeavenState } from "@/lib/heaven";
 import { FOCUS_RING } from "@/lib/ui";
@@ -64,9 +66,9 @@ export default function HeavenLand({
   const walkers = useWalkers(state, !edit);
 
   /** 칸 위에 서는 그림 (아래 가운데가 칸 가운데보다 조금 아래) */
-  const stand = (key: string, x: number, y: number, widthTiles: number, z: number, extra?: { flip?: boolean; opacity?: number; hop?: boolean; cx?: number }) => {
+  const stand = (key: string, x: number, y: number, widthTiles: number, z: number, extra?: { flip?: boolean; opacity?: number; hop?: boolean; cx?: number; ratio?: number }) => {
     const w = widthTiles * tw;
-    const h = w * spriteRatio(key);
+    const h = w * (extra?.ratio ?? spriteRatio(key));
     const cx = extra?.cx ?? cellLeft(x) + tw / 2;
     const footY = cellTop(y) + th * 0.78;
     return {
@@ -92,7 +94,7 @@ export default function HeavenLand({
   }
 
   return (
-    <div className="@container relative w-full overflow-hidden bg-gradient-to-b from-[#7db7fb] via-[#a8d0ff] to-[#d4e9ff]">
+    <div className="@container relative isolate w-full overflow-hidden bg-gradient-to-b from-[#7db7fb] via-[#a8d0ff] to-[#d4e9ff]">
       <div className="relative" style={{ height: `${height}cqw` }}>
         {/* 먼 구름 */}
         <img src="/game/home/cloud.webp" alt="" className="absolute opacity-80" style={{ left: "2cqw", top: "3cqw", width: "24cqw" }} />
@@ -172,12 +174,12 @@ export default function HeavenLand({
           />
         )}
 
-        {/* 집 (뒤쪽 가운데 2×2) */}
+        {/* 집 (뒤쪽 가운데 2×2). 레벨이 오르면 그림이 바뀐다 (초가집 → … → 행성) */}
         <img
-          src="/game/home/house.webp"
+          src={`/game/home/${stage.sprite}.webp`}
           alt={`내 천국의 집: ${stage.name}`}
           className="absolute"
-          {...stand("home/house", -1, -2, 3.2, zOf(0, -2), { cx: cellLeft(0) })}
+          {...stand(`home/${stage.sprite}`, -1, -2, stage.width, zOf(0, -2), { cx: cellLeft(0) })}
         />
 
         {/* 놓은 물건 */}
@@ -196,13 +198,25 @@ export default function HeavenLand({
           );
         })}
 
-        {/* 내 캐릭터와 펫 (꾸미기 중에는 서 있다) */}
-        <img
-          src={`/game/trip/me-${walkers.me.face}.webp`}
-          alt="나"
-          className={`absolute transition-[left,top] duration-[1600ms] ease-linear ${walkers.me.moving ? "land-hop" : ""}`}
-          {...stand(`trip/me-${walkers.me.face}`, walkers.me.x, walkers.me.y, 0.78, zOf(walkers.me.x, walkers.me.y) + 1, { flip: walkers.me.flip })}
-        />
+        {/* 내 캐릭터와 펫 (꾸미기 중에는 서 있다). 옷가게에서 꾸민 모습이면 그 모습(앞모습)으로 걷는다 */}
+        {isDefaultLook(state.look) ? (
+          <img
+            src={`/game/trip/me-${walkers.me.face}.webp`}
+            alt="나"
+            className={`absolute transition-[left,top] duration-[1600ms] ease-linear ${walkers.me.moving ? "land-hop" : ""}`}
+            {...stand(`trip/me-${walkers.me.face}`, walkers.me.x, walkers.me.y, 0.78, zOf(walkers.me.x, walkers.me.y) + 1, { flip: walkers.me.flip })}
+          />
+        ) : (
+          <span
+            className={`absolute transition-[left,top] duration-[1600ms] ease-linear ${walkers.me.moving ? "land-hop" : ""}`}
+            {...stand("avatar", walkers.me.x, walkers.me.y, 0.82, zOf(walkers.me.x, walkers.me.y) + 1, {
+              flip: walkers.me.flip,
+              ratio: AVATAR_SIZE.height / AVATAR_SIZE.width,
+            })}
+          >
+            <AvatarFigure look={state.look} className="w-full" label="나" />
+          </span>
+        )}
         {state.pet && (
           <img
             src={`/game/home/${state.pet.kind}.webp`}

@@ -119,3 +119,13 @@ body {
   50% { transform: translateY(-6%); }
 }
 .land-hop { animation: land-hop 0.45s ease-in-out infinite; }
+/* 집이 자랐을 때 그림이 톡 커진다 (2026-12-01) */
+@keyframes stage-grow {
+  0% { opacity: 0; transform: scale(0.6); }
+  70% { opacity: 1; transform: scale(1.06); }
+  100% { transform: none; }
+}
+.stage-grow { animation: stage-grow 0.7s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .stage-grow { animation: none; }
+}

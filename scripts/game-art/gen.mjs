@@ -93,7 +93,8 @@ async function callEdit({ name, images, prompt, mask, size = "1024x1024", transp
     const json = await res.json();
     if (res.ok) {
       writeFileSync(`${OUT}/${name}.png`, Buffer.from(json.data[0].b64_json, "base64"));
-      return `${name} ok`;
+      const u = json.usage ?? {};
+      return `${name} ok (in ${u.input_tokens ?? "?"}, out ${u.output_tokens ?? "?"})`;
     }
     if (attempt >= 3 || res.status < 429) throw new Error(`${name}: ${res.status} ${JSON.stringify(json).slice(0, 300)}`);
     await new Promise((r) => setTimeout(r, 4000 * attempt));
@@ -188,6 +189,59 @@ for (const [id, desc] of Object.entries(NEW_HOME)) {
       name: `h-${id}`,
       images: [await crop(home, HOME_CROPS.bench.crop), await crop(home, HOME_CROPS.tulip.crop)],
       prompt: `New object in exactly the same style, angle (seen from the front and a little above) and scale as the objects in the input images: ${desc}.${SPRITE} ${STYLE}`,
+    });
+}
+
+/**
+ * 집 단계 (2026-12-01 관리자: 초가집 → 기와집 → 정원 있는 큰 집 → 천국 마을 → 도시 → 나라 → 행성).
+ * 초가집은 h-house. 나머지는 지금 초가집과 같은 각도·크기의 "작은 모형(디오라마)"으로 그린다.
+ * 종교 상징(십자가 등)은 넣지 않는다.
+ */
+const STAGE_ART = {
+  tiled:
+    "a cute traditional house with a curved dark gray clay tile roof (giwa roof), white plaster walls with wooden beams, a wooden porch, " +
+    "paper lantern and flower boxes. A step up from a small thatched cottage: a little bigger and sturdier.",
+  garden:
+    "a lovely bigger two-story house with a soft sky-blue roof and cream walls, round windows, a front door with a small arch of pink roses, " +
+    "a little front garden with flower beds, a tiny pond and round hedges around it, all on one small patch of lawn.",
+  village:
+    "a tiny heavenly village as one miniature diorama on a small round patch of green lawn: four or five cute pastel cottages (cream, peach, mint, sky blue) " +
+    "around a little square with a blossoming tree, a tiny well and flower beds, soft golden light. Seen from the front and a little above.",
+  city:
+    "a miniature heavenly city as one diorama on a small round base: gleaming white and gold buildings with round pearl-white domes and slender towers, " +
+    "a street of gold, a big gate made of pearl, small trees and a crystal clear little river, soft golden glow and a few tiny clouds around the base.",
+  country:
+    "a miniature heavenly kingdom as one diorama on a round floating island: a shining white and gold palace on a gentle hill in the center, " +
+    "a crystal river flowing down, small towns of white houses, green meadows, fruit trees and flower fields around it, soft golden light, tiny clouds under the island.",
+  planet:
+    "a small round cute planet floating in space, seen from a little above: green meadows, fruit trees, tiny white and gold houses and a shining palace on top, " +
+    "a crystal blue river and little lakes, a soft golden ring of light around the planet, a few tiny clouds and sparkles.",
+};
+for (const [id, desc] of Object.entries(STAGE_ART)) {
+  JOBS[`h-stage-${id}`] = async () =>
+    callEdit({
+      name: `h-stage-${id}`,
+      images: [await crop(home, HOME_CROPS.house.crop), readFileSync(`${OUT}/h-house.png`)],
+      prompt:
+        `New building for the same game, in exactly the same style, angle (seen from the front and a little above), lighting and scale as the thatched cottage in the input images: ${desc} ` +
+        "No crosses and no religious symbols." + SPRITE + " " + STYLE,
+    });
+}
+
+/** 펫 (2026-12-01 관리자: 백마 + 귀여운 동물 4마리). 어린 양·토끼와 같은 크기·그림체 */
+const NEW_PETS = {
+  horse: "a cute baby white horse (white foal) pet with a soft fluffy cream mane and tail, big gentle eyes, a tiny golden bell on a sky-blue collar, standing",
+  lion: "a cute fluffy baby lion cub pet with a small round light-golden mane, big friendly eyes, a tiny red ribbon collar, sitting",
+  fawn: "a cute baby deer fawn pet, light brown with white spots, big ears, big eyes, a tiny pink flower behind one ear, sitting with legs folded",
+  puppy: "a cute fluffy cream and white puppy pet (shiba-like round face), curly tail, a tiny sky-blue scarf, sitting",
+  kitten: "a cute fluffy baby kitten pet, white with soft orange patches, round face, a tiny golden bell on a pink collar, sitting",
+};
+for (const [id, desc] of Object.entries(NEW_PETS)) {
+  JOBS[`h-${id}`] = async () =>
+    callEdit({
+      name: `h-${id}`,
+      images: [readFileSync(`${OUT}/h-lamb.png`), readFileSync(`${OUT}/h-rabbit.png`)],
+      prompt: `New pet in exactly the same style, angle (seen from the front and a little above) and size as the pets in the input images: ${desc}.` + SPRITE + " " + STYLE,
     });
 }
 
