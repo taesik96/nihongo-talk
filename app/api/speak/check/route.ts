@@ -10,7 +10,7 @@ import { judgeSpeech, toHiragana } from "@/lib/reading";
 const candidates = z.array(z.string().trim().min(1).max(200)).min(1).max(5);
 const SpeakCheckSchema = z.union([
   z.object({ item_id: z.string().min(1).max(100), candidates }),
-  z.object({ target_ja: z.string().trim().min(1).max(100), candidates }),
+  z.object({ target_ja: z.string().trim().min(1).max(200), candidates }),
 ]);
 
 export async function POST(request: NextRequest) {

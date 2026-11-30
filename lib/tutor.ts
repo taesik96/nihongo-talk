@@ -10,6 +10,7 @@ import {
   DraftReplySchema,
   MemoryReplySchema,
   ReportReplySchema,
+  ReviewReplySchema,
   TutorReplySchema,
   type CheckRequest,
   type CheckResponse,
@@ -19,6 +20,8 @@ import {
   type MemoryResponse,
   type ReportRequest,
   type ReportResponse,
+  type ReviewRequest,
+  type ReviewResponse,
   type TutorMeta,
   type TutorRequest,
   type TutorResponse,
@@ -50,6 +53,7 @@ const checkFormat = zodOutputFormat(CheckReplySchema);
 const reportFormat = zodOutputFormat(ReportReplySchema);
 const memoryFormat = zodOutputFormat(MemoryReplySchema);
 const draftFormat = zodOutputFormat(DraftReplySchema);
+const reviewFormat = zodOutputFormat(ReviewReplySchema);
 
 /** 화면에 그대로 보여 줘도 되는 한국어 오류 */
 export class TutorError extends Error {
@@ -62,7 +66,7 @@ export class TutorError extends Error {
   }
 }
 
-type PromptName = "tutor.md" | "check.md" | "report.md" | "memory.md" | "draft.md";
+type PromptName = "tutor.md" | "check.md" | "report.md" | "memory.md" | "draft.md" | "speech-review.md";
 const cachedPrompts = new Map<PromptName, string>();
 
 /**
@@ -131,6 +135,15 @@ function buildCheckMessage(input: CheckRequest): string {
     `<ai_locked>${input.ai_locked}</ai_locked>`,
     `<previous_ai>${input.previous_ai || "(없음)"}</previous_ai>`,
     `<user_text>${input.user_text}</user_text>`,
+  ].join("\n");
+}
+
+/** 발표 검수 입력: 원고 문장과 받아쓴 발표 */
+function buildReviewMessage(input: ReviewRequest): string {
+  return [
+    `<script>\n${input.script.join("\n")}\n</script>`,
+    `<transcript>${input.transcript}</transcript>`,
+    `<ai_locked>${input.ai_locked}</ai_locked>`,
   ].join("\n");
 }
 
@@ -348,6 +361,21 @@ export async function runMemory(input: MemoryRequest): Promise<MemoryResponse> {
     content: buildMemoryMessage(input),
     effort: CHECK_EFFORT,
     format: memoryFormat,
+  });
+}
+
+/**
+ * 발표 검수(speech-review.md, 2026-11-30): 받아쓴 발표를 원고와 맞춰 보고 틀린 문장만 고친다 (점수 없음).
+ * 5분 발표면 문장이 30개쯤이라 답이 길어서 한도와 기다리는 시간을 늘린다.
+ */
+export async function runReview(input: ReviewRequest): Promise<ReviewResponse> {
+  return runStructured({
+    prompt: "speech-review.md",
+    content: buildReviewMessage(input),
+    effort: "low",
+    format: reviewFormat,
+    timeoutMs: 120_000,
+    maxTokens: [12_000, 16_000],
   });
 }
 

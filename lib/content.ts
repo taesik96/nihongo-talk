@@ -69,7 +69,8 @@ export type Scenario = {
   /** 내가 먼저 말할 때 보여 줄 첫 문장 (그 챕터의 문장 카드 id) */
   opening_item_id: string | null;
   /** 시작할 때 고르는 상대 반응. AI에게 보내는 지시 문장이다. 없으면 고르지 않는다. */
-  reactions: { accept: string; refuse: string } | null;
+  /** persuade: 전도 거리에서 쓰는 "처음엔 망설이다 설득되면 수락" 반응 (2026-11-30, 없어도 된다) */
+  reactions: { accept: string; refuse: string; persuade?: string } | null;
   /** 대화 목표: 이 결과가 나오고 끝인사를 하면 대화가 끝난다 (AI에게 보낸다, 2026-11-23) */
   goal: string;
   /** 장면 순서 (AI에게 보낸다, 2026-11-23). 대화가 흩어지지 않고 한 걸음씩 나아가게 한다. */

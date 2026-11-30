@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import JaRuby from "@/components/JaRuby";
 import SaveWordButton from "@/components/SaveWordButton";
-import { gain, recordTrip } from "@/lib/heaven";
+import { gain, josa, readHeaven, recordTripContact, recordTripInvite, recordTripMeet, tripStepOf } from "@/lib/heaven";
 import { useBooleanPref, useChoicePref } from "@/lib/prefs";
 import { recordActivity, saveProgress } from "@/lib/progress";
 import { getMyUserId } from "@/lib/supabase/browser";
@@ -15,7 +15,7 @@ import { SPEECH_RATE_KEY, SPEECH_RATES, speakJa, stopSpeaking, useJapaneseVoice,
 import { canRecord, fileNameFor, RecordError, startRecording, type RecordFailure } from "@/lib/recorder";
 import { canRecognize, listenUntilStopped, type ListenFailure, type ListenLang } from "@/lib/speech-recognition";
 import TripTalkScene from "@/components/trip/TripTalkScene";
-import { findTripPerson } from "@/lib/trip";
+import { findTripPerson, SPEECH_TOPICS, TRIP_STAGE_NOTE, tripHref, tripStageOfChapter, type TripPerson, type TripStage } from "@/lib/trip";
 import { FOCUS_RING, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
 
 // AI 대화 화면 (레슨 ③). AI 호출은 서버(/api/talk, /api/talk/check)에서만 한다.
@@ -41,6 +41,8 @@ type AiReply = {
   step: number;
   /** 대화 목표의 결과가 나와서 대화가 끝났으면 true */
   done: boolean;
+  /** done일 때 상대가 부탁·권유를 받아들였는지 (전도 거리의 설득 반응에서 쓴다) */
+  outcome: "none" | "accept" | "refuse";
 };
 
 /** 서버가 붙여 주는 후리가나·한글 발음 */
@@ -94,7 +96,11 @@ const SPEED_LABEL: Record<SpeechRate, string> = { "0.75": "느리게", "0.9": "�
 
 type Message = AiMessage | UserMessage;
 
-type Reaction = "accept" | "refuse";
+/** persuade: 전도 거리에서 처음엔 망설이다 설득되면 수락 (2026-11-30) */
+type Reaction = "accept" | "refuse" | "persuade";
+
+/** 전도 거리에서 이 대화를 마친 결과 (마친 화면에서 다음 단계를 보여 준다) */
+type TripResult = { stage: TripStage; accepted: boolean };
 
 type Props = {
   chapterId: string;
@@ -418,7 +424,11 @@ function TalkSession({
   const search = useSyncExternalStore(subscribeNothing, () => window.location.search, () => "");
   const searchParams = new URLSearchParams(search);
   const tripPerson = mateId ? null : findTripPerson(searchParams.get("trip"));
-  const tripReaction: Reaction = searchParams.get("reaction") === "refuse" ? "refuse" : "accept";
+  const reactionParam = searchParams.get("reaction");
+  const tripReaction: Reaction = reactionParam === "refuse" ? "refuse" : reactionParam === "persuade" ? "persuade" : "accept";
+  /** 전도 거리의 어느 단계 대화인지 (첫 만남, 유월절 이야기(초대), 라인 교환) */
+  const tripStage = tripPerson ? tripStageOfChapter(chapterId) : null;
+  const [tripResult, setTripResult] = useState<TripResult | null>(null);
   const back = tripPerson ? { href: "/trip", label: "전도 거리" } : { href: backHref, label: backLabel };
   const [stage, setStage] = useState<"intro" | "talk" | "finished">("intro");
   const [reaction, setReaction] = useState<Reaction | null>(null);
@@ -542,7 +552,16 @@ function TalkSession({
       if (reply.done && !mateId) {
         void saveProgress(chapterId, { talk_done: true });
         gain("goal"); // 천국의 집 데모: 대화 목표 달성 보상
-        if (tripPerson) recordTrip(tripPerson, chosen === "refuse" ? "courage" : "led");
+        if (tripPerson && tripStage) {
+          // 설득 반응은 AI가 알려 준 결과로, 나머지는 정해 둔 반응으로 기록한다
+          const accepted = chosen === "persuade" ? reply.outcome === "accept" : chosen === "accept";
+          // 이미 기록한 단계(같은 대화를 다시 열었을 때)는 다시 기록하지 않는다
+          const before = tripStepOf(readHeaven(), tripPerson.id);
+          if (tripStage === "meet") recordTripMeet(tripPerson, accepted);
+          else if (tripStage === "invite") recordTripInvite(tripPerson, accepted);
+          else if (tripStage === "contact") recordTripContact(tripPerson, accepted);
+          if (before === tripStage) setTripResult({ stage: tripStage, accepted });
+        }
       }
       // 힌트 카드는 접어 둔다 (2026-11-30 관리자: 펼쳐 두면 화면 절반을 차지해 상대 말이 밀려 올라갔다).
       // 마이크 위 [힌트 보기] 띠를 누르면 펼친다.
@@ -1014,7 +1033,7 @@ function TalkSession({
     return (
       <>
         {header}
-        {tripPerson && <TripTalkScene person={tripPerson} />}
+        {tripPerson && <TripTalkScene person={tripPerson} note={tripStage ? TRIP_STAGE_NOTE[tripStage] : undefined} />}
         <section className={`mt-2 rounded-3xl bg-white px-5 py-4 shadow-card ${tripPerson ? "hidden" : ""}`}>
           <span className="rounded-full bg-brand-100 px-3 py-1 text-base font-semibold text-brand-900">
             AI 대화
@@ -1044,13 +1063,11 @@ function TalkSession({
                 {tripPerson.name} <span lang="ja" className="text-base font-normal text-slate-600">{tripPerson.nameJa}</span>
               </p>
               <p className="mt-1 text-base text-slate-700">{tripPerson.about}</p>
-              <p className="mt-2 text-base text-slate-600">
-                들어 주시든 거절하시든 끝까지 인사하면 포인트를 받아요. 거절당해도 용기 포인트가 있어요.
-              </p>
+              <TripIntro stage={tripStage} />
             </section>
             <div className="sticky bottom-0 -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <button type="button" onClick={() => start(tripReaction)} className={`w-full ${PRIMARY_BUTTON}`}>
-                말 걸기
+                {tripStage === "invite" ? "발표 소감 묻기" : tripStage === "contact" ? "이야기 시작" : "말 걸기"}
               </button>
             </div>
           </>
@@ -1099,6 +1116,8 @@ function TalkSession({
           {goalReached && <p className="mt-2 text-lg font-semibold text-brand-700">대화 목표를 이뤘어요!</p>}
           <p className="mt-2 text-lg text-slate-700">내 말 {userTurns}번</p>
         </section>
+        {/* 전도 거리: 결과와 다음 단계(발표 주제 고르기 등)를 리포트보다 먼저 보여 준다 */}
+        {tripPerson && <TripNext person={tripPerson} result={tripResult} part="card" />}
         <FinishReport
           report={report}
           messages={messages}
@@ -1106,11 +1125,15 @@ function TalkSession({
           canListen={voice === "ok"}
           onRetry={() => void loadReport()}
         />
-        <div className="sticky bottom-0 -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <Link href={back.href} prefetch className={`w-full ${PRIMARY_BUTTON}`}>
-            {tripPerson ? "전도 거리로 돌아가기" : "챕터 목록으로"}
-          </Link>
-        </div>
+        {tripPerson ? (
+          <TripNext person={tripPerson} result={tripResult} part="bar" />
+        ) : (
+          <div className="sticky bottom-0 -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <Link href={back.href} prefetch className={`w-full ${PRIMARY_BUTTON}`}>
+              챕터 목록으로
+            </Link>
+          </div>
+        )}
       </>
     );
   }
@@ -1135,7 +1158,9 @@ function TalkSession({
   return (
     <>
       {header}
-      {tripPerson && <TripTalkScene person={tripPerson} compact={messages.length > 2} />}
+      {tripPerson && (
+        <TripTalkScene person={tripPerson} compact={messages.length > 2} note={tripStage ? TRIP_STAGE_NOTE[tripStage] : undefined} />
+      )}
       {voice === "none" && (
         <p role="status" className="mt-2 rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900">
           이 기기에는 일본어 읽어 주기 음성이 없어서 소리를 들려 드릴 수 없어요. 자막을 보고 대화해 주세요.
@@ -1871,6 +1896,103 @@ function FinishReport(props: {
         </section>
       )}
       <p className="text-base text-slate-500">리포트는 저장하지 않아요. 화면을 나가면 사라져요.</p>
+    </div>
+  );
+}
+
+/* ---------------- 전도 거리: 단계 안내와 다음 단계 (데모 3차, 2026-11-30) ---------------- */
+
+/** 시작 화면의 단계 안내 */
+function TripIntro({ stage }: { stage: TripStage | null }) {
+  if (stage === "invite") {
+    return (
+      <>
+        <p className="mt-2 text-base text-slate-700">
+          방금 발표를 들어 준 분이에요. 발표가 어땠는지 묻고, 유월절을 함께 지키자고 교회에 초대해 보세요.
+        </p>
+        <p className="mt-2 rounded-2xl bg-white/80 px-3 py-2 text-base text-slate-700">
+          망설이면 이렇게 권해 보세요: <b>한국 문화 체험</b>(한복 입고 사진, 투호·딱지·팽이) · <b>떡볶이와 한국 과자</b> ·{" "}
+          <b>교회는 걸어서 5분</b>. 두 가지 이상 말하면 마음이 바뀔 수 있어요.
+        </p>
+      </>
+    );
+  }
+  if (stage === "contact") {
+    return (
+      <p className="mt-2 text-base text-slate-700">
+        오늘은 시간이 없다고 한 분이에요. 지금이 아니어도 괜찮다고 하고 라인을 교환해 보세요.
+      </p>
+    );
+  }
+  return (
+    <p className="mt-2 text-base text-slate-600">
+      발표를 들어 달라고 부탁해 보세요. 들어 주면 발표로 이어지고, 거절당해도 끝까지 인사하면 +100이에요.
+    </p>
+  );
+}
+
+/** 마친 화면: 이번 결과와 다음 단계 버튼 */
+function TripNext({ person, result, part }: { person: TripPerson; result: TripResult | null; part: "card" | "bar" }) {
+  const router = useRouter();
+  const name = person.name;
+  const toStreet = (
+    <Link href="/trip" prefetch className={`w-full ${result?.stage === "meet" && result.accepted ? SECONDARY_BUTTON : PRIMARY_BUTTON}`}>
+      전도 거리로 돌아가기
+    </Link>
+  );
+  let title = "";
+  let body: ReactNode = null;
+  let action: ReactNode = toStreet;
+  if (!result) {
+    body = "대화 목표까지 가지 못했어요. 전도 거리에서 다시 말을 걸면 이어서 할 수 있어요.";
+  } else if (result.stage === "meet" && result.accepted) {
+    title = `${josa(name, "이가")} 발표를 들어 주기로 했어요!`;
+    body = (
+      <>
+        <span>발표할 주제를 골라 주세요.</span>
+        <span className="mt-3 flex flex-col gap-2">
+          {SPEECH_TOPICS.map((topic) => (
+            <Link key={topic.id} href={tripHref(person, "present", topic.id)} prefetch className={`w-full ${SECONDARY_BUTTON}`}>
+              {topic.label}
+            </Link>
+          ))}
+        </span>
+      </>
+    );
+  } else if (result.stage === "meet") {
+    title = "용기를 냈어요! +100";
+    body = "오늘은 바빠서 듣지 못했대요. 다른 분에게 말을 걸어 보세요.";
+  } else if (result.stage === "invite" && result.accepted) {
+    title = `${josa(name, "이가")} 교회에 오기로 했어요! +500`;
+    body = "전도 수첩의 인도한 분에 들어갔어요.";
+  } else if (result.stage === "invite") {
+    title = "다음을 약속했어요 +100";
+    body = "오늘은 시간이 없대요. 라인을 교환해 두면 다음에 만날 수 있어요.";
+    action = (
+      <button type="button" onClick={() => router.push(tripHref(person, "contact"))} className={`w-full ${PRIMARY_BUTTON}`}>
+        라인 교환하러 가기
+      </button>
+    );
+  } else if (result.accepted) {
+    title = "라인을 교환했어요! +300";
+    body = "가기 전에 연락해서 다시 만나요.";
+  } else {
+    title = "용기를 냈어요";
+    body = "연락처 교환은 어렵대요. 공손하게 인사하고 헤어졌어요.";
+  }
+  if (part === "card") {
+    return (
+      <section className="mt-4 rounded-3xl border border-gold-200 bg-gold-50 px-5 py-4">
+        <p className="text-base font-bold text-gold-800">전도 여행</p>
+        {title && <p className="mt-1 text-xl font-bold text-slate-900">{title}</p>}
+        <p className="mt-1 flex flex-col text-base text-slate-700">{body}</p>
+      </section>
+    );
+  }
+  return (
+    <div className="sticky bottom-0 -mx-4 mt-6 flex flex-col gap-2 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {action}
+      {action !== toStreet && toStreet}
     </div>
   );
 }

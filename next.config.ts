@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
     // 단어장 직접 적어 넣기: 확인 프롬프트와 후리가나 사전
     "/api/words/describe": ["./docs/prompts/**/*", "./node_modules/kuromoji/dict/**/*"],
     "/api/speak/check": ["./node_modules/kuromoji/dict/**/*"],
+    // 발표 검수 (2026-11-30): speech-review.md와 후리가나 사전
+    "/api/speech/review": ["./docs/prompts/**/*", "./node_modules/kuromoji/dict/**/*"],
     // 관리자 화면 (Step 6): 초안·뜻 채우기 프롬프트(draft.md, check.md), 읽기 검사·채우기 사전
     "/api/admin/draft": ["./docs/prompts/**/*", "./node_modules/kuromoji/dict/**/*"],
     "/api/admin/fill": ["./docs/prompts/**/*", "./node_modules/kuromoji/dict/**/*"],

@@ -6,9 +6,10 @@ export const TUTOR_LEVELS = ["입문", "N3", "N2"] as const;
 /** /api/tutor 입력: tutor.md의 입력 변수. 너무 긴 입력은 요금 보호를 위해 거절한다. */
 export const TutorRequestSchema = z.object({
   level: z.enum(TUTOR_LEVELS),
-  scenario: z.string().trim().min(1).max(300),
+  // 전도 거리의 "설득" 반응(2026-11-30)까지 넣으면 300자를 넘어서 500자까지 받는다
+  scenario: z.string().trim().min(1).max(500),
   /** 대화 목표: 이 결과가 나오면 대화를 마친다 (2026-11-23 추가, 없어도 된다) */
-  goal: z.string().trim().max(300).optional(),
+  goal: z.string().trim().max(500).optional(),
   /** 장면 순서 (2026-11-23 추가, 없어도 된다) */
   steps: z.array(z.string().trim().min(1).max(200)).max(8).optional(),
   /** 상황극 대본 본보기 (docs/scripts, 2026-11-23 추가, 없어도 된다) */
@@ -57,7 +58,43 @@ export const TutorReplySchema = z.object({
   step: z.number().int(),
   /** 대화 목표의 결과가 나와서 끝인사까지 했으면 true */
   done: z.boolean(),
+  /**
+   * done일 때 상대(AI)가 학습자의 부탁·권유를 받아들였으면 accept, 거절했으면 refuse. 아니면 none.
+   * 전도 거리의 "설득" 반응(처음엔 망설이다 설득되면 수락)에서 결과를 알려고 (2026-11-30)
+   */
+  outcome: z.enum(["none", "accept", "refuse"]),
 });
+
+/* ---------------- 발표 검수 (speech-review.md, 2026-11-30) ---------------- */
+
+/** 발표 검수 입력: 원고 문장(번호. 일본어 (뜻))과 받아쓴 발표 */
+export const ReviewRequestSchema = z.object({
+  script: z.array(z.string().trim().min(1).max(400)).min(1).max(60),
+  transcript: z.string().trim().min(1).max(8000),
+  ai_locked: z.boolean(),
+});
+
+const ReviewSentenceSchema = z.object({
+  /** 학습자가 말한 문장 (받아쓴 그대로) */
+  said: z.string(),
+  /** 맞춰 본 원고 문장 번호 (1부터). 원고에 없는 말이면 0 */
+  script_no: z.number().int(),
+  /** ok: 뜻이 통하고 일본어도 맞다 / fix: 뜻은 맞는데 일본어가 틀렸다 / changed: 뜻이 달라졌다 / extra: 원고에 없는 말(인사 등) */
+  verdict: z.enum(["ok", "fix", "changed", "extra"]),
+  /** fix일 때 고친 문장 (학습자 표현을 살려 틀린 곳만). 아니면 빈 글자 */
+  corrected: z.string(),
+  /** corrected의 히라가나 읽기 */
+  reading: z.string(),
+  /** corrected의 한국어 뜻 */
+  ko: z.string(),
+  /** 무엇을 고쳤는지 한국어 한 문장 */
+  note_ko: z.string(),
+});
+
+export const ReviewReplySchema = z.object({ sentences: z.array(ReviewSentenceSchema) });
+
+export type ReviewRequest = z.infer<typeof ReviewRequestSchema>;
+export type ReviewReply = z.infer<typeof ReviewReplySchema>;
 
 export type TutorRequest = z.infer<typeof TutorRequestSchema>;
 export type TutorReply = z.infer<typeof TutorReplySchema>;
@@ -191,3 +228,4 @@ export type TutorMeta = {
 
 export type TutorResponse = { reply: TutorReply; meta: TutorMeta };
 export type CheckResponse = { reply: CheckReply; meta: TutorMeta };
+export type ReviewResponse = { reply: ReviewReply; meta: TutorMeta };

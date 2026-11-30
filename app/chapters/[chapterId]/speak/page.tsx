@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getAllChapters, getChapter, getItems, getScenario, getTheme } from "@/lib/content";
 import { withRuby } from "@/lib/furigana";
-import { BACK_LINK } from "@/lib/ui";
+import { isSpeechChapter } from "@/lib/trip";
+import { BACK_LINK, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 import SpeakPractice from "./SpeakPractice";
 
 // 샘플 데이터의 챕터는 모두 빌드 때 미리 만들어 둔다.
@@ -62,6 +63,19 @@ async function SpeakContent({ params }: Pick<PageProps<"/chapters/[chapterId]/sp
           backHref={backHref}
           // 상황극이 없는 챕터(5분 스피치)는 AI 대화 없이 챕터 목록으로 돌아간다.
           talkHref={scenario ? `/chapters/${chapter.id}/talk` : undefined}
+          // 5분 스피치는 말하기 다음에 발표 연습(녹음해서 검수받기)으로 이어 간다 (2026-11-30)
+          finishedActions={
+            isSpeechChapter(chapter.id) ? (
+              <>
+                <Link href={backHref} prefetch className={SECONDARY_BUTTON}>
+                  챕터 목록
+                </Link>
+                <Link href={`/chapters/${chapter.id}/present`} prefetch className={PRIMARY_BUTTON}>
+                  발표 연습하기
+                </Link>
+              </>
+            ) : undefined
+          }
         />
       ) : (
         <p className="mt-8 rounded-2xl bg-brand-50 px-5 py-4 text-base text-slate-700">

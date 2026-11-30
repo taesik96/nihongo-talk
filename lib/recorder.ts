@@ -43,7 +43,12 @@ export type RecordingSession = {
  * 녹음을 시작한다. 반드시 버튼을 누른 순간 안에서 불러야 마이크가 켜진다.
  * 마이크를 못 쓰면 RecordError를 던진다.
  */
-export async function startRecording(): Promise<RecordingSession> {
+export async function startRecording(options: {
+  /** 이 시간이 지나면 저절로 끝낸다 (기본 1분. 발표는 6분) */
+  maxMs?: number;
+  /** 소리 품질(초당 비트). 긴 발표는 낮춰서 파일을 작게 한다 (배포 서버가 받는 크기에 한도가 있다) */
+  bitsPerSecond?: number;
+} = {}): Promise<RecordingSession> {
   if (!canRecord()) throw new RecordError("not-supported");
 
   let stream: MediaStream;
@@ -57,7 +62,10 @@ export async function startRecording(): Promise<RecordingSession> {
   }
 
   const mimeType = pickMimeType();
-  const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+  const recorder = new MediaRecorder(stream, {
+    ...(mimeType ? { mimeType } : {}),
+    ...(options.bitsPerSecond ? { audioBitsPerSecond: options.bitsPerSecond } : {}),
+  });
   const chunks: Blob[] = [];
   let cancelled = false;
 
@@ -79,7 +87,7 @@ export async function startRecording(): Promise<RecordingSession> {
   const stopRecorder = () => {
     if (recorder.state !== "inactive") recorder.stop();
   };
-  const timer = setTimeout(stopRecorder, MAX_RECORDING_MS);
+  const timer = setTimeout(stopRecorder, options.maxMs ?? MAX_RECORDING_MS);
   recorder.start();
 
   return {

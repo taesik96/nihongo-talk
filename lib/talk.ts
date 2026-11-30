@@ -7,7 +7,15 @@ import type { CheckReply, CheckRequest, TutorReply, TutorRequest } from "./tutor
 // AI 대화: 챕터 데이터로 튜터 입력(tutor.md의 입력 변수 6개)을 만든다.
 // 상황극과 챕터 문장은 서버가 채운다. 화면이 보낸 값으로 교리 문장이나 상황을 바꿀 수 없게 하려고.
 
-export type TalkReaction = "accept" | "refuse";
+/** persuade: 전도 거리에서 처음엔 망설이다 설득되면 수락하는 반응 (2026-11-30 관리자: 성격 + 설득) */
+export type TalkReaction = "accept" | "refuse" | "persuade";
+
+/** 그 반응의 상황 설명. 설득 반응이 없는 상황극이면 거절로 본다. */
+function reactionText(scenario: Scenario, reaction: TalkReaction): string {
+  if (!scenario.reactions) return "";
+  if (reaction === "persuade") return scenario.reactions.persuade ?? scenario.reactions.refuse;
+  return scenario.reactions[reaction];
+}
 
 /** 튜터 scenario 변수: 상황 + 역할 + (고른) 상대 반응. 튜터 입력은 300자까지다. */
 export function buildScenarioText(
@@ -23,7 +31,7 @@ export function buildScenarioText(
   ];
   // 잠금 챕터: 시험해 보니 챕터 문장을 살짝 바꾼 교리 문장(「神様の約束です」 등)이 나왔다 (2026-11-23).
   if (aiLocked) parts.push("교리 낱말이 든 말은 너의 말과 힌트 모두 chapter_items 문장을 바꾸지 말고 그대로 쓴다.");
-  if (reaction && scenario.reactions) parts.push(scenario.reactions[reaction]);
+  if (reaction && scenario.reactions) parts.push(reactionText(scenario, reaction));
   return parts.join(" ");
 }
 
@@ -33,8 +41,11 @@ export function buildScenarioText(
  */
 export function buildGoalText(scenario: Scenario, reaction: TalkReaction | null): string {
   if (!reaction || !scenario.reactions) return scenario.goal;
+  if (reaction === "persuade" && scenario.reactions.persuade) {
+    return `정해진 반응은 설득에 따라 정해진다: ${scenario.reactions.persuade} ${scenario.goal}`.slice(0, 500);
+  }
   const label = reaction === "accept" ? "수락" : "거절";
-  return `정해진 반응은 ${label}이다: ${scenario.reactions[reaction]} ${scenario.goal}`.slice(0, 300);
+  return `정해진 반응은 ${label}이다: ${reactionText(scenario, reaction)} ${scenario.goal}`.slice(0, 500);
 }
 
 /** 튜터 chapter_items 변수: 문장과 단어를 "일본어 [읽기] (뜻)"으로. 읽기를 같이 보내 고유명사를 바르게 읽게 한다. */
@@ -61,7 +72,8 @@ export function buildTutorRequest(input: {
     scenario: buildScenarioText(input.scenario, input.reaction, input.chapter.ai_locked),
     goal: buildGoalText(input.scenario, input.reaction) || undefined,
     steps: input.scenario.steps.length ? input.scenario.steps : undefined,
-    examples: input.examples ? pickScripts(input.examples, input.reaction) : undefined,
+    // 설득 반응은 수락·거절 대본을 모두 본보기로 보낸다
+    examples: input.examples ? pickScripts(input.examples, input.reaction === "persuade" ? null : input.reaction) : undefined,
     chapter_items: buildChapterItems(input.items),
     ai_locked: input.chapter.ai_locked,
     recent_messages: input.recent,

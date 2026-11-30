@@ -69,17 +69,17 @@ export type HeavenItem = {
  * docs/heaven-items.md에서 골랐다. 관리자가 목록을 고르면 바꾼다.
  */
 export const ITEMS: HeavenItem[] = [
-  { id: "A1", name: "튤립 화단", ja: "花壇", reading: "かだん", ruby: [{ t: "花壇", r: "かだん" }], price: 30, level: 1, sprite: "tulip", width: 1.15 },
-  { id: "A2", name: "화분", ja: "鉢植え", reading: "はちうえ", ruby: [{ t: "鉢", r: "はち" }, { t: "植", r: "う" }, { t: "え" }], price: 20, level: 1, sprite: "pot", width: 0.7 },
-  { id: "C1", name: "흰 울타리", ja: "柵", reading: "さく", ruby: [{ t: "柵", r: "さく" }], price: 15, level: 1, sprite: "fence", width: 1 },
-  { id: "C2", name: "꽃 덤불", ja: "茂み", reading: "しげみ", ruby: [{ t: "茂", r: "しげ" }, { t: "み" }], price: 20, level: 1, sprite: "bush", width: 0.95 },
-  { id: "C3", name: "디딤돌", ja: "飛び石", reading: "とびいし", ruby: [{ t: "飛", r: "と" }, { t: "び" }, { t: "石", r: "いし" }], price: 10, level: 1, sprite: "stones", width: 1 },
-  { id: "A3", name: "나무 벤치", ja: "木のベンチ", reading: "きのベンチ", ruby: [{ t: "木", r: "き" }, { t: "のベンチ" }], price: 50, level: 1, sprite: "bench", width: 1.15 },
-  { id: "A5", name: "우편함", ja: "郵便受け", reading: "ゆうびんうけ", ruby: [{ t: "郵便", r: "ゆうびん" }, { t: "受", r: "う" }, { t: "け" }], price: 40, level: 2, sprite: "mailbox", width: 0.55 },
-  { id: "C4", name: "가로등", ja: "街灯", reading: "がいとう", ruby: [{ t: "街灯", r: "がいとう" }], price: 60, level: 3, sprite: "lamp", width: 0.55 },
-  { id: "A4", name: "우물", ja: "井戸", reading: "いど", ruby: [{ t: "井戸", r: "いど" }], price: 80, level: 4, sprite: "well", width: 1 },
-  { id: "B4", name: "벚나무", ja: "桜の木", reading: "さくらのき", ruby: [{ t: "桜", r: "さくら" }, { t: "の" }, { t: "木", r: "き" }], price: 150, level: 6, sprite: "sakura", width: 1.9 },
-  { id: "B2", name: "분수", ja: "噴水", reading: "ふんすい", ruby: [{ t: "噴水", r: "ふんすい" }], price: 200, level: 11, sprite: "fountain", width: 1.3 },
+  { id: "A1", name: "튤립 화단", ja: "花壇", reading: "かだん", ruby: [{ t: "花壇", r: "かだん" }], price: 300, level: 1, sprite: "tulip", width: 1.15 },
+  { id: "A2", name: "화분", ja: "鉢植え", reading: "はちうえ", ruby: [{ t: "鉢", r: "はち" }, { t: "植", r: "う" }, { t: "え" }], price: 200, level: 1, sprite: "pot", width: 0.7 },
+  { id: "C1", name: "흰 울타리", ja: "柵", reading: "さく", ruby: [{ t: "柵", r: "さく" }], price: 150, level: 1, sprite: "fence", width: 1 },
+  { id: "C2", name: "꽃 덤불", ja: "茂み", reading: "しげみ", ruby: [{ t: "茂", r: "しげ" }, { t: "み" }], price: 200, level: 1, sprite: "bush", width: 0.95 },
+  { id: "C3", name: "디딤돌", ja: "飛び石", reading: "とびいし", ruby: [{ t: "飛", r: "と" }, { t: "び" }, { t: "石", r: "いし" }], price: 100, level: 1, sprite: "stones", width: 1 },
+  { id: "A3", name: "나무 벤치", ja: "木のベンチ", reading: "きのベンチ", ruby: [{ t: "木", r: "き" }, { t: "のベンチ" }], price: 500, level: 1, sprite: "bench", width: 1.15 },
+  { id: "A5", name: "우편함", ja: "郵便受け", reading: "ゆうびんうけ", ruby: [{ t: "郵便", r: "ゆうびん" }, { t: "受", r: "う" }, { t: "け" }], price: 400, level: 2, sprite: "mailbox", width: 0.55 },
+  { id: "C4", name: "가로등", ja: "街灯", reading: "がいとう", ruby: [{ t: "街灯", r: "がいとう" }], price: 600, level: 3, sprite: "lamp", width: 0.55 },
+  { id: "A4", name: "우물", ja: "井戸", reading: "いど", ruby: [{ t: "井戸", r: "いど" }], price: 800, level: 4, sprite: "well", width: 1 },
+  { id: "B4", name: "벚나무", ja: "桜の木", reading: "さくらのき", ruby: [{ t: "桜", r: "さくら" }, { t: "の" }, { t: "木", r: "き" }], price: 1500, level: 6, sprite: "sakura", width: 1.9 },
+  { id: "B2", name: "분수", ja: "噴水", reading: "ふんすい", ruby: [{ t: "噴水", r: "ふんすい" }], price: 2500, level: 11, sprite: "fountain", width: 1.3 },
 ];
 
 /* ---------------- 땅 ---------------- */
@@ -90,8 +90,8 @@ export const ITEMS: HeavenItem[] = [
  */
 export const LANDS = [
   { size: 6, level: 1, price: 0 },
-  { size: 8, level: 5, price: 300 },
-  { size: 10, level: 10, price: 800 },
+  { size: 8, level: 5, price: 3000 },
+  { size: 10, level: 10, price: 8000 },
 ] as const;
 
 /** 집 자리 (뒤쪽 가운데 2×2, 옮길 수 없다) */
@@ -151,7 +151,15 @@ export function josa(word: string, pair: "과와" | "이가" | "을를"): string
 
 export type LedPerson = { id: string; name: string; day: string };
 
+/**
+ * 전도 거리에서 한 사람과 어디까지 왔는지 (데모 3차, 2026-11-30).
+ * present: 첫 만남에서 발표를 들어 주겠다고 했다 → invite: 발표를 마쳤다 → contact: 오늘은 시간이 없다고 했다 → done
+ */
+export type TripStep = "present" | "invite" | "contact" | "done";
+
 export type HeavenState = {
+  /** 포인트 단위 버전. 2 = 2026-11-30에 포인트를 10배로 바꾼 뒤 */
+  pv: number;
   xp: number;
   points: number;
   /** 한 번이라도 산 아이템 id (처음 살 때만 단어장에 넣는다) */
@@ -169,15 +177,18 @@ export type HeavenState = {
   led: LedPerson[];
   /** 전도 여행: 거절당해도 말을 건 횟수 */
   courage: number;
-  /** 전도 여행: 말을 걸어 본 사람 id (거리에서 ✓로 보인다) */
+  /** 전도 여행: 이야기를 끝낸 사람 id (거리에서 ✓로 보이고 다시 말을 걸 수 없다) */
   met: string[];
+  /** 전도 여행: 아직 끝나지 않은 사람과 어디까지 왔는지 (사람 id → 단계) */
+  trips: Record<string, TripStep>;
   /** 받은 보상 기록 (화면 아래 "최근에 받은 것", 10개까지) */
   log: { text: string; at: number }[];
 };
 
 const INITIAL: HeavenState = {
+  pv: 2,
   xp: 0,
-  points: 100, // 처음 들어오면 환영 포인트로 첫 아이템을 바로 사 볼 수 있게
+  points: 300, // 처음 들어오면 환영 포인트로 첫 아이템을 바로 사 볼 수 있게
   owned: ["B4", "C3"],
   inv: {},
   // 처음 땅: 예시 그림처럼 집 옆 벚나무와 디딤돌
@@ -192,6 +203,7 @@ const INITIAL: HeavenState = {
   led: [],
   courage: 0,
   met: [],
+  trips: {},
   log: [],
 };
 
@@ -213,6 +225,11 @@ function parse(raw: string | null): HeavenState {
   try {
     const data = JSON.parse(raw) as Partial<HeavenState> & { slots?: (string | null)[] };
     const state: HeavenState = { ...INITIAL, ...data };
+    // 2026-11-30 포인트를 10배로 바꿨다 (관리자: 전도 포인트 100~1000에 상점 값을 맞춘다). 전에 모은 포인트도 한 번 10배로
+    if (data.pv !== 2) {
+      state.pv = 2;
+      state.points = (data.points ?? INITIAL.points) * 10;
+    }
     // 1차 데모(마당 자리 4개)에서 넘어오면: 놓았던 것은 땅에, 산 것은 가방에
     if (!data.placed) {
       const known = (id: string | null | undefined): id is string => !!id && ITEMS.some((i) => i.id === id);
@@ -279,14 +296,21 @@ export function koreaDay(time = Date.now()): string {
  * 데모라서 하루 상한은 아직 없다 (정식으로 만들 때 정한다).
  */
 export const REWARDS = {
-  card: { xp: 1, points: 1, label: "배우기 카드" },
-  speak: { xp: 5, points: 5, label: "말하기 통과" },
-  talk: { xp: 3, points: 3, label: "AI 대화 한 마디" },
-  goal: { xp: 20, points: 20, label: "대화 목표 달성" },
-  pet: { xp: 2, points: 10, label: "펫 간식 (따라 말하기)" },
-  led: { xp: 50, points: 50, label: "전도 여행: 인도 성공" },
-  courage: { xp: 15, points: 15, label: "전도 여행: 용기 포인트" },
-  demo: { xp: 200, points: 200, label: "데모 보너스" },
+  // 2026-11-30 관리자: 전도 포인트(거절 100, 발표 500, 초대 수락 500, 라인 300)에 맞춰 포인트를 키우고
+  // 상점 값도 10배로 했다. 경험치(레벨)는 그대로다.
+  card: { xp: 1, points: 2, label: "배우기 카드" },
+  speak: { xp: 5, points: 10, label: "말하기 통과" },
+  talk: { xp: 3, points: 5, label: "AI 대화 한 마디" },
+  goal: { xp: 20, points: 50, label: "대화 목표 달성" },
+  pet: { xp: 2, points: 20, label: "펫 간식 (따라 말하기)" },
+  practice: { xp: 20, points: 100, label: "발표 연습" },
+  tripRefused: { xp: 15, points: 100, label: "전도: 거절당해도 끝까지 인사" },
+  tripPresent: { xp: 40, points: 500, label: "전도: 발표" },
+  tripRead: { xp: 30, points: 300, label: "전도: 따라 읽기 발표" },
+  tripInvite: { xp: 40, points: 500, label: "전도: 교회·유월절 초대 수락" },
+  tripNoTime: { xp: 15, points: 100, label: "전도: 다음에 할게요" },
+  tripLine: { xp: 25, points: 300, label: "전도: 라인 교환" },
+  demo: { xp: 200, points: 2000, label: "데모 보너스" },
 } as const;
 
 export type RewardKind = keyof typeof REWARDS;
@@ -399,17 +423,60 @@ export function demoResetPetDay() {
 }
 
 /** 전도 여행 결과 */
-export function recordTrip(person: { id: string; name: string }, result: "led" | "courage") {
-  update((s) => (s.met.includes(person.id) ? s : { ...s, met: [...s.met, person.id] }));
-  if (result === "led") {
-    update((s) =>
-      s.led.some((p) => p.id === person.id) ? s : { ...s, led: [...s.led, { id: person.id, name: person.name, day: koreaDay() }] },
-    );
-    gain("led");
-  } else {
-    update((s) => ({ ...s, courage: s.courage + 1 }));
-    gain("courage");
+/* ---------------- 전도 거리: 한 사람과 이어 가기 (데모 3차, 2026-11-30) ---------------- */
+
+type TripPerson = { id: string; name: string };
+
+/** 이 사람과 다음에 할 것. 처음이면 meet */
+export function tripStepOf(state: HeavenState, id: string): TripStep | "meet" {
+  if (state.met.includes(id)) return "done";
+  return state.trips[id] ?? "meet";
+}
+
+function finishTrip(s: HeavenState, id: string): HeavenState {
+  const trips = { ...s.trips };
+  delete trips[id];
+  return { ...s, trips, met: s.met.includes(id) ? s.met : [...s.met, id] };
+}
+
+/** 첫 만남과 발표 부탁을 마쳤다. 들어 준다고 하면 발표로, 거절이면 여기서 끝 (용기 +100) */
+export function recordTripMeet(person: TripPerson, accepted: boolean) {
+  if (tripStepOf(readHeaven(), person.id) !== "meet") return;
+  if (accepted) {
+    update((s) => ({ ...s, trips: { ...s.trips, [person.id]: "present" } }));
+    return;
   }
+  update((s) => ({ ...finishTrip(s, person.id), courage: s.courage + 1 }));
+  gain("tripRefused");
+}
+
+/** 발표를 끝까지 했다 (녹음 발표 500, 따라 읽기 300) → 유월절 이야기로 */
+export function recordTripPresent(person: TripPerson, mode: "record" | "read") {
+  if (tripStepOf(readHeaven(), person.id) !== "present") return;
+  update((s) => ({ ...s, trips: { ...s.trips, [person.id]: "invite" } }));
+  gain(mode === "record" ? "tripPresent" : "tripRead");
+}
+
+/** 유월절 이야기(초대)를 마쳤다. 교회·유월절에 오겠다면 인도 +500, 시간이 없으면 +100 → 라인 교환으로 */
+export function recordTripInvite(person: TripPerson, accepted: boolean) {
+  if (tripStepOf(readHeaven(), person.id) !== "invite") return;
+  if (accepted) {
+    update((s) => ({
+      ...finishTrip(s, person.id),
+      led: s.led.some((p) => p.id === person.id) ? s.led : [...s.led, { id: person.id, name: person.name, day: koreaDay() }],
+    }));
+    gain("tripInvite");
+    return;
+  }
+  update((s) => ({ ...s, trips: { ...s.trips, [person.id]: "contact" } }));
+  gain("tripNoTime");
+}
+
+/** 라인 교환 이야기를 마쳤다. 라인을 받으면 +300. 어느 쪽이든 이 사람과는 끝 */
+export function recordTripContact(person: TripPerson, gotLine: boolean) {
+  if (tripStepOf(readHeaven(), person.id) !== "contact") return;
+  update((s) => (gotLine ? finishTrip(s, person.id) : { ...finishTrip(s, person.id), courage: s.courage + 1 }));
+  if (gotLine) gain("tripLine");
 }
 
 export function resetHeaven() {

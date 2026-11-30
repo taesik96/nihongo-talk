@@ -3,7 +3,7 @@ import { findTripPlace, type TripPerson } from "@/lib/trip";
 // 전도 여행에서 말을 걸었을 때 대화 화면 위쪽 장면 (2026-11-30 예시 화면 2번).
 // 카메라가 두 사람 쪽으로 다가간 모습: 그 장소 거리를 크게 보여 주고, 왼쪽 앞에 내 뒷모습, 오른쪽에 상대 앞모습.
 /* eslint-disable @next/next/no-img-element -- 장면 그림은 겹쳐서 크기를 직접 맞춘다 */
-export default function TripTalkScene({ person, compact = false }: { person: TripPerson; compact?: boolean }) {
+export default function TripTalkScene({ person, compact = false, note }: { person: TripPerson; compact?: boolean; note?: string }) {
   const place = findTripPlace(person.place);
   return (
     <div
@@ -27,9 +27,11 @@ export default function TripTalkScene({ person, compact = false }: { person: Tri
       </div>
       {/* 나 (뒷모습, 화면 앞쪽이라 크고 아래가 잘린다) */}
       <img src="/game/trip/me-back.webp" alt="" className="absolute -bottom-[30%] left-[24%] h-[118%] w-auto max-w-none -translate-x-1/2" />
-      <span className="absolute top-2 left-2 rounded-full bg-[#fffbeb]/95 px-3 py-1 text-[0.8rem] font-bold whitespace-nowrap text-[#92400e] shadow-card">
-        끝까지 대화하면 +50 · 거절돼도 용기 +15
-      </span>
+      {note && (
+        <span className="absolute bottom-2 left-2 rounded-full bg-[#fffbeb]/95 px-3 py-1 text-[0.8rem] font-bold whitespace-nowrap text-[#92400e] shadow-card">
+          {note}
+        </span>
+      )}
     </div>
   );
 }

@@ -10,16 +10,16 @@ import {
   useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { useHeaven } from "@/lib/heaven";
+import { josa, tripStepOf, useHeaven } from "@/lib/heaven";
 import {
   findTripPlace,
   heightAt,
   inside,
-  TRIP_CHAPTER,
   TRIP_H,
   TRIP_PEOPLE,
   TRIP_PLACES,
   TRIP_W,
+  tripHref,
   type Point,
   type TripPerson,
   type TripPlace,
@@ -328,19 +328,28 @@ function Game() {
   const nearMet = nearest ? met.includes(nearest.id) : false;
   const canTalk = nearest !== null && !nearMet;
 
+  /** 이 사람과 다음에 할 것: 처음 만남 / 발표 / 초대(유월절 이야기) / 라인 교환 / 끝 (데모 3차, 2026-11-30) */
+  const nearStep = nearest && heaven ? tripStepOf(heaven, nearest.id) : "meet";
+
   function talk() {
-    // 전도 탭에서는 한 사람에게 한 번만 말을 건다 (2026-11-30 관리자)
-    if (!nearest || nearMet) return;
+    // 전도 탭에서는 한 사람과 이야기를 끝내면 다시 말을 걸 수 없다 (2026-11-30 관리자)
+    if (!nearest || nearMet || nearStep === "done") return;
     const me = player.current;
     save(place.id, [me.x, me.y]);
-    // 수락할지 거절할지는 그 사람 성격대로 지금 정한다 (대화하면서 알게 된다)
-    const reaction = Math.random() < nearest.acceptRate ? "accept" : "refuse";
-    router.push(`/chapters/${TRIP_CHAPTER}/talk?trip=${nearest.id}&reaction=${reaction}`);
+    // 반응(수락·거절·설득)은 그 사람 성격대로 지금 정한다 (대화하면서 알게 된다)
+    router.push(tripHref(nearest, nearStep));
   }
 
   let coach = "왼쪽 동그라미를 밀어서 걸어 보세요. 사람 가까이 가면 머리 위에 ! 가 떠요";
   if (walkedOnce) coach = "말을 걸고 싶은 사람에게 다가가 보세요";
-  if (nearest) coach = nearMet ? `${nearest.name}와는 이미 이야기했어요. 다른 사람에게 가 보세요` : `${nearest.name} 가까이에 왔어요. [말 걸기]를 눌러 보세요`;
+  if (nearest) {
+    const who = nearest.name;
+    if (nearMet) coach = `${josa(who, "과와")}는 이미 이야기했어요. 다른 사람에게 가 보세요`;
+    else if (nearStep === "present") coach = `${josa(who, "이가")} 발표를 기다리고 있어요. [이어서]를 눌러 보세요`;
+    else if (nearStep === "invite") coach = `발표를 들어 준 ${who}. 소감을 묻고 교회에 초대해 보세요`;
+    else if (nearStep === "contact") coach = `${josa(who, "과와")} 라인 교환이 남았어요. [이어서]를 눌러 보세요`;
+    else coach = `${who} 가까이에 왔어요. [말 걸기]를 눌러 보세요`;
+  }
 
   return (
     <div ref={viewRef} className="relative h-dvh w-full touch-none overflow-hidden bg-[#bc9e9b] select-none">
@@ -465,7 +474,7 @@ function Game() {
         <svg viewBox="0 0 24 24" className="size-9" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M4 5h16v10H9l-5 4z" />
         </svg>
-        말 걸기
+        {nearest && !nearMet && nearStep !== "meet" ? "이어서" : "말 걸기"}
       </button>
 
       {notebook && <Notebook onClose={() => setNotebook(false)} led={led} courage={heaven?.courage ?? 0} />}

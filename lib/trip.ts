@@ -131,3 +131,57 @@ export function inside(poly: Point[], [x, y]: Point): boolean {
   }
   return hit;
 }
+
+/* ---------------- 발표와 초대 잇기 (데모 3차, 2026-11-30 관리자) ---------------- */
+
+/** 발표 주제 = 5분 스피치 챕터 (원고). 전도 거리와 PT 스피치 챕터의 발표 화면에서 고른다 */
+export const SPEECH_TOPICS: { id: string; label: string }[] = [
+  { id: "mission-speech-1", label: "1편 재앙과 유월절" },
+  { id: "mission-speech-2", label: "2편 하나님의 존재" },
+  { id: "mission-speech-3", label: "3편 침례" },
+  { id: "mission-speech-closing", label: "마무리 멘트" },
+];
+
+export function isSpeechChapter(id: string): boolean {
+  return SPEECH_TOPICS.some((topic) => topic.id === id);
+}
+
+/** 한 사람과 이어 가는 순서: 첫 만남 → 발표 → 유월절 이야기(초대) → (시간이 없으면) 라인 교환 */
+export const TRIP_STEPS = {
+  meet: "mission-evangelism",
+  invite: "mission-passover",
+  contact: "mission-contact",
+} as const;
+
+/** 녹음 발표를 끝까지 하는 최대 시간 */
+export const PRESENT_MAX_MS = 6 * 60 * 1000;
+
+/** 한 사람과 이어 가는 단계 (lib/heaven.ts TripStep에서 done을 뺀 것 + 처음 만남) */
+export type TripStage = "meet" | "present" | "invite" | "contact";
+
+/** 장면 위 보상 안내 */
+export const TRIP_STAGE_NOTE: Record<TripStage, string> = {
+  meet: "들어 주면 발표로 · 거절돼도 +100",
+  present: "녹음 발표 +500 · 따라 읽기 +300",
+  invite: "교회에 오면 +500 · 다음에라도 +100",
+  contact: "라인을 받으면 +300",
+};
+
+/** 그 대화 챕터가 어느 단계인지 (전도 대화가 아니면 null) */
+export function tripStageOfChapter(chapterId: string): TripStage | null {
+  if (chapterId === TRIP_STEPS.meet) return "meet";
+  if (chapterId === TRIP_STEPS.invite) return "invite";
+  if (chapterId === TRIP_STEPS.contact) return "contact";
+  return null;
+}
+
+/**
+ * 그 단계로 가는 주소. 상대 반응은 그 사람 성격(acceptRate)으로 지금 정한다 (누를 때만 부른다).
+ * 초대(유월절 이야기)는 수락 아니면 "설득": 처음엔 망설이다 초대 이유를 두 가지 이상 들으면 마음을 바꾼다 (2026-11-30 관리자: 성격 + 설득).
+ */
+export function tripHref(person: TripPerson, stage: TripStage, topic: string = SPEECH_TOPICS[0].id): string {
+  if (stage === "present") return `/chapters/${topic}/present?trip=${person.id}`;
+  const yes = Math.random() < person.acceptRate;
+  const reaction = stage === "invite" ? (yes ? "accept" : "persuade") : yes ? "accept" : "refuse";
+  return `/chapters/${TRIP_STEPS[stage]}/talk?trip=${person.id}&reaction=${reaction}`;
+}

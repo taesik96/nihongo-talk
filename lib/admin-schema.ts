@@ -34,7 +34,12 @@ export const AdminScenarioSchema = z.object({
   first_speaker: z.enum(["ai", "user"]),
   opening_item_id: Id.nullable(),
   reactions: z
-    .object({ accept: z.string().trim().min(1).max(300), refuse: z.string().trim().min(1).max(300) })
+    .object({
+      accept: z.string().trim().min(1).max(300),
+      refuse: z.string().trim().min(1).max(300),
+      // 전도 거리의 "설득" 반응 (2026-11-30). 관리자 화면에는 칸이 없고, 있던 값을 지우지 않고 그대로 저장한다
+      persuade: z.string().trim().min(1).max(400).optional(),
+    })
     .nullable(),
   goal: z.string().trim().max(300),
   steps: z.array(z.string().trim().min(1).max(200)).max(8),

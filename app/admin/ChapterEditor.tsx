@@ -37,6 +37,8 @@ type ScenarioState = {
   reactionsEnabled: boolean;
   accept: string;
   refuse: string;
+  /** 전도 거리의 설득 반응 (화면에 칸은 없고 있던 값을 그대로 저장한다) */
+  persuade: string;
   goal: string;
   stepsText: string;
 };
@@ -83,6 +85,7 @@ function toScenarioState(scenario: Scenario | null): ScenarioState {
     reactionsEnabled: Boolean(scenario?.reactions),
     accept: scenario?.reactions?.accept ?? "",
     refuse: scenario?.reactions?.refuse ?? "",
+    persuade: scenario?.reactions?.persuade ?? "",
     goal: scenario?.goal ?? "",
     stepsText: (scenario?.steps ?? []).join("\n"),
   };
@@ -244,7 +247,13 @@ export default function ChapterEditor(props: {
             setting: scenario.setting.trim(),
             first_speaker: scenario.first_speaker,
             opening_item_id: scenario.first_speaker === "user" ? scenario.opening_item_id || null : null,
-            reactions: scenario.reactionsEnabled ? { accept: scenario.accept.trim(), refuse: scenario.refuse.trim() } : null,
+            reactions: scenario.reactionsEnabled
+              ? {
+                  accept: scenario.accept.trim(),
+                  refuse: scenario.refuse.trim(),
+                  ...(scenario.persuade.trim() ? { persuade: scenario.persuade.trim() } : {}),
+                }
+              : null,
             goal: scenario.goal.trim(),
             steps,
           }

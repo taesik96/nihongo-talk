@@ -15,7 +15,7 @@ import { TutorRequestSchema } from "@/lib/tutor-schema";
 // 대화 내용은 저장하지 않는다. MATE는 지난 대화 요약(대화 기억, Step 5)이 있으면 읽어서 튜터에게 보낸다.
 const TalkRequestSchema = z.object({
   chapter_id: z.string().min(1).max(100),
-  reaction: z.enum(["accept", "refuse"]).nullable(),
+  reaction: z.enum(["accept", "refuse", "persuade"]).nullable(),
   recent_messages: z
     .array(
       z.object({

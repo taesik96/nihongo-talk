@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { isRequestUnlocked } from "@/lib/access";
-import { getTalkSetup } from "@/lib/content";
+import { getItems, getTalkSetup } from "@/lib/content";
 
 // 말한 소리를 글자로 바꾸는 API (2026-11-29 관리자 결정: 한국어·일본어를 섞어 말해도 알아듣게).
 // OpenAI 음성 인식 gpt-transcribe를 쓴다. 공식 문서(2026-11-29 확인):
@@ -17,6 +17,8 @@ const OPENAI_URL = "https://api.openai.com/v1/audio/transcriptions";
 const MODEL = "gpt-transcribe";
 /** 1분 녹음은 보통 1MB가 안 된다. 요금과 서버 보호를 위해 작게 막는다. */
 const MAX_BYTES = 5 * 1024 * 1024;
+/** 발표(최대 6분, long=1): 배포 서버(Vercel)가 받는 요청 크기 한도(4.5MB) 아래로. 화면은 낮은 품질(32kbps, 6분 약 1.5MB)로 녹음한다 */
+const MAX_BYTES_LONG = 4 * 1024 * 1024;
 const PROMPT =
   "日本語の会話練習です。話しているのは韓国人の学習者で、韓国語が混ざることがあります。" +
   "日本語は日本語の文字で、韓国語はハングルで書いてください。";
@@ -39,7 +41,8 @@ async function chapterKeywords(chapterId: string | null): Promise<string[]> {
   if (!chapterId || !/^[a-z0-9-]{1,100}$/.test(chapterId)) return [];
   // 챕터는 단어 카드, MATE는 연습 문장의 낱말을 들릴 말로 보낸다.
   const setup = await getTalkSetup(chapterId);
-  const items = setup?.items ?? [];
+  // 상황극이 없는 발표 챕터(5분 스피치)는 챕터 카드에서 바로 고른다 (2026-11-30)
+  const items = setup?.items ?? (await getItems(chapterId));
   const words = items.filter((item) => item.kind === "word");
   return (words.length > 0 ? words : items)
     .map((item) => item.ja.replace(/[<>\r\n]/g, "").trim())
@@ -68,7 +71,9 @@ export async function POST(request: NextRequest) {
   if (!(file instanceof Blob) || file.size === 0) {
     return Response.json({ error: "소리가 비어 있어요. 다시 말해 주세요." }, { status: 400 });
   }
-  if (file.size > MAX_BYTES) {
+  // 발표 녹음(2026-11-30): 길게 받고, 글자도 길게 돌려준다
+  const long = form.get("long") === "1";
+  if (file.size > (long ? MAX_BYTES_LONG : MAX_BYTES)) {
     return Response.json({ error: "말이 너무 길어요. 조금 짧게 나눠 말해 주세요." }, { status: 413 });
   }
   const type = file.type.split(";")[0].trim().toLowerCase();
@@ -92,7 +97,7 @@ export async function POST(request: NextRequest) {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}` },
       body,
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(long ? 120_000 : 30_000),
     });
   } catch {
     return Response.json({ error: "음성 인식 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요." }, { status: 502 });
@@ -122,5 +127,5 @@ export async function POST(request: NextRequest) {
           lang && typeof lang === "object" && "code" in lang && typeof lang.code === "string" ? [lang.code] : [],
         )
       : [];
-  return Response.json({ text: text.slice(0, 200), languages });
+  return Response.json({ text: text.slice(0, long ? 8000 : 200), languages });
 }
