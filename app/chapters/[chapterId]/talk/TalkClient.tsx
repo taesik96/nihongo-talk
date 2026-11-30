@@ -12,6 +12,7 @@ import { getMyUserId } from "@/lib/supabase/browser";
 import type { JaDisplay } from "@/lib/ruby";
 import { SPEAK_PASS_RATIO, TALK_RECENT_MESSAGES, TALK_TURNS_BEFORE_FINISH } from "@/lib/settings";
 import { SPEECH_RATE_KEY, SPEECH_RATES, speakJa, stopSpeaking, useJapaneseVoice, useSpeaking, type SpeechRate } from "@/lib/speech";
+import { HELP_LINES } from "@/lib/survival";
 import { canRecord, fileNameFor, RecordError, startRecording, type RecordFailure } from "@/lib/recorder";
 import { canRecognize, listenUntilStopped, type ListenFailure, type ListenLang } from "@/lib/speech-recognition";
 import TripTalkScene from "@/components/trip/TripTalkScene";
@@ -1295,6 +1296,23 @@ function TalkSession({
               </button>
             ))}
           </div>
+          {/* 왕초보 생존 문장 (2026-12-01 관리자): 상대 말을 못 알아들었을 때. 누르면 따라 말하고 보낸다 */}
+          <p className="mt-3 text-base font-bold text-brand-900">못 알아들었으면</p>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {HELP_LINES.map((line) => (
+              <button
+                key={line.ja}
+                type="button"
+                onClick={() => chooseFollow({ ja: line.ja, ko: line.ko, display: line.display, label: "도움 문장", mode: "send" })}
+                className={`min-h-12 rounded-xl border border-brand-200 bg-white px-3 py-1.5 text-left active:bg-brand-100 ${FOCUS_RING}`}
+              >
+                <span className="block text-base font-semibold">
+                  <JaRuby segments={line.display.ruby} />
+                </span>
+                <span className="block text-sm text-slate-600">{line.ko}</span>
+              </button>
+            ))}
+          </div>
         </section>
       )}
 
@@ -1384,7 +1402,7 @@ function TalkSession({
             className={`mb-2 flex min-h-12 w-full items-center justify-center gap-1.5 rounded-2xl border border-brand-200 bg-brand-50 px-4 text-base font-semibold text-brand-800 active:bg-brand-100 ${FOCUS_RING}`}
           >
             <BulbIcon />
-            무슨 말을 할지 모르겠으면 힌트 보기
+            힌트 보기 · 못 알아들었을 때 쓰는 말
           </button>
         )}
         {typedMode ? (

@@ -8,6 +8,7 @@ insert into public.themes (id, title, description, sort_order) values
 on conflict (id) do update set title = excluded.title, description = excluded.description, sort_order = excluded.sort_order;
 
 insert into public.chapters (id, theme_id, title, description, sort_order, ai_locked) values
+  ('life-survival', 'life', '왕초보 첫걸음', '못 알아들었을 때 쓰는 생존 문장', 0, false),
   ('life-greetings', 'life', '인사와 자기소개', '처음 만났을 때 쓰는 말', 1, false),
   ('life-shopping', 'life', '식당과 가게', '주문하고 계산할 때 쓰는 말', 2, false),
   ('business-greetings', 'business', '회사 인사와 자기소개', '회사에서 처음 인사할 때 쓰는 말', 1, false),
@@ -27,6 +28,17 @@ insert into public.chapters (id, theme_id, title, description, sort_order, ai_lo
 on conflict (id) do update set theme_id = excluded.theme_id, title = excluded.title, description = excluded.description, sort_order = excluded.sort_order, ai_locked = excluded.ai_locked;
 
 insert into public.items (id, chapter_id, kind, ja, reading, pron_ko, meaning_ko, sort_order, source) values
+  ('life-survival-w1', 'life-survival', 'word', 'もう一度', 'もういちど', '모-이치도', '한 번 더', 1, 'Claude 초안'),
+  ('life-survival-w2', 'life-survival', 'word', 'ゆっくり', 'ゆっくり', '윳쿠리', '천천히', 2, 'Claude 초안'),
+  ('life-survival-w3', 'life-survival', 'word', '分かる', 'わかる', '와카루', '알다, 이해하다', 3, 'Claude 초안'),
+  ('life-survival-w4', 'life-survival', 'word', '待つ', 'まつ', '마츠', '기다리다', 4, 'Claude 초안'),
+  ('life-survival-w5', 'life-survival', 'word', '何', 'なに', '나니', '무엇', 5, 'Claude 초안'),
+  ('life-survival-s1', 'life-survival', 'sentence', 'すみません、もう一度お願いします。', 'すみません、もういちどおねがいします。', '스미마셍, 모-이치도 오네가이시마스.', '죄송해요, 한 번 더 말해 주세요.', 6, 'Claude 초안'),
+  ('life-survival-s2', 'life-survival', 'sentence', 'ゆっくりお願いします。', 'ゆっくりおねがいします。', '윳쿠리 오네가이시마스.', '천천히 말해 주세요.', 7, 'Claude 초안'),
+  ('life-survival-s3', 'life-survival', 'sentence', 'すみません、分かりません。', 'すみません、わかりません。', '스미마셍, 와카리마셍.', '죄송해요, 모르겠어요.', 8, 'Claude 초안'),
+  ('life-survival-s4', 'life-survival', 'sentence', 'ちょっと待ってください。', 'ちょっとまってください。', '춋토 맛테 쿠다사이.', '잠깐만 기다려 주세요.', 9, 'Claude 초안'),
+  ('life-survival-s5', 'life-survival', 'sentence', 'これは日本語で何ですか。', 'これはにほんごでなんですか。', '코레와 니홍고데 난데스카.', '이건 일본어로 뭐예요?', 10, 'Claude 초안'),
+  ('life-survival-s6', 'life-survival', 'sentence', '日本語は少しだけです。', 'にほんごはすこしだけです。', '니홍고와 스코시 다케데스.', '일본어는 조금만 해요.', 11, 'Claude 초안'),
   ('life-greetings-w1', 'life-greetings', 'word', '名前', 'なまえ', '나마에', '이름', 1, 'Claude 초안'),
   ('life-greetings-w2', 'life-greetings', 'word', '韓国人', 'かんこくじん', '캉코쿠진', '한국 사람', 2, 'Claude 초안'),
   ('life-greetings-w3', 'life-greetings', 'word', '日本語', 'にほんご', '니홍고', '일본어', 3, 'Claude 초안'),
@@ -253,6 +265,7 @@ insert into public.items (id, chapter_id, kind, ja, reading, pron_ko, meaning_ko
 on conflict (id) do update set chapter_id = excluded.chapter_id, kind = excluded.kind, ja = excluded.ja, reading = excluded.reading, pron_ko = excluded.pron_ko, meaning_ko = excluded.meaning_ko, sort_order = excluded.sort_order, source = excluded.source;
 
 insert into public.scenarios (id, chapter_id, description_ko, learner_role, ai_role, setting, first_speaker, opening_item_id, reactions, goal, steps) values
+  ('life-survival-talk', 'life-survival', '길에서 일본 사람이 말을 걸어요. 못 알아들으면 다시, 천천히 말해 달라고 부탁해 봐요.', '일본어를 막 배우기 시작한 한국 사람', '길을 묻는 친절한 일본인', '길에서 일본인이 한국인 입문자에게 역이나 가게 가는 길을 묻는다. 처음에는 보통 빠르기로 조금 길게 말하고, 학습자가 다시·천천히 말해 달라고 하면 더 짧고 쉬운 말로 천천히 다시 말한다.', 'ai', null, null, '학습자가 다시 말해 달라거나 천천히 말해 달라는 말을 한 번 이상 하고, 서로 인사하고 헤어지면 끝.', '["상대가 말을 걸며 길을 조금 길게 묻는다.","학습자가 다시·천천히 말해 달라고 하면, 상대는 같은 뜻을 더 짧고 쉬운 말로 천천히 다시 말한다.","학습자가 모르겠다고 하거나 일본어를 조금만 한다고 하면, 상대는 괜찮다고 하고 고맙다고 한다.","서로 짧게 인사하고 헤어진다."]'::jsonb),
   ('life-greetings-talk', 'life-greetings', '모임에서 처음 만난 일본인과 인사하고 자기소개를 해요.', '한국에서 온 사람', '모임에서 처음 만난 일본인', '모임에서 처음 만난 사람끼리 인사하고 이름, 나라, 일본어 실력을 묻는다.', 'ai', null, null, '서로 이름과 나라를 알고 「よろしくお願いします」를 주고받으면 끝.', '["상대가 はじめまして로 인사하고 이름을 묻는다.","학습자가 이름을 말하면 상대도 자기 이름을 말하고, 어느 나라 사람인지 묻는다.","학습자가 한국 사람이라고 하면 상대가 반응하고, 일본어를 하는지 묻는다.","학습자가 답하면 상대가 격려하고, 서로 よろしくお願いします로 인사한다."]'::jsonb),
   ('life-shopping-talk', 'life-shopping', '식당에서 주문하고 계산해요.', '손님', '식당 점원', '식당에서 점원이 손님을 맞고 주문, 물, 계산을 묻는다.', 'ai', null, null, '손님이 계산을 마치고 점원이 감사 인사를 하면 끝.', '["점원이 いらっしゃいませ로 맞고 주문을 묻는다.","손님이 메뉴를 고르면 점원이 확인하고, 물 같은 부탁에 답한다.","손님이 값을 묻거나 계산을 부탁하면 점원이 금액을 말하고 결제 방법을 묻는다.","결제가 끝나면 점원이 ありがとうございました로 인사한다."]'::jsonb),
   ('business-greetings-talk', 'business-greetings', '일본 회사에 처음 출근해서 동료와 인사해요.', '새로 온 직원 김', '일본 회사 동료', '일본 회사 첫 출근 날. 동료가 새 직원에게 인사하고 출신, 담당 업무, 명함을 묻는다.', 'ai', null, null, '자기소개와 명함 교환을 마치고 よろしくお願いします로 인사하면 끝.', '["동료가 아침 인사를 하고 새로 온 사람인지 묻는다.","새 직원이 자기소개를 하면 동료도 이름을 말하고 반응한다.","동료가 맡은 일을 묻는다.","명함을 주고받고 서로 よろしくお願いします로 인사한다."]'::jsonb),

@@ -20,6 +20,8 @@ export const THEMES: Theme[] = [
 ];
 
 export const CHAPTERS: Chapter[] = [
+  // 왕초보 생존 문장 (2026-12-01 관리자: 못 알아들었을 때 쓰는 말을 맨 먼저)
+  { id: "life-survival", theme_id: "life", title: "왕초보 첫걸음", description: "못 알아들었을 때 쓰는 생존 문장", sort_order: 0, ai_locked: false },
   { id: "life-greetings", theme_id: "life", title: "인사와 자기소개", description: "처음 만났을 때 쓰는 말", sort_order: 1, ai_locked: false },
   { id: "life-shopping", theme_id: "life", title: "식당과 가게", description: "주문하고 계산할 때 쓰는 말", sort_order: 2, ai_locked: false },
   { id: "business-greetings", theme_id: "business", title: "회사 인사와 자기소개", description: "회사에서 처음 인사할 때 쓰는 말", sort_order: 1, ai_locked: false },
@@ -78,6 +80,18 @@ function sentence(
 }
 
 export const ITEMS: Item[] = [
+  // 왕초보 첫걸음 (2026-12-01 Claude 초안, 관리자 확인 전)
+  word("life-survival", 1, "もう一度", "もういちど", "모-이치도", "한 번 더", CLAUDE_DRAFT),
+  word("life-survival", 2, "ゆっくり", "ゆっくり", "윳쿠리", "천천히", CLAUDE_DRAFT),
+  word("life-survival", 3, "分かる", "わかる", "와카루", "알다, 이해하다", CLAUDE_DRAFT),
+  word("life-survival", 4, "待つ", "まつ", "마츠", "기다리다", CLAUDE_DRAFT),
+  word("life-survival", 5, "何", "なに", "나니", "무엇", CLAUDE_DRAFT),
+  sentence("life-survival", 1, "すみません、もう一度お願いします。", "すみません、もういちどおねがいします。", "스미마셍, 모-이치도 오네가이시마스.", "죄송해요, 한 번 더 말해 주세요.", CLAUDE_DRAFT),
+  sentence("life-survival", 2, "ゆっくりお願いします。", "ゆっくりおねがいします。", "윳쿠리 오네가이시마스.", "천천히 말해 주세요.", CLAUDE_DRAFT),
+  sentence("life-survival", 3, "すみません、分かりません。", "すみません、わかりません。", "스미마셍, 와카리마셍.", "죄송해요, 모르겠어요.", CLAUDE_DRAFT),
+  sentence("life-survival", 4, "ちょっと待ってください。", "ちょっとまってください。", "춋토 맛테 쿠다사이.", "잠깐만 기다려 주세요.", CLAUDE_DRAFT),
+  sentence("life-survival", 5, "これは日本語で何ですか。", "これはにほんごでなんですか。", "코레와 니홍고데 난데스카.", "이건 일본어로 뭐예요?", CLAUDE_DRAFT),
+  sentence("life-survival", 6, "日本語は少しだけです。", "にほんごはすこしだけです。", "니홍고와 스코시 다케데스.", "일본어는 조금만 해요.", CLAUDE_DRAFT),
   /* ---------------- 생활 일본어 · 인사와 자기소개 (Claude 초안) ---------------- */
   word("life-greetings", 1, "名前", "なまえ", "나마에", "이름", CLAUDE_DRAFT),
   word("life-greetings", 2, "韓国人", "かんこくじん", "캉코쿠진", "한국 사람", CLAUDE_DRAFT),
@@ -344,6 +358,23 @@ function scenario(s: Omit<Scenario, "id">): Scenario {
 }
 
 export const SCENARIOS: Scenario[] = [
+  scenario({
+    chapter_id: "life-survival",
+    description_ko: "길에서 일본 사람이 말을 걸어요. 못 알아들으면 다시, 천천히 말해 달라고 부탁해 봐요.",
+    learner_role: "일본어를 막 배우기 시작한 한국 사람",
+    ai_role: "길을 묻는 친절한 일본인",
+    setting: "길에서 일본인이 한국인 입문자에게 역이나 가게 가는 길을 묻는다. 처음에는 보통 빠르기로 조금 길게 말하고, 학습자가 다시·천천히 말해 달라고 하면 더 짧고 쉬운 말로 천천히 다시 말한다.",
+    first_speaker: "ai",
+    opening_item_id: null,
+    reactions: null,
+    goal: "학습자가 다시 말해 달라거나 천천히 말해 달라는 말을 한 번 이상 하고, 서로 인사하고 헤어지면 끝.",
+    steps: [
+      "상대가 말을 걸며 길을 조금 길게 묻는다.",
+      "학습자가 다시·천천히 말해 달라고 하면, 상대는 같은 뜻을 더 짧고 쉬운 말로 천천히 다시 말한다.",
+      "학습자가 모르겠다고 하거나 일본어를 조금만 한다고 하면, 상대는 괜찮다고 하고 고맙다고 한다.",
+      "서로 짧게 인사하고 헤어진다.",
+    ],
+  }),
   scenario({
     chapter_id: "life-greetings",
     description_ko: "모임에서 처음 만난 일본인과 인사하고 자기소개를 해요.",
