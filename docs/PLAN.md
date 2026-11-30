@@ -452,7 +452,10 @@ docs/prompts/tutor.md의 튜터 프롬프트가 규칙대로 답하는지 /lab �
 - HOME이 내 천국 공간이 된다 (2026-11-29 관리자): 위에 내 집(마을·도시…)과 펫이 보이고, 여기서 PT·MATE·전도 등 원하는 곳으로 간다. 그림 속 건물(예: 학교 → PT, 카페 → MATE, 기차역 → 전도)을 눌러도 가고 아래 탭으로도 간다. 건물마다 글자 이름표를 붙인다. 그림이 생기기 전(Step 10 전)에는 지금 HOME을 그대로 둔다.
 
 **데모 (2026-11-30, 관리자가 먼저 보고 싶어 함, 이 기기 저장만)**
-- 그림체 시안 4장: public/heaven/samples/ (OpenAI gpt-image-2.6-sunburst medium 1024 약 $0.043/장, Gemini gemini-nano-banana-2.1 1K 약 $0.034/장. 둥근 파스텔·수채화 동화풍). 관리자가 고르면 그 그림체로 단계·아이템·펫·거리 그림을 만든다
+- **그림체 결정 (2026-11-30 관리자): 귀여운 3D · OpenAI** (public/heaven/samples2/openai-3d-talk.jpg, openai-3d-home.jpg). 관리자가 보여 준 생활 게임 느낌을 바탕으로 했고, 특정 게임의 캐릭터·그림은 따라 하지 않는다. 2차 초안 8장(3D·2D × OpenAI·Gemini × 전도 대화·천국의 집)은 public/heaven/samples2/
+- 전도 탭 대화는 장면 속 게임 말풍선 방식 (상대 말 한 줄씩, 이름표, 챕터 낱말 색깔 글씨, 내 차례에는 답 예시가 선택지 말풍선). 말풍선은 글자가 잘 보이면 된다 (관리자)
+- 내 캐릭터: 기본 틀 + 머리 모양·색, 옷, 장신구 꾸미기 (관리자). 만드는 방법(코드 3D 또는 AI 그림)은 시안을 비교해 정한다
+- 1차 그림체 시안 4장: public/heaven/samples/ (OpenAI gpt-image-2.6-sunburst medium 1024 약 $0.043/장, Gemini gemini-nano-banana-2.1 1K 약 $0.034/장. 둥근 파스텔·수채화 동화풍). 관리자가 고르면 그 그림체로 단계·아이템·펫·거리 그림을 만든다
   - Gemini는 이제 Interactions API(POST v1beta/interactions, Api-Revision 2026-05-20, response_format image)이고 그림은 steps의 model_output 안 image 블록 data에 있다 (thought의 signature를 그림으로 착각한 적이 있다). OpenAI는 gpt-image-1이 2026-10-23에 끝났다
 - lib/heaven.ts (nt_heaven_demo_v1): 경험치·포인트·산 아이템·자리 4칸·펫·전도 기록. 레벨 = 65 × (레벨-1)^1.6점 (레벨 6 기와집 약 850점, 레벨 50 약 33,000점 = 하루 60점이면 1년 반)
 - 보상: 카드 1, 말하기 통과 5, 대화 한 마디 3, 대화 목표 20, 펫 간식 10(하루 1번), 전도 수락 50, 거절 용기 15. lib/progress.ts recordActivity와 대화 목표 달성에서 쌓인다. 하루 상한은 아직 없다
