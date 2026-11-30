@@ -7,6 +7,10 @@ import { rubyFromReading } from "@/lib/furigana";
 import { BACK_LINK } from "@/lib/ui";
 import TalkClient from "./TalkClient";
 
+/** 처음 보는 사람에게 말을 거는 상황극: 첫 마디 앞에 「あの、すみません。」을 붙인다 */
+const CALL_OUT_CHAPTERS = ["mission-evangelism"];
+const CALL_OUT = { ja: "あの、すみません。", reading: "あの、すみません。", pron: "아노, 스미마셍.", ko: "저기, 실례합니다." };
+
 // 샘플 데이터의 챕터는 모두 빌드 때 미리 만들어 둔다.
 export async function generateStaticParams() {
   const chapters = await getAllChapters();
@@ -44,7 +48,18 @@ async function TalkContent({ params }: Pick<PageProps<"/chapters/[chapterId]/tal
     getScenario(chapter.id),
     getItems(chapter.id),
   ]);
-  const openingItem = scenario?.opening_item_id ? await getItem(scenario.opening_item_id) : null;
+  const card = scenario?.opening_item_id ? await getItem(scenario.opening_item_id) : null;
+  // 길에서 처음 보는 사람에게 말을 걸 때는 늘 「あの、すみません。」으로 시작한다 (2026-11-30 관리자)
+  const openingItem =
+    card && CALL_OUT_CHAPTERS.includes(chapter.id) && !card.ja.startsWith(CALL_OUT.ja)
+      ? {
+          ...card,
+          ja: CALL_OUT.ja + card.ja,
+          reading: CALL_OUT.reading + card.reading,
+          pron_ko: `${CALL_OUT.pron} ${card.pron_ko}`,
+          meaning_ko: `${CALL_OUT.ko} ${card.meaning_ko}`,
+        }
+      : card;
   const backHref = `/themes/${chapter.theme_id}`;
 
   return (

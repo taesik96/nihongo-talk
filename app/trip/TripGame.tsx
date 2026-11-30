@@ -10,7 +10,8 @@ import {
   useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { josa, tripStepOf, useHeaven } from "@/lib/heaven";
+import { josa, recordTripIgnored, tripStepOf, useHeaven } from "@/lib/heaven";
+import { speakJa } from "@/lib/speech";
 import {
   findTripPlace,
   heightAt,
@@ -36,6 +37,15 @@ const SAVE_KEY = "nt_trip_pos";
 const TALK_RANGE = 340;
 const PLAYER_SPEED = 300;
 const PERSON_SPEED = 55;
+/** 처음 말을 걸 때 못 들은 척 지나가 버릴 확률 (아주 가끔, 한 번 거리에 올 때 한 명까지. 2026-11-30 관리자) */
+const IGNORE_RATE = 0.05;
+/** 지나가 버린 사람은 평소보다 빨리 걷는다 */
+const HURRY = 3;
+
+/** 이번에 지나가 버릴지 (누를 때만 부른다) */
+function rollPassBy(): boolean {
+  return Math.random() < IGNORE_RATE;
+}
 
 type Face = "front" | "side" | "back";
 type Mover = { x: number; y: number; tx: number; ty: number; wait: number; face: Face; flip: boolean; moving: boolean; phase: number };
@@ -102,6 +112,10 @@ function Game() {
   /** 이미 말을 건 사람 (움직임 계산에서 읽는다) */
   const metRef = useRef<string[]>([]);
   const switching = useRef(false);
+  /** 지금 나를 지나쳐 가는 사람 id (가까이 와도 멈추지 않는다) */
+  const ignoringRef = useRef<string | null>(null);
+  const ignoredThisVisit = useRef(false);
+  const [ignored, setIgnored] = useState<{ person: TripPerson; done: boolean } | null>(null);
   const placedFor = useRef<string | null>(null);
 
   // 장소가 바뀌면 사람과 나를 그 장소에 놓는다 (다른 장소에서 걸어왔으면 goTo가 이미 내 자리를 정했다)
@@ -229,7 +243,8 @@ function Game() {
         if (!m) continue;
         const range = (TALK_RANGE * Math.max(heightAt(place, m.y), heightAt(place, me.y))) / place.depth.h1;
         const d = Math.hypot(m.x - me.x, (m.y - me.y) * 1.1);
-        const close = d < range;
+        const hurrying = ignoringRef.current === person.id;
+        const close = d < range && !hurrying;
         // 아직 말을 걸지 않은 사람을 먼저 고른다 (이미 말한 사람이 더 가까워도)
         const score = d + (metRef.current.includes(person.id) ? 100000 : 0);
         if (close && (!best || score < best.d)) best = { id: person.id, d: score };
@@ -269,7 +284,7 @@ function Game() {
           continue;
         }
         const depth = heightAt(place, m.y) / place.depth.h1;
-        const stepLen = Math.min(dist, PERSON_SPEED * depth * dt);
+        const stepLen = Math.min(dist, PERSON_SPEED * (hurrying ? HURRY : 1) * depth * dt);
         m.x += (dx / dist) * stepLen;
         m.y += (dy / dist) * stepLen;
         m.moving = true;
@@ -326,7 +341,7 @@ function Game() {
   }, [place]);
 
   const nearMet = nearest ? met.includes(nearest.id) : false;
-  const canTalk = nearest !== null && !nearMet;
+  const canTalk = nearest !== null && !nearMet && ignored === null;
 
   /** 이 사람과 다음에 할 것: 처음 만남 / 발표 / 초대(유월절 이야기) / 라인 교환 / 끝 (데모 3차, 2026-11-30) */
   const nearStep = nearest && heaven ? tripStepOf(heaven, nearest.id) : "meet";
@@ -336,8 +351,45 @@ function Game() {
     if (!nearest || nearMet || nearStep === "done") return;
     const me = player.current;
     save(place.id, [me.x, me.y]);
+    if (nearStep === "meet" && !ignoredThisVisit.current && rollPassBy()) {
+      passBy(nearest);
+      return;
+    }
     // 반응(수락·거절·설득)은 그 사람 성격대로 지금 정한다 (대화하면서 알게 된다)
     router.push(tripHref(nearest, nearStep));
+  }
+
+  /** 「あの、すみません」 하고 불렀는데 못 들은 척 지나가 버린다 */
+  function passBy(person: TripPerson) {
+    ignoredThisVisit.current = true;
+    ignoringRef.current = person.id;
+    speakJa("あの、すみません。");
+    const m = movers.current.get(person.id);
+    const me = player.current;
+    if (m) {
+      // 나와 반대쪽으로 걸어간다 (걸을 수 있는 곳 안에서)
+      const dir = m.x < me.x ? -1 : 1;
+      for (const dist of [460, 360, 260]) {
+        const tx = m.x + dir * dist;
+        const ty = m.y + 60;
+        if (inside(place.walk, [tx, ty])) {
+          m.tx = tx;
+          m.ty = ty;
+          break;
+        }
+      }
+      m.wait = 0;
+    }
+    setIgnored({ person, done: false });
+    window.setTimeout(() => {
+      recordTripIgnored(person);
+      setIgnored({ person, done: true });
+    }, 2600);
+  }
+
+  function closeIgnored() {
+    ignoringRef.current = null;
+    setIgnored(null);
   }
 
   let coach = "왼쪽 동그라미를 밀어서 걸어 보세요. 사람 가까이 가면 머리 위에 ! 가 떠요";
@@ -350,6 +402,7 @@ function Game() {
     else if (nearStep === "contact") coach = `${josa(who, "과와")} 라인 교환이 남았어요. [이어서]를 눌러 보세요`;
     else coach = `${who} 가까이에 왔어요. [말 걸기]를 눌러 보세요`;
   }
+  if (ignored) coach = `「あの、すみません…」 ${josa(ignored.person.name, "이가")} 그냥 지나가 버렸어요`;
 
   return (
     <div ref={viewRef} className="relative h-dvh w-full touch-none overflow-hidden bg-[#bc9e9b] select-none">
@@ -477,6 +530,19 @@ function Game() {
         {nearest && !nearMet && nearStep !== "meet" ? "이어서" : "말 걸기"}
       </button>
 
+      {ignored?.done && (
+        <div className="absolute inset-0 z-[4000] flex items-end bg-slate-900/40">
+          <section role="dialog" aria-label="지나가 버렸어요" className="w-full rounded-t-3xl bg-white px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            <h2 className="text-xl font-bold">{josa(ignored.person.name, "이가")} 그냥 지나가 버렸어요</h2>
+            <p className="mt-2 text-base text-slate-700">바빠서 못 들었나 봐요. 괜찮아요! 먼저 말을 건 것만으로도 큰 용기예요.</p>
+            <p className="mt-3 inline-flex rounded-full bg-gold-50 px-3 py-1 text-base font-bold text-gold-800">용기 +1 · +100</p>
+            <button type="button" onClick={closeIgnored} className={`mt-4 min-h-12 w-full rounded-2xl bg-brand-600 text-lg font-bold text-white ${FOCUS_RING}`}>
+              다른 사람 찾기
+            </button>
+          </section>
+        </div>
+      )}
+
       {notebook && <Notebook onClose={() => setNotebook(false)} led={led} courage={heaven?.courage ?? 0} />}
     </div>
   );
@@ -546,7 +612,7 @@ function Notebook({ onClose, led, courage }: { onClose: () => void; led: { id: s
         <p className="mt-1 text-base text-slate-700">
           인도한 분 <b>{led.length}</b>명 · 용기를 낸 횟수 <b>{courage}</b>번
         </p>
-        <p className="mt-1 text-base text-slate-600">수락하면 +50, 거절당해도 용기 포인트 +15</p>
+        <p className="mt-1 text-base text-slate-600">교회에 오기로 하면 +500, 거절당해도 용기 포인트 +100</p>
         {led.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-2">
             {led.map((p) => (
@@ -557,7 +623,7 @@ function Notebook({ onClose, led, courage }: { onClose: () => void; led: { id: s
           </ul>
         )}
         <p className="mt-3 text-sm text-slate-500">
-          데모에서는 첫 만남(발표 부탁)까지예요. 발표 → 유월절 → 교회 가는 길 → 침례 권면으로 이어지는 것은 다음에 만들어요. 인도한 분은 나중에 내 천국 마을의 주민이 돼요.
+          데모에서는 첫 만남 → 발표 → 유월절 초대 → 라인 교환까지 해 볼 수 있어요. 교회 가는 길 → 침례 권면으로 이어지는 것은 다음에 만들어요. 인도한 분은 나중에 내 천국 마을의 주민이 돼요.
         </p>
         <button type="button" onClick={onClose} className={`mt-4 min-h-12 w-full rounded-2xl bg-brand-600 text-lg font-bold text-white ${FOCUS_RING}`}>
           닫기

@@ -305,6 +305,7 @@ export const REWARDS = {
   pet: { xp: 2, points: 20, label: "펫 간식 (따라 말하기)" },
   practice: { xp: 20, points: 100, label: "발표 연습" },
   tripRefused: { xp: 15, points: 100, label: "전도: 거절당해도 끝까지 인사" },
+  tripIgnored: { xp: 15, points: 100, label: "전도: 지나가 버려도 말을 걸었어요" },
   tripPresent: { xp: 40, points: 500, label: "전도: 발표" },
   tripRead: { xp: 30, points: 300, label: "전도: 따라 읽기 발표" },
   tripInvite: { xp: 40, points: 500, label: "전도: 교회·유월절 초대 수락" },
@@ -448,6 +449,13 @@ export function recordTripMeet(person: TripPerson, accepted: boolean) {
   }
   update((s) => ({ ...finishTrip(s, person.id), courage: s.courage + 1 }));
   gain("tripRefused");
+}
+
+/** 말을 걸었는데 못 들은 척 지나가 버렸다 (아주 가끔, 2026-11-30 관리자). 거절처럼 용기 +1, +100 */
+export function recordTripIgnored(person: TripPerson) {
+  if (tripStepOf(readHeaven(), person.id) !== "meet") return;
+  update((s) => ({ ...finishTrip(s, person.id), courage: s.courage + 1 }));
+  gain("tripIgnored");
 }
 
 /** 발표를 끝까지 했다 (녹음 발표 500, 따라 읽기 300) → 유월절 이야기로 */
