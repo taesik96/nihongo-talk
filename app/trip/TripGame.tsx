@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { josa, recordTripIgnored, tripStepOf, useHeaven } from "@/lib/heaven";
+import { josa, metNow, metWaitMs, recordTripIgnored, tripStepOf, useHeaven } from "@/lib/heaven";
 import { speakJa } from "@/lib/speech";
 import {
   findTripPlace,
@@ -41,6 +41,12 @@ const PERSON_SPEED = 55;
 const IGNORE_RATE = 0.05;
 /** 지나가 버린 사람은 평소보다 빨리 걷는다 */
 const HURRY = 3;
+
+/** 다시 만날 수 있을 때까지 남은 시간 (예: "약 3시간 뒤에", "곧") */
+function waitText(ms: number): string {
+  const hours = Math.ceil(ms / (60 * 60 * 1000));
+  return hours <= 1 ? "1시간 안에" : `약 ${hours}시간 뒤에`;
+}
 
 /** 이번에 지나가 버릴지 (누를 때만 부른다) */
 function rollPassBy(): boolean {
@@ -91,7 +97,8 @@ function Game() {
   const [placeId, setPlaceId] = useState(start?.place ?? "station");
   const place = findTripPlace(placeId);
   const people = TRIP_PEOPLE.filter((p) => p.place === placeId);
-  const met = heaven?.met ?? [];
+  // 12시간이 지난 사람은 다시 만날 수 있다 (2026-12-01 관리자)
+  const met = heaven ? metNow(heaven) : [];
   const led = heaven?.led ?? [];
 
   const [nearest, setNearest] = useState<TripPerson | null>(null);
@@ -137,7 +144,7 @@ function Game() {
   }, [place, start]);
 
   useEffect(() => {
-    metRef.current = heaven?.met ?? [];
+    metRef.current = heaven ? metNow(heaven) : [];
   }, [heaven]);
 
   useEffect(() => {
@@ -396,7 +403,7 @@ function Game() {
   if (walkedOnce) coach = "말을 걸고 싶은 사람에게 다가가 보세요";
   if (nearest) {
     const who = nearest.name;
-    if (nearMet) coach = `${josa(who, "과와")}는 이미 이야기했어요. 다른 사람에게 가 보세요`;
+    if (nearMet) coach = `${josa(who, "과와")}는 이미 이야기했어요. ${waitText(heaven && nearest ? metWaitMs(heaven, nearest.id) : 0)} 다시 만날 수 있어요`;
     else if (nearStep === "present") coach = `${josa(who, "이가")} 발표를 기다리고 있어요. [이어서]를 눌러 보세요`;
     else if (nearStep === "invite") coach = `발표를 들어 준 ${who}. 소감을 묻고 교회에 초대해 보세요`;
     else if (nearStep === "contact") coach = `${josa(who, "과와")} 라인 교환이 남았어요. [이어서]를 눌러 보세요`;

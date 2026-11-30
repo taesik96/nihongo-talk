@@ -177,8 +177,10 @@ export type HeavenState = {
   led: LedPerson[];
   /** 전도 여행: 거절당해도 말을 건 횟수 */
   courage: number;
-  /** 전도 여행: 이야기를 끝낸 사람 id (거리에서 ✓로 보이고 다시 말을 걸 수 없다) */
+  /** 전도 여행: 이야기를 끝낸 사람 id (거리에서 ✓로 보이고 12시간 동안 다시 말을 걸 수 없다) */
   met: string[];
+  /** 전도 여행: 이야기를 끝낸 때 (사람 id → 시각 ms). 12시간이 지나면 다시 말을 걸 수 있다 (2026-12-01 관리자) */
+  metAt: Record<string, number>;
   /** 전도 여행: 아직 끝나지 않은 사람과 어디까지 왔는지 (사람 id → 단계) */
   trips: Record<string, TripStep>;
   /** 받은 보상 기록 (화면 아래 "최근에 받은 것", 10개까지) */
@@ -203,6 +205,7 @@ const INITIAL: HeavenState = {
   led: [],
   courage: 0,
   met: [],
+  metAt: {},
   trips: {},
   log: [],
 };
@@ -327,6 +330,29 @@ export function gain(kind: RewardKind, count = 1) {
   }));
 }
 
+/**
+ * 관리자 시험용 (2026-12-01 관리자): 레벨·경험치·포인트를 바로 올린다. HOME의 관리자 판에서만 부른다.
+ * levels만큼 다음 레벨까지 필요한 경험치를 채우고, 경험치·포인트를 더한다.
+ */
+export function adminBoost({ levels = 0, xp = 0, points = 0 }: { levels?: number; xp?: number; points?: number }) {
+  if (typeof window === "undefined") return;
+  update((s) => {
+    let nextXp = s.xp + xp;
+    for (let i = 0; i < levels; i++) {
+      const level = levelFromXp(nextXp);
+      if (level >= MAX_LEVEL) break;
+      nextXp = xpForLevel(level + 1);
+    }
+    const parts = [levels ? `레벨 +${levels}` : "", xp ? `경험치 +${xp}` : "", points ? `포인트 +${points}` : ""].filter(Boolean);
+    return {
+      ...s,
+      xp: nextXp,
+      points: s.points + points,
+      log: [{ text: `관리자: ${parts.join(", ")}`, at: Date.now() }, ...s.log].slice(0, 10),
+    };
+  });
+}
+
 /** 아이템 사기: 포인트를 쓰고 가방에 넣는다. 처음 사면 일본어 이름을 단어장에 넣는다. 성공하면 true */
 export function buyItem(itemId: string): boolean {
   const item = ITEMS.find((i) => i.id === itemId);
@@ -428,16 +454,37 @@ export function demoResetPetDay() {
 
 type TripPerson = { id: string; name: string };
 
-/** 이 사람과 다음에 할 것. 처음이면 meet */
+/** 전도 거리에서 이야기를 끝낸 사람은 12시간 뒤에 다시 만날 수 있다 (2026-12-01 관리자) */
+export const TRIP_RESET_MS = 12 * 60 * 60 * 1000;
+
+/** 지금 다시 말을 걸 수 없는 사람까지 남은 시간(ms). 다시 말을 걸 수 있으면 0. 예전 기록(시각 없음)은 이미 지난 것으로 본다 */
+export function metWaitMs(state: HeavenState, id: string, now = Date.now()): number {
+  if (!state.met.includes(id)) return 0;
+  const at = state.metAt?.[id];
+  if (!at) return 0;
+  return Math.max(0, at + TRIP_RESET_MS - now);
+}
+
+/** 지금 ✓로 보이는(12시간이 안 지난) 사람들 */
+export function metNow(state: HeavenState, now = Date.now()): string[] {
+  return state.met.filter((id) => metWaitMs(state, id, now) > 0);
+}
+
+/** 이 사람과 다음에 할 것. 처음(또는 12시간이 지났으면) meet */
 export function tripStepOf(state: HeavenState, id: string): TripStep | "meet" {
-  if (state.met.includes(id)) return "done";
+  if (metWaitMs(state, id) > 0) return "done";
   return state.trips[id] ?? "meet";
 }
 
 function finishTrip(s: HeavenState, id: string): HeavenState {
   const trips = { ...s.trips };
   delete trips[id];
-  return { ...s, trips, met: s.met.includes(id) ? s.met : [...s.met, id] };
+  const now = Date.now();
+  // 12시간이 지난 기록은 정리한다
+  const met = [...metNow(s, now).filter((m) => m !== id), id];
+  const metAt = Object.fromEntries(met.filter((m) => m !== id).map((m) => [m, s.metAt[m]]));
+  metAt[id] = now;
+  return { ...s, trips, met, metAt };
 }
 
 /** 첫 만남과 발표 부탁을 마쳤다. 들어 준다고 하면 발표로, 거절이면 여기서 끝 (용기 +100) */
