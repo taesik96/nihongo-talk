@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { FOCUS_RING } from "@/lib/ui";
 
 // 아래 탭 (2026-11-29 관리자 결정: 맥스AI처럼 HOME · PT · MATE · 단어장 · MY).
@@ -87,9 +87,25 @@ const TABS: { href: string; label: string; match: (path: string) => boolean; ico
   },
 ];
 
+/**
+ * 모든 화면에 둔다. 주소(usePathname)를 읽는 부분은 미리 만드는 화면에서 Suspense 안에 있어야 해서,
+ * 그동안은 같은 모양의 탭(켜진 탭 표시 없음)을 먼저 보여 준다 (자리가 흔들리지 않게).
+ */
 export default function BottomNav() {
+  return (
+    <Suspense fallback={<NavBar pathname={null} />}>
+      <CurrentNav />
+    </Suspense>
+  );
+}
+
+function CurrentNav() {
   const pathname = usePathname() ?? "/";
   if (HIDDEN.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
+  return <NavBar pathname={pathname} />;
+}
+
+function NavBar({ pathname }: { pathname: string | null }) {
   return (
     <nav
       data-bottom-nav
@@ -98,7 +114,7 @@ export default function BottomNav() {
     >
       <ul className="mx-auto grid w-full max-w-md grid-cols-5">
         {TABS.map((tab) => {
-          const active = tab.match(pathname);
+          const active = pathname !== null && tab.match(pathname);
           return (
             <li key={tab.href}>
               <Link
