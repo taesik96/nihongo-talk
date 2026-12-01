@@ -84,6 +84,7 @@
 3. **겹쳐 보기**: `v5-compose.cjs`가 8가지 조합 사진을 만든다 (`art/avatar/work/looks5.jpg`). 목·귀·안경 주변을 확대해서 본다
 4. **관리자 확인** 후 조각 파일로 저장하고 목록(앱의 아이템 표)에 더한다: id, 종류, 이름, 일본어 이름, 가격(포인트), 열리는 레벨, 함께 못 쓰는 조합
 5. **뒷모습·옆모습** (전도 거리에서 걸을 때, 2026-12-01부터): `scripts/avatar/v7-gen.mjs`의 BODIES·HAIRS·HATS에 한 줄 더한다(앞모습 그림을 참고 그림으로 넣는다). 그리고 `node scripts/avatar/v7-gen.mjs` → `node scripts/avatar/v7-layers.cjs`. 확인 사진은 `art/avatar/work/looks7-back.jpg`, `looks7-side.jpg`. 조각 하나에 뒤·옆 2장(약 $0.06)
+6. **모자를 더할 때**: `scripts/avatar/hat-fit.cjs`의 HAT_GROW에 키울 비율을 적는다 (모자는 긴 머리에 맞춰 그려져 부피 있는 머리에는 작다). 가림판(`cut-<모자>.webp`)은 v6·v7-layers가 저절로 만들고, `lib/avatar.ts` avatarHairMask의 표에 한 줄 더한다
 
 ## 7. 앱에서 (아바타 샵)
 - 고르면 그 조각 한 장만 바꿔 끼워 바로 바뀐다. AI를 부르지 않아 바꿀 때 비용이 없다

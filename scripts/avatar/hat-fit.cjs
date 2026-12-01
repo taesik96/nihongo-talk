@@ -1,0 +1,102 @@
+// 모자 맞추기 (2026-12-01): 앞·뒤·옆 모자 조각을 조금 키우고, 모자 위로 삐져나온 머리카락을 숨기는 가림판을 만든다.
+// v6-layers.cjs(앞모습)와 v7-layers.cjs(뒷모습·옆모습)가 함께 쓴다. 그림은 모두 1024×1024 RGBA raw.
+const sharp = require("sharp");
+const W = 1024, H = 1024;
+function bbox(buf) {
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (buf[(y * W + x) * 4 + 3] > 8) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  return { x0, y0, x1, y1 };
+}
+
+/**
+ * 모자를 조금 키운다 (2026-12-01 관리자: 모자가 단발·숏컷·C컬처럼 부피 있는 머리보다 작아서 머리카락이 모자 밖으로 삐져나왔다).
+ * 모자는 긴 생머리에 씌워 그린 그림이라 다른 머리에는 작다. 아래 끝 가운데를 붙잡고 키워서 모자 아래 끝 높이는 그대로 두고
+ * 위와 양옆으로 넓힌다.
+ */
+const HAT_GROW = { beret: 1.14, straw: 1.08, knit: 1.2 };
+async function growHat(buf0, factor) {
+  const buf = fillHoles(buf0);
+  const b = bbox(buf);
+  const w = b.x1 - b.x0 + 1, h = b.y1 - b.y0 + 1;
+  const nw = Math.round(w * factor), nh = Math.round(h * factor);
+  const cx = (b.x0 + b.x1) / 2;
+  const left = Math.round(cx - nw / 2), top = b.y1 + 1 - nh;
+  const piece = await sharp(buf, { raw: { width: W, height: H, channels: 4 } })
+    .extract({ left: b.x0, top: b.y0, width: w, height: h })
+    .resize(nw, nh, { kernel: "lanczos3" })
+    .png()
+    .toBuffer();
+  return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: piece, left: Math.max(0, left), top: Math.max(0, top) }])
+    .raw()
+    .toBuffer();
+}
+
+/** 모자 속 작은 구멍(바늘구멍처럼 비친 곳) 메우기: 위아래·양옆 6px 안이 모두 모자이면 왼쪽 모자 색으로 채운다 */
+function fillHoles(buf) {
+  const out = Buffer.from(buf);
+  const on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && buf[(y * W + x) * 4 + 3] > 100;
+  const hit = (x, y, dx, dy) => { for (let k = 1; k <= 6; k++) if (on(x + dx * k, y + dy * k)) return k; return 0; };
+  for (let y = 0; y < 500; y++) for (let x = 0; x < W; x++) {
+    if (on(x, y)) continue;
+    const l = hit(x, y, -1, 0);
+    if (!l || !hit(x, y, 1, 0) || !hit(x, y, 0, -1) || !hit(x, y, 0, 1)) continue;
+    buf.copy(out, (y * W + x) * 4, (y * W + x - l) * 4, (y * W + x - l) * 4 + 4);
+  }
+  return out;
+}
+
+/**
+ * 모자 가림판: 모자를 쓰면 머리카락 조각에 씌우는 마스크 (불투명 = 보임, 투명 = 숨김).
+ * 모자가 덮는 가로 범위 안에서 모자 아래 끝보다 위쪽인데 모자가 아닌 곳의 머리카락을 숨긴다.
+ * 털모자 꼭대기가 긴 머리에 맞춰 낮게 그려져서, 키워도 숏컷·포니테일의 윗머리가 모자 위로 보였다 (2026-12-01 관리자).
+ * 모자 아래 끝보다 아래(앞머리, 옆머리, 뒤로 내려온 머리)는 그대로 보인다.
+ */
+async function hatCut(hat) {
+  const bottom = new Int32Array(W).fill(-1);
+  for (let x = 0; x < W; x++) for (let y = 450; y >= 0; y--) if (hat[(y * W + x) * 4 + 3] > 100) { bottom[x] = y; break; }
+  const cut = Buffer.alloc(W * H, 255);
+  for (let x = 0; x < W; x++) {
+    if (bottom[x] < 0) continue;
+    for (let y = 0; y < bottom[x]; y++) if (hat[(y * W + x) * 4 + 3] < 128) cut[y * W + x] = 0;
+  }
+  // 가장자리를 살짝 부드럽게
+  const soft = await sharp(cut, { raw: { width: W, height: H, channels: 1 } }).blur(1.5).extractChannel(0).raw().toBuffer(); // 한 채널로 받는다 (안 하면 3채널로 나와 줄무늬가 생겼다)
+  const out = Buffer.alloc(W * H * 4, 0);
+  for (let p = 0; p < W * H; p++) { out[p * 4] = out[p * 4 + 1] = out[p * 4 + 2] = 255; out[p * 4 + 3] = soft[p]; }
+  return out;
+}
+/** 머리카락 조각에 가림판을 씌운 것 (확인 사진용. 앱은 CSS mask로 같은 일을 한다) */
+function applyCut(hair, cut) {
+  const out = Buffer.from(hair);
+  for (let p = 0; p < W * H; p++) out[p * 4 + 3] = Math.round((hair[p * 4 + 3] * cut[p * 4 + 3]) / 255);
+  return out;
+}
+
+/**
+ * 털모자 아랫단 고르기: 아랫단이 실밥처럼 들쭉날쭉했다(길게 늘어진 줄, 짧게 파인 틈).
+ * 세로 줄마다 아래 끝을 양옆 12줄의 가운데 값에 맞춘다: 길게 늘어진 것은 자르고, 파인 곳은 바로 위 색으로 채운다.
+ * 리본 끈이 늘어진 밀짚모자에는 쓰지 않는다 (끈이 잘린다).
+ */
+function evenHatBottom(buf) {
+  const out = Buffer.from(buf);
+  const bottom = new Int32Array(W).fill(-1);
+  for (let x = 0; x < W; x++) for (let y = 500; y >= 0; y--) if (buf[(y * W + x) * 4 + 3] > 100) { bottom[x] = y; break; }
+  for (let x = 0; x < W; x++) {
+    if (bottom[x] < 0) continue;
+    const near = [];
+    for (let k = x - 12; k <= x + 12; k++) if (k >= 0 && k < W && bottom[k] >= 0) near.push(bottom[k]);
+    near.sort((a, b) => a - b);
+    const target = near[Math.floor(near.length / 2)];
+    if (bottom[x] > target + 2) for (let y = target + 3; y <= bottom[x]; y++) out.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 4);
+    else if (bottom[x] < target) {
+      const src = (bottom[x] * W + x) * 4;
+      for (let y = bottom[x] + 1; y <= target; y++) buf.copy(out, (y * W + x) * 4, src, src + 4);
+    }
+  }
+  return out;
+}
+
+module.exports = { HAT_GROW, growHat, hatCut, applyCut, evenHatBottom };

@@ -298,3 +298,21 @@ export function avatarLayers(look: AvatarLook, view: AvatarView = "front"): stri
     layers.push(`${base}/${hatFile[look.hat]}.webp`);
   return layers;
 }
+
+/**
+ * 모자를 쓰면 머리카락 조각(avatarLayers의 두 번째 그림)에 씌우는 가림판 (CSS mask). 모자 위로 삐져나온 머리카락을 숨긴다
+ * (2026-12-01 관리자: 모자가 숏컷·단발보다 작아 머리카락이 모자 밖으로 보였다). 모자가 없으면 null.
+ */
+export function avatarHairMask(look: AvatarLook, view: AvatarView = "front"): string | null {
+  const base = view === "front" ? "/game/avatar" : `/game/avatar/${view}`;
+  const cutFile: Record<string, string> = { beret: "cut-beret", knithat: "cut-knit", straw: "cut-straw" };
+  if (!look.hat || !hatFits(look.hair) || !cutFile[look.hat]) return null;
+  return `${base}/${cutFile[look.hat]}.webp`;
+}
+
+/** 가림판을 img style로 (사파리 옛 버전을 위해 -webkit-도 함께) */
+export function hairMaskStyle(mask: string | null): { maskImage: string; WebkitMaskImage: string; maskSize: string; WebkitMaskSize: string } | undefined {
+  if (!mask) return undefined;
+  const url = `url(${mask})`;
+  return { maskImage: url, WebkitMaskImage: url, maskSize: "100% 100%", WebkitMaskSize: "100% 100%" };
+}

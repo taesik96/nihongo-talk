@@ -5,6 +5,7 @@
 const sharp = require("sharp");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { head, body, glasses, smoothSeam, hairModel, inFace, W, H, load } = require("./v5-compose.cjs");
+const { HAT_GROW, growHat, hatCut, applyCut, evenHatBottom } = require("./hat-fit.cjs");
 
 const ROOT = process.cwd().split("\\").join("/");
 const D = `${ROOT}/art/avatar/work`;
@@ -160,7 +161,9 @@ const compose = async (layers) => sharp({ create: { width: W, height: H, channel
     }
   }
   layers["acc-glasses"] = (await glasses()).buf;
-  for (const [id, file] of Object.entries(HATS)) layers[`hat-${id}`] = await hat(file);
+  for (const [id, file] of Object.entries(HATS)) { const raw = await hat(file); layers[`hat-${id}`] = await growHat(id === "knit" ? evenHatBottom(raw) : raw, HAT_GROW[id]); }
+  const cuts = {}; // 모자 가림판 (모자 위로 삐져나온 머리카락 숨기기)
+  for (const id of Object.keys(HATS)) cuts[`cut-${id}`] = await hatCut(layers[`hat-${id}`]);
 
   // 모든 조각을 같은 상자로 자른다 (겹칠 때 자리가 맞게)
   let x0 = W, y0 = H, x1 = 0, y1 = 0;
@@ -171,8 +174,8 @@ const compose = async (layers) => sharp({ create: { width: W, height: H, channel
   const box = { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
   const SCALE = 0.55; // 휴대폰에서 크게 보여도 흐리지 않을 만큼
   const outW = Math.round(box.width * SCALE), outH = Math.round(box.height * SCALE);
-  for (const [name, buf] of Object.entries(layers)) {
-    await sharp(buf, { raw: { width: W, height: H, channels: 4 } }).extract(box).resize(outW, outH).webp({ quality: 86, alphaQuality: 90 }).toFile(`${PUB}/${name}.webp`);
+  for (const [name, buf] of [...Object.entries(layers), ...Object.entries(cuts)]) {
+    await sharp(buf, { raw: { width: W, height: H, channels: 4 } }).extract(box).resize(outW, outH).webp(name.startsWith("cut-") ? { lossless: true } : { quality: 86, alphaQuality: 90 }).toFile(`${PUB}/${name}.webp`);
   }
   writeFileSync(`${D}/v6-box.json`, JSON.stringify({ box, outW, outH }));
   console.log("layers", Object.keys(layers).length, "box", box, "out", outW, outH);
@@ -185,7 +188,7 @@ const compose = async (layers) => sharp({ create: { width: W, height: H, channel
   ];
   const t = 300, tiles = [];
   for (const [h, c, b, hatId, g] of LOOKS) {
-    const ls = [layers[`body-${b}`], layers[`hair-${h}-${c}`]];
+    const ls = [layers[`body-${b}`], hatId ? applyCut(layers[`hair-${h}-${c}`], cuts[`cut-${hatId}`]) : layers[`hair-${h}-${c}`]];
     if (g) ls.push(layers["acc-glasses"]);
     if (hatId) ls.push(layers[`hat-${hatId}`]);
     tiles.push(await sharp(await compose(ls)).extract(box).flatten({ background: "#fff7e6" }).resize(t, t, { fit: "contain", background: "#fff7e6" }).png().toBuffer());

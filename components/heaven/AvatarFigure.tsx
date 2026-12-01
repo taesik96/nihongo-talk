@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { AVATAR_VIEWS } from "@/lib/avatar-views";
-import { avatarLayers, type AvatarLook, type AvatarView } from "@/lib/avatar";
+import { avatarHairMask, avatarLayers, hairMaskStyle, type AvatarLook, type AvatarView } from "@/lib/avatar";
 
 /* eslint-disable @next/next/no-img-element -- 같은 크기 투명 조각을 겹쳐 그린다 */
 
@@ -30,8 +30,16 @@ export default function AvatarFigure({
       className={`relative block ${className}`}
       style={{ aspectRatio: `${size.width} / ${size.height}`, ...style }}
     >
-      {avatarLayers(look, view).map((src) => (
-        <img key={src} src={src} alt="" className="absolute inset-0 size-full" draggable={false} />
+      {avatarLayers(look, view).map((src, k) => (
+        <img
+          key={src}
+          src={src}
+          alt=""
+          className="absolute inset-0 size-full"
+          draggable={false}
+          // 머리카락(두 번째 조각)은 모자 가림판으로 모자 위 머리카락을 숨긴다
+          style={k === 1 ? hairMaskStyle(avatarHairMask(look, view)) : undefined}
+        />
       ))}
     </span>
   );

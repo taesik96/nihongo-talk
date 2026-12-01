@@ -11,6 +11,7 @@ const D = `${ROOT}/art/avatar/work`;
 const PUB = `${ROOT}/public/game/avatar`;
 const W = 1024, H = 1024;
 const SCALE = 0.55; // 앞모습 조각과 같은 비율
+const { HAT_GROW, growHat, hatCut, applyCut, evenHatBottom } = require("./hat-fit.cjs");
 
 const COLORS = { natural: null, black: [58, 50, 50], choco: [104, 68, 48], auburn: [170, 88, 52], honey: [214, 170, 104], gray: [196, 192, 190] };
 const BODIES = ["cardigan", "dress", "basic", "blouse", "navy", "knit"];
@@ -272,7 +273,9 @@ const figureIn = (fig, box) => ({
     }
     const longHair = await load(`v7-${view}-hair-long`);
     const longModel = hairModel(longHair, bald);
-    for (const id of HATS) layers[`hat-${id}`] = hatLayer(await load(`v7-${view}-hat-${id}`), longHair, longModel);
+    for (const id of HATS) { const raw = hatLayer(await load(`v7-${view}-hat-${id}`), longHair, longModel); layers[`hat-${id}`] = await growHat(id === "knit" ? evenHatBottom(raw) : raw, HAT_GROW[id]); }
+    const cuts = {};
+    for (const id of HATS) cuts[`cut-${id}`] = await hatCut(layers[`hat-${id}`]);
     if (view === "side") layers["acc-glasses"] = glassesLayer(await load("v7-side-glasses"), bald);
 
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
@@ -283,8 +286,8 @@ const figureIn = (fig, box) => ({
     x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(W - 1, x1 + 4); y1 = Math.min(H - 1, y1 + 4);
     const box = { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
     const outW = Math.round(box.width * SCALE), outH = Math.round(box.height * SCALE);
-    for (const [name, buf] of Object.entries(layers)) {
-      await sharp(buf, { raw: { width: W, height: H, channels: 4 } }).extract(box).resize(outW, outH).webp({ quality: 86, alphaQuality: 90 }).toFile(`${PUB}/${view}/${name}.webp`);
+    for (const [name, buf] of [...Object.entries(layers), ...Object.entries(cuts)]) {
+      await sharp(buf, { raw: { width: W, height: H, channels: 4 } }).extract(box).resize(outW, outH).webp(name.startsWith("cut-") ? { lossless: true } : { quality: 86, alphaQuality: 90 }).toFile(`${PUB}/${view}/${name}.webp`);
     }
     const fig = bbox(await compose([layers["body-cardigan"], layers["hair-long-natural"]]));
     views[view] = { width: outW, height: outH, ...figureIn(fig, box) };
@@ -298,9 +301,10 @@ const figureIn = (fig, box) => ({
     ];
     const t = 300, tiles = [];
     for (const [h, c, b, hat, g] of LOOKS) {
-      const ls = [layers[`body-${b}`], layers[`hair-${h}-${c}`]];
+      const useHat = hat && h !== "bun";
+      const ls = [layers[`body-${b}`], useHat ? applyCut(layers[`hair-${h}-${c}`], cuts[`cut-${hat}`]) : layers[`hair-${h}-${c}`]];
       if (g && layers["acc-glasses"]) ls.push(layers["acc-glasses"]);
-      if (hat && h !== "bun") ls.push(layers[`hat-${hat}`]);
+      if (useHat) ls.push(layers[`hat-${hat}`]);
       const png = await sharp(await compose(ls), { raw: { width: W, height: H, channels: 4 } }).extract(box).png().toBuffer();
       tiles.push(await sharp(png).flatten({ background: "#fff7e6" }).resize(t, t, { fit: "contain", background: "#fff7e6" }).png().toBuffer());
     }
