@@ -109,6 +109,33 @@ async function hat(name) {
       x = e;
     }
   }
+  // 털모자 아랫단 살리기 (2026-12-01 관리자: 밑단이 잘리지 않고 다 보이게). 분홍 아랫단은 피부와 색이 비슷해 피부 규칙에 걸려
+  // 아래쪽과 왼쪽이 잘려 나갔다. 모자 윗부분(확실히 모자인 곳)·얼굴 피부·머리카락의 색 분포를 배워 더 그럴듯한 쪽으로 나눈다.
+  if (name.includes("knit")) {
+    const hist = () => new Float64Array(4096).fill(0.5);
+    const hat = hist(), skin = hist(), hairH = hist();
+    const bin = (b, i) => (b[i] >> 4) * 256 + (b[i + 1] >> 4) * 16 + (b[i + 2] >> 4);
+    let nh = 2048, ns = 2048, nr = 2048;
+    for (let y = 0; y < 180; y++) for (let x = 230; x < 800; x++) if (keep[y * W + x]) { hat[bin(img, (y * W + x) * 4)]++; nh++; }
+    for (let y = 250; y < 420; y++) for (let x = 300; x < 700; x++) {
+      const i = (y * W + x) * 4;
+      if (ref[i + 3] < 200) continue;
+      const sum = ref[i] + ref[i + 1] + ref[i + 2] + 1;
+      if (inFace(x, y) && ref[i] > 175 && ref[i] - ref[i + 2] > 25) { skin[bin(ref, i)]++; ns++; }
+      else if (Math.hypot(ref[i] / sum - model.mr, ref[i + 1] / sum - model.mg) < 0.05) { hairH[bin(ref, i)]++; nr++; }
+    }
+    for (let y = 0; y < 330; y++) for (let x = 230; x < 800; x++) {
+      const p = y * W + x, i = p * 4;
+      if (keep[p] || img[i + 3] < 100) continue;
+      const k = bin(img, i), ph = hat[k] / nh;
+      if (ph > 1.5 * (skin[k] / ns) && ph > 1.5 * (hairH[k] / nr)) keep[p] = 2;
+    }
+    // 새로 넣은 픽셀은 원래 모자에 이어진 것만 (얼굴 속 분홍 볼이 붙지 않게)
+    const seen = new Uint8Array(W * H), stack = [];
+    for (let p = 0; p < W * H; p++) if (keep[p] === 1) { seen[p] = 1; stack.push(p); }
+    while (stack.length) { const p = stack.pop(); for (const q of [p - 1, p + 1, p - W, p + W]) if (q >= 0 && q < W * H && keep[q] === 2 && !seen[q]) { seen[q] = 1; stack.push(q); } }
+    for (let p = 0; p < W * H; p++) keep[p] = seen[p];
+  }
   // 구멍 메우기 (모자 안쪽의 머리카락 색 무늬 등): 줄마다 모자 왼쪽 끝~오른쪽 끝 사이 중 위아래도 모자에 막힌 곳
   const out = Buffer.alloc(W * H * 4, 0);
   for (let y = 0; y < 330; y++) {
@@ -163,7 +190,7 @@ const compose = async (layers) => sharp({ create: { width: W, height: H, channel
   layers["acc-glasses"] = (await glasses()).buf;
   const cuts = {}; // 모자 가림판 (모자 위로 삐져나온 머리카락 숨기기)
   for (const [id, file] of Object.entries(HATS)) {
-    const raw0 = await hat(file), raw = id === "knit" ? evenHatSides(evenHatBottom(raw0)) : raw0;
+    const raw0 = await hat(file), raw = id === "knit" ? evenHatBottom(raw0) : raw0; // 털모자 아랫단을 색 분포로 살린 뒤로 양옆 고르기(evenHatSides)는 쓰지 않는다
     // 털모자는 아랫단을 부드럽게 다듬고 옅은 그림자를 그린다 (머리와 모자 경계가 붙여 놓은 것처럼 보였다)
     const finish = (b) => (id === "knit" ? finishHatEdge(b) : b);
     layers[`hat-${id}`] = finish(await growHat(raw, HAT_GROW[id]));

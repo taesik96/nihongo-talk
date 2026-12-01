@@ -158,7 +158,7 @@ function evenHatSides(buf) {
  * 2) 양옆 끝도 위아래 6줄 평균으로 맞추고,
  * 3) 아래 끝 밑 14px에 옅은 그림자를 그린다 (모자 양끝 15%는 점점 옅게: 머리 밖 빈 곳에 그림자가 생기지 않게).
  */
-function finishHatEdge(buf, { shadow = true } = {}) {
+function finishHatEdge(buf, { shadow = true, sides: evenSides = false } = {}) {
   const out = Buffer.from(buf);
   const on = (b, x, y) => b[(y * W + x) * 4 + 3] > 100;
   const bottom = new Int32Array(W).fill(-1);
@@ -179,7 +179,8 @@ function finishHatEdge(buf, { shadow = true } = {}) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (out[(y * W + x) * 4 + 3] > 100) { if (L[y] < 0) L[y] = x; R[y] = x; }
   const avg = (arr, y) => { let s = 0, n = 0; for (let k = y - 6; k <= y + 6; k++) if (k >= 0 && k < H && arr[k] >= 0) { s += arr[k]; n++; } return s / n; };
   const sides = Buffer.from(out);
-  for (let y = 0; y < H; y++) {
+  // 양옆 고르기는 끈다(기본): 아랫단이 둥글게 내려오는 털모자에서 아래 줄 전체를 칠해 가로줄이 생겼다
+  for (let y = 0; evenSides && y < H; y++) {
     if (L[y] < 0) continue;
     const l = avg(L, y), r = avg(R, y);
     for (let x = L[y]; x < Math.floor(l); x++) sides.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 4);
