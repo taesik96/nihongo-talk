@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { saveTalkSession } from "@/lib/records";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import JaRuby from "@/components/JaRuby";
@@ -93,9 +94,11 @@ type UserMessage = {
    *  - resent: 고친 문장을 다시 말해 따로 보냈다 (이 말 자체는 보내지 않음)
    */
   delivery: "sent" | "held" | "resent";
+  /** 힌트·첫 문장·고친 문장 따라 말하기로 보낸 말 (혼자 만든 말이 아님). 내 기록의 "혼자 말한 비율"에 쓴다 (Step 8) */
+  aided?: boolean;
 };
 
-/** 마무리 학습 리포트 (저장하지 않는다) */
+/** 마무리 학습 리포트 (요약은 내 기록 talk_sessions에 한 번 저장한다, Step 8) */
 type Report =
   | { status: "loading" }
   | { status: "failed"; message: string }
@@ -450,6 +453,7 @@ function TalkSession({
   const [speechRate, setSpeechRate] = useChoicePref<SpeechRate>(SPEECH_RATE_KEY, SPEECH_RATES, "0.9");
   const speaking = useSpeaking();
   const [report, setReport] = useState<Report | null>(null);
+  const sessionSavedRef = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [openKo, setOpenKo] = useState<number[]>([]);
   const [hintsOpen, setHintsOpen] = useState(false);
@@ -631,6 +635,7 @@ function TalkSession({
         kind: "say",
         delivery: "sent",
         voiceUrl: takeVoice(),
+        aided: true,
       },
     ]);
     resetInput();
@@ -947,7 +952,7 @@ function TalkSession({
     else void speakFree();
   }
 
-  /** 마무리 학습 리포트를 받아 온다 (저장하지 않는다). 내 말 번호는 메시지 id를 쓴다. */
+  /** 마무리 학습 리포트를 받아 온다. 내 말 번호는 메시지 id를 쓴다. 처음 받을 때 내 기록에 한 줄 저장한다 (Step 8) */
   async function loadReport() {
     if (mateId && memoryEnabled) saveMateMemory(mateId, messages, memorySavedTurns, false);
     const said = messages.filter((m): m is UserMessage => m.role === "user" && m.kind === "say");
@@ -981,12 +986,31 @@ function TalkSession({
         goodIds: data.reply.good_ids,
         tip: data.reply.next_tip_ko,
       });
+      saveSessionOnce(said, data.reply.summary_ko, data.reply.next_tip_ko);
     } catch (error) {
       setReport({
         status: "failed",
         message: error instanceof Error ? error.message : "리포트를 만들지 못했어요.",
       });
+      saveSessionOnce(said, [], "");
     }
+  }
+
+  /** 대화 기록 한 줄 (대화당 한 번만: 리포트를 다시 받아도 또 저장하지 않는다) */
+  function saveSessionOnce(said: UserMessage[], summary: string[], tip: string) {
+    if (sessionSavedRef.current) return;
+    sessionSavedRef.current = true;
+    const sent = said.filter((m) => m.delivery === "sent");
+    void saveTalkSession({
+      chapter_id: mateId ?? chapterId,
+      title: chapterTitle,
+      said: sent.length,
+      unaided: sent.filter((m) => !m.aided && !m.korean).length,
+      corrected: said.filter((m) => m.correction).length,
+      goal_reached: goalReached,
+      summary,
+      tip,
+    });
   }
 
   /** 말하다 실수했을 때: 들은 것을 버린다 */

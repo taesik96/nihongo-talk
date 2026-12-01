@@ -206,3 +206,9 @@
 - 로그아웃하면 이 기기의 단어장 사본(nt_wordbook_v1)을 지운다 (lib/wordbook.ts forgetLocalWords: 다음 사람 계정으로 옮겨지지 않게). 로그인 전에 이 기기에 쌓인 단어장은 처음 로그인한 계정으로 옮겨진다 (원래 있던 syncOnce). 천국의 집·전도 데모(nt_heaven_demo_v1)는 기기에 그대로 남는다.
 - SQL 시험: PGlite에 auth.users(is_anonymous, raw_user_meta_data, encrypted_password)·auth.sessions·extensions.crypt 흉내를 만들어 001~004를 여러 번 실행 (56개 통과, 2026-12-01). 화면 시험은 가짜 Supabase 주소(https://localhost:9)로 개발 서버를 켜서 잠금·이동·입력 확인만 봤다. 진짜 가입·로그인은 Supabase 연결 뒤에 본다.
 - 관리자가 챕터를 더하거나 지우면 scripts/check-supabase.ts의 콘텐츠 줄 수는 샘플과 달라도 된다 (비어 있지 않으면 통과). 이 스크립트는 003 권한도 본다.
+
+## 마무리와 내 기록 (Step 8) 메모
+- docs/sql/007_records.sql: talk_sessions(대화를 마칠 때 한 줄: 보낸 말 수, 힌트·한국어 옮기기 없이 혼자 말한 수, 교정 수, 목표, AI 총평·다음에 해 볼 것. 대화 전문·음성은 저장 안 함) + daily_activity.speak_score_sum/count와 bump_speak_score(말하기 판정 점수 0~100). 교정 문장은 따로 mistakes 표를 만들지 않고 retry_sentences(005)를 쓴다. PGlite 시험 9개 통과 (내 줄만, 다른 계정으로 쓰기 막힘, 수정 막힘, 점수 합).
+- 저장: lib/records.ts. TalkClient는 리포트를 받을 때 한 번만 saveTalkSession (리포트가 실패해도 숫자는 저장). 힌트·첫 문장·고친 문장 따라 말하기로 보낸 말은 aided. SpeakPractice는 판정마다 recordSpeakScore.
+- 화면: MY → 내 기록 (/my/records): 실력 지표 3개(말하기 일치율 주별 4주, 혼자 말한 비율·한 대화에서 말한 수는 최근 대화 5번과 그 전 5번), 최근 대화 리포트(지우기), 최근 교정 5개, 챕터별 진도. 오늘 날짜는 화면을 연 뒤 정한다 (미리 그릴 때 new Date()를 쓰면 Next.js가 막는다).
+- 전도 포인트 (2026-12-01 관리자 확인): 용기 +1마다 +100, 인도 +1마다 +500이 자동으로 들어간다. 라인 교환 단계에서 거절당하면 용기만 오르고 포인트가 없던 것을 고쳤다. 12시간 뒤 같은 사람을 다시 인도하면 +500은 들어오지만 인도 수(마을 주민)는 같은 사람이라 늘지 않는다.

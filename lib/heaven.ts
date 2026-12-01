@@ -593,11 +593,14 @@ export function recordTripInvite(person: TripPerson, accepted: boolean) {
   gain("tripNoTime");
 }
 
-/** 라인 교환 이야기를 마쳤다. 라인을 받으면 +300. 어느 쪽이든 이 사람과는 끝 */
+/**
+ * 라인 교환 이야기를 마쳤다. 라인을 받으면 +300, 거절당하면 용기 +1과 +100 (다른 거절과 같다).
+ * 2026-12-01 관리자 확인 요청: 전에는 여기서 거절당하면 용기만 올라가고 포인트가 들어오지 않았다. 어느 쪽이든 이 사람과는 끝
+ */
 export function recordTripContact(person: TripPerson, gotLine: boolean) {
   if (tripStepOf(readHeaven(), person.id) !== "contact") return;
   update((s) => (gotLine ? finishTrip(s, person.id) : { ...finishTrip(s, person.id), courage: s.courage + 1 }));
-  if (gotLine) gain("tripLine");
+  gain(gotLine ? "tripLine" : "tripRefused");
 }
 
 export function resetHeaven() {

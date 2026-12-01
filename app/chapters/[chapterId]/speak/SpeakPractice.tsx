@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { recordActivity, saveProgress } from "@/lib/progress";
+import { recordSpeakScore } from "@/lib/records";
 import JaRuby from "@/components/JaRuby";
 import ListenControl from "@/components/ListenControl";
 import type { ItemView } from "@/lib/ruby";
@@ -121,6 +122,7 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
       }
       const result = data as Judgement;
       setJudgement(result);
+      recordSpeakScore(result.ratio); // 내 기록의 말하기 일치율 (Step 8)
       if (result.pass) {
         setPhase("passed");
         if (!passedIds.includes(item.id)) recordActivity("speak"); // 오늘 말하기 통과 수 (Step 5)
