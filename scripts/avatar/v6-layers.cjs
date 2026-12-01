@@ -5,7 +5,7 @@
 const sharp = require("sharp");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { head, body, glasses, smoothSeam, hairModel, inFace, W, H, load } = require("./v5-compose.cjs");
-const { HAT_GROW_FRONT: HAT_GROW, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom } = require("./hat-fit.cjs");
+const { evenHatSides, HAT_GROW_FRONT: HAT_GROW, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom } = require("./hat-fit.cjs");
 
 const ROOT = process.cwd().split("\\").join("/");
 const D = `${ROOT}/art/avatar/work`;
@@ -163,13 +163,13 @@ const compose = async (layers) => sharp({ create: { width: W, height: H, channel
   layers["acc-glasses"] = (await glasses()).buf;
   const cuts = {}; // 모자 가림판 (모자 위로 삐져나온 머리카락 숨기기)
   for (const [id, file] of Object.entries(HATS)) {
-    const raw0 = await hat(file), raw = id === "knit" ? evenHatBottom(raw0) : raw0;
+    const raw0 = await hat(file), raw = id === "knit" ? evenHatSides(evenHatBottom(raw0)) : raw0;
     layers[`hat-${id}`] = await growHat(raw, HAT_GROW[id]);
     cuts[`cut-${id}`] = await hatCut(layers[`hat-${id}`]);
     // 머리 모양마다 따로 맞춘 크기 (포니테일)
     for (const [hid, g] of Object.entries(HAT_GROW_HAIR)) {
       layers[`hat-${id}-${hid}`] = await growHat(raw, g.front[id]);
-      cuts[`cut-${id}-${hid}`] = await hatCut(layers[`hat-${id}-${hid}`], { extend: g.front[id] <= 1 }) /* 키운 모자는 꼬리를 덮으니 옆을 숨기지 않는다 */;
+      cuts[`cut-${id}-${hid}`] = await hatCut(layers[`hat-${id}-${hid}`], { extend: id === "knit" ? "bottom" : g.front[id] <= 1 }) /* 키운 모자는 꼬리를 덮으니 옆을 숨기지 않는다 */;
     }
   }
 

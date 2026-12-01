@@ -20,15 +20,17 @@ function bbox(buf) {
  */
 const HAT_GROW = { beret: 1.14, straw: 1.08, knit: 1.2 };
 // 앞모습 베레모는 키우니 머리보다 커 보였다 (2026-12-01 관리자: 정면 베레모만 딱 맞게). 앞모습에서만 이 값을 쓴다
-const HAT_GROW_FRONT = { ...HAT_GROW, beret: process.env.BERET_FRONT ? +process.env.BERET_FRONT : 0.97 };
+const envNum = (k, d) => (process.env[k] ? +process.env[k] : d);
+// 털모자·밀짚모자도 앞모습은 키우니 머리보다 커 보였다 (2026-12-01 관리자: 정면 털모자·밀짚모자도 딱 맞게. 크기를 견줘 보고 정했다)
+const HAT_GROW_FRONT = { ...HAT_GROW, beret: envNum("BERET_FRONT", 0.97), knit: envNum("KNIT_FRONT", 1.0), straw: envNum("STRAW_FRONT", 0.96) };
 /**
  * 머리 모양마다 따로 맞춘 모자 크기 (2026-12-01 관리자: 포니테일에 맞게 모자를 씌워 달라).
  * 포니테일은 머리통이 긴 머리와 같아서 키운 모자가 머리보다 훨씬 커 보였다. 여기 적은 머리는 모자 조각을 따로 만든다
  * (hat-<모자>-<머리>.webp, cut-<모자>-<머리>.webp). lib/avatar.ts HAT_SIZED_HAIRS와 맞춘다.
  */
 const HAT_GROW_HAIR = {
-  // 털모자 앞·뒤는 키운 크기가 나았다 (작으면 꼬리가 모자 옆으로 솟았다). 옆모습은 머리에 맞춘 1.0
-  ponytail: { front: { beret: 0.97, straw: 1.0, knit: 1.2 }, back: { beret: 1.0, straw: 1.0, knit: 1.2 }, side: { beret: 1.0, straw: 1.0, knit: 1.0 } },
+  // 앞모습은 머리에 맞춘 크기(털모자 꼬리는 extend "bottom"으로 숨김). 뒤·옆은 v7-layers가 모자를 함께 그린 그림을 쓴다
+  ponytail: { front: { beret: 0.97, straw: envNum("STRAW_PONY_FRONT", 0.92), knit: envNum("KNIT_PONY_FRONT", 1.0) }, back: { beret: 1.0, straw: 1.0, knit: 1.2 }, side: { beret: 1.0, straw: 1.0, knit: 1.0 } },
 };
 async function growHat(buf0, factor) {
   const buf = fillHoles(buf0);
@@ -82,9 +84,11 @@ async function hatCut(hat, { extend = false } = {}) {
     const xs = []; for (let x = 0; x < W; x++) if (bottom[x] >= 0) xs.push(x);
     const x0 = xs[0], x1 = xs[xs.length - 1], edge = Math.max(4, Math.round((x1 - x0) * 0.15));
     const topAt = (x) => { for (let y = 0; y <= 450 + PAD(); y++) if (hat[(y * W + x) * 4 + 3] > 100) return y; return Infinity; };
-    let left = Infinity, right = Infinity; // 가장자리 15% 줄 중 가장 높은 모자 꼭대기
-    for (let x = x0; x < x0 + edge; x++) left = Math.min(left, topAt(x));
-    for (let x = x1 - edge; x <= x1; x++) right = Math.min(right, topAt(x));
+    // extend가 "bottom"이면 꼭대기 대신 모자 아래 끝 높이까지 숨긴다 (앞모습 털모자: 꼬리가 모자 옆으로 솟아 보였다. 숨기면 꼬리가 모자 아래에서 나온다)
+    const at = extend === "bottom" ? (x) => (bottom[x] >= 0 ? bottom[x] : Infinity) : topAt;
+    let left = Infinity, right = Infinity; // 가장자리 15% 줄 중 가장 높은 곳
+    for (let x = x0; x < x0 + edge; x++) left = Math.min(left, at(x));
+    for (let x = x1 - edge; x <= x1; x++) right = Math.min(right, at(x));
     for (let x = Math.max(0, x0 - 220); x < x0; x++) for (let y = 0; y < left; y++) cut[y * W + x] = 0;
     for (let x = x1 + 1; x < Math.min(W, x1 + 221); x++) for (let y = 0; y < right; y++) cut[y * W + x] = 0;
   }
@@ -125,4 +129,25 @@ function evenHatBottom(buf) {
   return out;
 }
 
-module.exports = { setCanvas, HAT_GROW, HAT_GROW_FRONT, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom };
+/**
+ * 털모자 양옆 끝 고르기 (앞모습): 왼쪽 끝에 가로줄처럼 삐죽 나온 픽셀이 흰 실밥처럼 보였다 (2026-12-01 관리자).
+ * 줄마다 왼쪽·오른쪽 끝을 위아래 6줄의 가운데 값과 견줘, 2px보다 더 나온 것은 지우고, 덜 나온 줄(빈 줄처럼 보였다)은 그 줄 끝 색으로 채운다.
+ */
+function evenHatSides(buf) {
+  const out = Buffer.from(buf);
+  const L = new Int32Array(H).fill(-1), R = new Int32Array(H).fill(-1);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (buf[(y * W + x) * 4 + 3] > 100) { if (L[y] < 0) L[y] = x; R[y] = x; }
+  const med = (arr, y) => { const v = []; for (let k = y - 6; k <= y + 6; k++) if (k >= 0 && k < H && arr[k] >= 0) v.push(arr[k]); v.sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  for (let y = 0; y < H; y++) {
+    if (L[y] < 0) continue;
+    const l = med(L, y), r = med(R, y);
+    for (let x = 0; x < l - 2; x++) out.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 4);
+    for (let x = r + 3; x < W; x++) out.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 4);
+    const ls = (y * W + L[y] + 1) * 4, rs = (y * W + R[y] - 1) * 4;
+    for (let x = l; x < L[y]; x++) buf.copy(out, (y * W + x) * 4, ls, ls + 4);
+    for (let x = R[y] + 1; x <= r; x++) buf.copy(out, (y * W + x) * 4, rs, rs + 4);
+  }
+  return out;
+}
+
+module.exports = { evenHatSides, setCanvas, HAT_GROW, HAT_GROW_FRONT, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom };

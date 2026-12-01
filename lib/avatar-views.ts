@@ -18,10 +18,10 @@ export const AVATAR_VIEWS: Record<AvatarView, { width: number; height: number; t
     "cx": 0.505
   },
   "front": {
-    "width": 306,
-    "height": 543,
-    "top": 0.0626,
-    "bottom": 0.989,
-    "cx": 0.433
+    "width": 279,
+    "height": 536,
+    "top": 0.0504,
+    "bottom": 0.9888,
+    "cx": 0.4391
   }
 };
