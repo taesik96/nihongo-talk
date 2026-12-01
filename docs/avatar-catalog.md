@@ -86,7 +86,7 @@
 5. **뒷모습·옆모습** (전도 거리에서 걸을 때, 2026-12-01부터): `scripts/avatar/v7-gen.mjs`의 BODIES·HAIRS·HATS에 한 줄 더한다(앞모습 그림을 참고 그림으로 넣는다). 그리고 `node scripts/avatar/v7-gen.mjs` → `node scripts/avatar/v7-layers.cjs`. 확인 사진은 `art/avatar/work/looks7-back.jpg`, `looks7-side.jpg`. 조각 하나에 뒤·옆 2장(약 $0.06)
 6. **모자를 더할 때**: `scripts/avatar/hat-fit.cjs`의 HAT_GROW에 키울 비율을 적는다 (모자는 긴 머리에 맞춰 그려져 부피 있는 머리에는 작다). 가림판(`cut-<모자>.webp`)은 v6·v7-layers가 저절로 만들고, `lib/avatar.ts` avatarHairMask의 표에 한 줄 더한다. 앞모습만 크기를 따로 정하려면 HAT_GROW_FRONT에 적는다 (앞모습 베레모 0.97)
 7. **머리를 더할 때(뒤·옆)**: 새 머리 그림의 머리통이 몸 그림보다 작으면(올림머리처럼 바짝 묶은 머리) 몸 조각 가림판이 필요하다. `v7-layers.cjs`에서 그 머리도 scalpCut을 부르게 하고(지금은 bun만), `lib/avatar.ts` avatarBodyMask에 더한다. 머리만 맨머리 그림과 다른 자리에 그려졌으면(옆모습 올림머리) `v7-layers.cjs` ALIGN에 이동·크기를 적는다 (겹쳐 보기로 눈·입·귀를 맞춘다)
-8. **모자 크기를 머리마다 따로**: `hat-fit.cjs` HAT_GROW_HAIR에 머리·방향·모자별 크기를 적고 `lib/avatar.ts` HAT_SIZED_HAIRS에 더한다 (지금은 포니테일)
+8. **모자 크기를 머리마다 따로**: `hat-fit.cjs` HAT_GROW_HAIR에 머리·방향·모자별 크기를 적고 `lib/avatar.ts` HAT_SIZED_HAIRS에 더한다 (지금은 포니테일 앞모습). 높이 묶은 머리처럼 모자와 부딪히는 머리는 `v7-gen.mjs`의 ponyhat처럼 머리+모자를 함께 그리고(얼굴·귀는 고칠 곳에서 뺀다), `v7-layers.cjs` PONY_ALIGN에 자리를 맞춘다
 
 ## 7. 앱에서 (아바타 샵)
 - 고르면 그 조각 한 장만 바꿔 끼워 바로 바뀐다. AI를 부르지 않아 바꿀 때 비용이 없다

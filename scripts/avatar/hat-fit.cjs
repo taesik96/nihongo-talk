@@ -1,7 +1,10 @@
 // 모자 맞추기 (2026-12-01): 앞·뒤·옆 모자 조각을 조금 키우고, 모자 위로 삐져나온 머리카락을 숨기는 가림판을 만든다.
 // v6-layers.cjs(앞모습)와 v7-layers.cjs(뒷모습·옆모습)가 함께 쓴다. 그림은 모두 1024×1024 RGBA raw.
 const sharp = require("sharp");
-const W = 1024, H = 1024;
+// v7-layers.cjs는 그림 위에 여백(PAD)을 붙여 세로가 더 길다 (setCanvas). 세로 좌표는 여백만큼 밀린다
+let W = 1024, H = 1024;
+const PAD = () => H - 1024;
+function setCanvas(w, h) { W = w; H = h; }
 function bbox(buf) {
   let x0 = W, y0 = H, x1 = 0, y1 = 0;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (buf[(y * W + x) * 4 + 3] > 8) {
@@ -50,7 +53,7 @@ function fillHoles(buf) {
   const out = Buffer.from(buf);
   const on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && buf[(y * W + x) * 4 + 3] > 100;
   const hit = (x, y, dx, dy) => { for (let k = 1; k <= 6; k++) if (on(x + dx * k, y + dy * k)) return k; return 0; };
-  for (let y = 0; y < 500; y++) for (let x = 0; x < W; x++) {
+  for (let y = 0; y < 500 + PAD(); y++) for (let x = 0; x < W; x++) {
     if (on(x, y)) continue;
     const l = hit(x, y, -1, 0);
     if (!l || !hit(x, y, 1, 0) || !hit(x, y, 0, -1) || !hit(x, y, 0, 1)) continue;
@@ -67,7 +70,7 @@ function fillHoles(buf) {
  */
 async function hatCut(hat, { extend = false } = {}) {
   const bottom = new Int32Array(W).fill(-1);
-  for (let x = 0; x < W; x++) for (let y = 450; y >= 0; y--) if (hat[(y * W + x) * 4 + 3] > 100) { bottom[x] = y; break; }
+  for (let x = 0; x < W; x++) for (let y = 450 + PAD(); y >= 0; y--) if (hat[(y * W + x) * 4 + 3] > 100) { bottom[x] = y; break; }
   const cut = Buffer.alloc(W * H, 255);
   for (let x = 0; x < W; x++) {
     if (bottom[x] < 0) continue;
@@ -78,7 +81,7 @@ async function hatCut(hat, { extend = false } = {}) {
   if (extend) {
     const xs = []; for (let x = 0; x < W; x++) if (bottom[x] >= 0) xs.push(x);
     const x0 = xs[0], x1 = xs[xs.length - 1], edge = Math.max(4, Math.round((x1 - x0) * 0.15));
-    const topAt = (x) => { for (let y = 0; y <= 450; y++) if (hat[(y * W + x) * 4 + 3] > 100) return y; return Infinity; };
+    const topAt = (x) => { for (let y = 0; y <= 450 + PAD(); y++) if (hat[(y * W + x) * 4 + 3] > 100) return y; return Infinity; };
     let left = Infinity, right = Infinity; // 가장자리 15% 줄 중 가장 높은 모자 꼭대기
     for (let x = x0; x < x0 + edge; x++) left = Math.min(left, topAt(x));
     for (let x = x1 - edge; x <= x1; x++) right = Math.min(right, topAt(x));
@@ -106,7 +109,7 @@ function applyCut(hair, cut) {
 function evenHatBottom(buf) {
   const out = Buffer.from(buf);
   const bottom = new Int32Array(W).fill(-1);
-  for (let x = 0; x < W; x++) for (let y = 500; y >= 0; y--) if (buf[(y * W + x) * 4 + 3] > 100) { bottom[x] = y; break; }
+  for (let x = 0; x < W; x++) for (let y = 500 + PAD(); y >= 0; y--) if (buf[(y * W + x) * 4 + 3] > 100) { bottom[x] = y; break; }
   for (let x = 0; x < W; x++) {
     if (bottom[x] < 0) continue;
     const near = [];
@@ -122,4 +125,4 @@ function evenHatBottom(buf) {
   return out;
 }
 
-module.exports = { HAT_GROW, HAT_GROW_FRONT, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom };
+module.exports = { setCanvas, HAT_GROW, HAT_GROW_FRONT, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom };

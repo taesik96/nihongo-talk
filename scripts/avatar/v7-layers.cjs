@@ -9,16 +9,20 @@ const { mkdirSync, writeFileSync, readFileSync } = require("node:fs");
 const ROOT = process.cwd().split("\\").join("/");
 const D = `${ROOT}/art/avatar/work`;
 const PUB = `${ROOT}/public/game/avatar`;
-const W = 1024, H = 1024;
+// 그림 위에 여백 PAD를 붙여 일한다: 머리를 맞추려고 키우거나 올리면 털모자 방울·올림머리 꼭대기가 그림 위로 잘려 나갔다.
+// 그래서 아래 세로 좌표(문턱값)는 모두 + PAD (원래 그림 좌표 + PAD)
+const PAD = 80;
+const W = 1024, H = 1024 + PAD;
 const SCALE = 0.55; // 앞모습 조각과 같은 비율
-const { HAT_GROW, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom } = require("./hat-fit.cjs");
+const { setCanvas, HAT_GROW, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom } = require("./hat-fit.cjs");
 
+setCanvas(W, H);
 const COLORS = { natural: null, black: [58, 50, 50], choco: [104, 68, 48], auburn: [170, 88, 52], honey: [214, 170, 104], gray: [196, 192, 190] };
 const BODIES = ["cardigan", "dress", "basic", "blouse", "navy", "knit"];
 const HAIRS = ["long", "bob", "ponytail", "bun", "ccurl", "short"];
 const HATS = ["beret", "straw", "knit"];
 
-const load = async (n) => sharp(`${D}/${n}.png`).ensureAlpha().raw().toBuffer();
+const load = async (n) => sharp(`${D}/${n}.png`).ensureAlpha().extend({ top: PAD, background: { r: 0, g: 0, b: 0, alpha: 0 } }).raw().toBuffer();
 
 /**
  * 머리 그림 자리 맞추기: AI가 머리만 맨머리 그림과 다른 자리에 그린 그림이 있다 (몸은 맞다).
@@ -26,10 +30,15 @@ const load = async (n) => sharp(`${D}/${n}.png`).ensureAlpha().raw().toBuffer();
  * 눈·입·귀가 맨머리 그림과 겹치게 (500, 300)을 가운데로 가로 sx·세로 sy배 하고 dx·dy만큼 옮긴다. 값은 겹쳐 보기로 정했다.
  */
 // 세로는 조금 줄인다(0.97): 그대로 올리면 올림머리 꼭대기가 그림 위로 잘려 나갔다
+// 포니테일 + 모자 그림 맞추기 (값은 겹쳐 보기로 정했다. 옆: 눈·입·귀, 뒤: 두 귀)
+const PONY_ALIGN = {
+  side: { knit: { dx: -31, dy: -30, sx: 1.03, sy: 1.03 }, beret: { dx: -16, dy: -15, sx: 1.08, sy: 1.08 }, straw: { dx: -42, dy: -22, sx: 1.02, sy: 1.02 } },
+  back: { knit: { dx: -2, dy: -41, sx: 1.14, sy: 1.14 }, beret: { dx: 1, dy: -44, sx: 1.12, sy: 1.12 }, straw: { dx: -2, dy: -26, sx: 1.14, sy: 1.14 } },
+};
 const ALIGN = { side: { bun: { dx: -45, dy: -38, sx: 1.04, sy: 0.97 } } };
 function alignHead(buf, a) {
   if (!a) return buf;
-  const out = Buffer.alloc(W * H * 4, 0), cx = 500, cy = 300;
+  const out = Buffer.alloc(W * H * 4, 0), cx = 500, cy = 300 + PAD;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const sx = (x - cx - a.dx) / a.sx + cx, sy = (y - cy - a.dy) / a.sy + cy;
     const x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0;
@@ -50,7 +59,7 @@ const chroma = (b, i) => { const s = b[i] + b[i + 1] + b[i + 2] + 1; return [b[i
 /** 머리카락 색 배우기: 머리 위쪽(맨머리 그림과 다른 곳)의 색. 밝은 윤기·그늘까지 머리카락으로 보려고 색(비율)과 밝기 범위로 본다 */
 function hairModel(img, bald) {
   let top = H;
-  for (let y = 0; y < 400 && top === H; y++) for (let x = 0; x < W; x++) if (img[(y * W + x) * 4 + 3] > 200) { top = y; break; }
+  for (let y = 0; y < 400 + PAD && top === H; y++) for (let x = 0; x < W; x++) if (img[(y * W + x) * 4 + 3] > 200) { top = y; break; }
   const ch = [], ls = [];
   for (let y = top + 12; y < top + 90; y++) for (let x = 380; x < 650; x++) {
     const i = (y * W + x) * 4;
@@ -109,10 +118,10 @@ function close(mask, img, rounds = 3) {
 }
 
 /** 머리카락: 맨머리 그림과 다르고 갈색인 픽셀 중 머리 위쪽에서 이어진 큰 덩어리 */
-function hairMask(img, bald) {
-  const model = hairModel(img, bald);
+/** anywhere: 머리 위에 닿지 않은 큰 덩어리도 머리카락 (모자를 쓴 그림은 머리 위가 모자라서 꼬리가 따로 떨어져 있다) */
+function hairMask(img, bald, model = hairModel(img, bald), { anywhere = false } = {}) {
   const cand = new Uint8Array(W * H);
-  for (let y = 0; y < 760; y++) for (let x = 0; x < W; x++) {
+  for (let y = 0; y < 760 + PAD; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4;
     if (img[i + 3] < 100 || diffAt(img, bald, i) < 60 || !hairLike(img, i, model)) continue;
     cand[y * W + x] = 1;
@@ -120,7 +129,8 @@ function hairMask(img, bald) {
   const { label, sizes } = components(cand);
   // 머리 위쪽(맨머리 정수리 근처 y < 260)에 닿은 덩어리 중 큰 것만
   const top = new Set();
-  for (let y = 0; y < 260; y++) for (let x = 0; x < W; x++) { const l = label[y * W + x]; if (l && sizes[l] > 1500) top.add(l); }
+  for (let y = 0; y < 260 + PAD; y++) for (let x = 0; x < W; x++) { const l = label[y * W + x]; if (l && sizes[l] > 1500) top.add(l); }
+  if (anywhere) for (let l = 1; l < sizes.length; l++) if (sizes[l] > 3000) top.add(l);
   const mask = new Uint8Array(W * H);
   for (let p = 0; p < W * H; p++) if (top.has(label[p])) mask[p] = 1;
   close(mask, img);
@@ -144,7 +154,7 @@ function hairMask(img, bald) {
  */
 function coverScalp(img, bald, mask, view, skip) {
   const out = Buffer.from(img);
-  const maxY = view === "back" ? 395 : 235;
+  const maxY = (view === "back" ? 395 : 235) + PAD;
   const todo = new Uint8Array(W * H);
   for (let y = 0; y < maxY; y++) for (let x = 0; x < W; x++) {
     const p = y * W + x, i = p * 4;
@@ -205,7 +215,7 @@ async function scalpCut(img, bodies, mask, view) {
   const bald = Buffer.alloc(W * H * 4, 0);
   for (const b of bodies) for (let i = 3; i < b.length; i += 4) if (b[i] > bald[i]) bald[i] = b[i];
   // 옆모습은 귀 뒤 뒤통수도 숨긴다 (턱 위까지). 거기서는 올림머리 그림의 빈 곳만 숨긴다 (눈·눈썹·볼은 몸 그림 것)
-  const topY = view === "back" ? 250 : 235, maxY = view === "back" ? 250 : 352;
+  const topY = (view === "back" ? 250 : 235) + PAD, maxY = (view === "back" ? 250 : 352) + PAD;
   // 그림 바깥(빈 곳)에서 6px 안: 머리카락 가장자리의 밝은 테는 여기서만 찾는다 (얼굴 속 눈썹을 숨기지 않게)
   const nearBg = new Uint8Array(W * H);
   for (let y = 0; y < maxY + 6; y++) for (let x = 0; x < W; x++) if (img[(y * W + x) * 4 + 3] < 100)
@@ -260,11 +270,28 @@ function recolor(img, mask, color) {
 }
 
 /** 모자: 긴 머리 그림과 다르고 머리카락이 아닌 픽셀 중 큰 덩어리 (위쪽만) */
-function hatLayer(img, base, model) {
+/**
+ * 색 분포로 모자 고르기 (모자를 함께 그린 그림용): 모자·피부·머리카락 색을 그림에서 배워(16단계 RGB 표),
+ * 픽셀마다 가장 그럴듯한 쪽으로 나눈다. 분홍 털모자·밀짚은 피부와 색이 비슷해서 정해 둔 색 규칙으로는 구멍이 나거나 얼굴이 모자로 잡혔다.
+ */
+function colorModel(samples) {
+  const h = new Float64Array(16 * 16 * 16).fill(0.5);
+  let n = 16 * 16 * 16 * 0.5;
+  for (const [buf, keep] of samples) for (let p = 0; p < W * H; p++) {
+    const i = p * 4;
+    if (buf[i + 3] < 200 || !keep(p, i)) continue;
+    h[(buf[i] >> 4) * 256 + (buf[i + 1] >> 4) * 16 + (buf[i + 2] >> 4)]++;
+    n++;
+  }
+  return (b, i) => h[(b[i] >> 4) * 256 + (b[i + 1] >> 4) * 16 + (b[i + 2] >> 4)] / n;
+}
+/** classify가 있으면 그 함수로 모자 후보를 고른다 (색 분포) */
+function hatLayer(img, base, model, { classify } = {}) {
   const cand = new Uint8Array(W * H);
-  for (let y = 0; y < 400; y++) for (let x = 0; x < W; x++) {
+  for (let y = 0; y < 400 + PAD; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4;
     if (img[i + 3] < 100) continue;
+    if (classify) { if (classify(i)) cand[y * W + x] = 1; continue; }
     const [r, g] = chroma(img, i);
     const farFromHair = Math.hypot(r - model.mr, g - model.mg) > 0.08;
     // 색이 머리카락과 확실히 다르면 조금만 달라도 모자다: 베레모 아랫부분의 어두운 와인색이 갈색 머리카락과 밝기가 비슷해
@@ -286,7 +313,7 @@ function hatLayer(img, base, model) {
   // 모자 아래 끝이 들쭉날쭉하면(챙 끝 그늘이 머리카락으로 잡힘) 그 틈으로 머리카락이 보인다.
   // 세로 줄마다 모자 아래 끝을 양옆 6줄의 가운데 값까지 내려 채운다
   const bottom = new Int32Array(W).fill(-1);
-  for (let x = 0; x < W; x++) for (let y = 399; y >= 0; y--) if (mask[y * W + x]) { bottom[x] = y; break; }
+  for (let x = 0; x < W; x++) for (let y = 399 + PAD; y >= 0; y--) if (mask[y * W + x]) { bottom[x] = y; break; }
   for (let x = 0; x < W; x++) {
     if (bottom[x] < 0) continue;
     const near = [];
@@ -297,7 +324,7 @@ function hatLayer(img, base, model) {
   }
   // 줄마다 모자 왼쪽~오른쪽 사이에서 위아래가 모자에 막힌 곳은 메운다 (모자 무늬 속 갈색)
   const out = Buffer.alloc(W * H * 4, 0);
-  for (let y = 0; y < 400; y++) {
+  for (let y = 0; y < 400 + PAD; y++) {
     let l = -1, r = -1;
     for (let x = 0; x < W; x++) if (mask[y * W + x]) { if (l < 0) l = x; r = x; }
     for (let x = l; l >= 0 && x <= r; x++) {
@@ -319,7 +346,7 @@ function hatLayer(img, base, model) {
 /** 안경(옆모습): 맨머리 그림과 다른 얼굴 근처 픽셀 중 피부가 아닌 큰 덩어리 */
 function glassesLayer(img, bald) {
   const cand = new Uint8Array(W * H);
-  for (let y = 140; y < 420; y++) for (let x = 300; x < 700; x++) {
+  for (let y = 140 + PAD; y < 420 + PAD; y++) for (let x = 300; x < 700; x++) {
     const i = (y * W + x) * 4;
     if (img[i + 3] < 100 || diffAt(img, bald, i) < 50 || skinLike(img, i)) continue;
     cand[y * W + x] = 1;
@@ -378,9 +405,34 @@ const figureIn = (fig, box) => ({
       cuts[`cut-${id}`] = await hatCut(layers[`hat-${id}`]);
       // 머리 모양마다 따로 맞춘 크기 (포니테일)
       for (const [hid, g] of Object.entries(HAT_GROW_HAIR)) {
+        if (hid === "ponytail") continue; // 포니테일은 아래에서 모자를 함께 그린 그림으로
         layers[`hat-${id}-${hid}`] = await growHat(raw, g[view][id]);
         cuts[`cut-${id}-${hid}`] = await hatCut(layers[`hat-${id}-${hid}`], { extend: g[view][id] <= 1 }) /* 키운 모자는 꼬리를 덮으니 옆을 숨기지 않는다 */;
       }
+    }
+    // 포니테일 + 모자: 함께 그린 그림(v7-gen.mjs ponyhat)에서 머리카락과 모자를 떼어 낸다 (2026-12-01 관리자: 옆통수가 끊겨 보였다).
+    // 그림은 AI가 다시 그려 머리가 작고 아래에 있어서, 맨머리 그림의 눈·귀(옆)나 두 귀(뒤)에 맞춘다 (PONY_ALIGN).
+    // 머리카락 색 배우기는 포니테일 그림에서 한다 (모자 그림 위쪽은 모자라서).
+    const pony = await load(`v7-${view}-hair-ponytail`);
+    const ponyModel = hairModel(pony, bald);
+    const ponyMask = hairMask(pony, bald);
+    const skinP = colorModel([[bald, (p, i) => skinLike(bald, i) && p < (460 + PAD) * W], [pony, (p, i) => skinLike(pony, i) && !ponyMask[p] && p < (460 + PAD) * W]]);
+    const hairP = colorModel([[pony, (p) => ponyMask[p]]]);
+    for (const id of HATS) {
+      const combo = alignHead(await load(`v7-${view}-ponyhat-${id}`), PONY_ALIGN[view][id]);
+      const mask = hairMask(combo, bald, ponyModel, { anywhere: true });
+      const img = coverScalp(combo, bald, mask, view);
+      for (const [cid, color] of Object.entries(COLORS)) layers[`hair-ponytail-${id}-${cid}`] = recolor(img, mask, color);
+      const hatP = colorModel([[layers[`hat-${id}`], () => true]]);
+      // 피부는 얼굴·귀 높이 아래에만 있다 (그보다 위의 밝은 밀짚·방울이 피부로 빠졌다)
+      const skinTop = (view === "side" ? 200 : 240) + PAD;
+      const classify = (i) => { const a = hatP(combo, i); return (i / 4 < skinTop * W || a > skinP(combo, i)) && a > hairP(combo, i); };
+      layers[`hat-${id}-ponytail`] = await growHat(hatLayer(combo, bald, ponyModel, { classify }), 1);
+      // 가림판 = 모자 가림판 + 이 그림 밖으로 나온 맨머리 숨기기 (머리를 다시 그려 뒤통수가 몸 그림보다 작다. 털모자 옆모습 뒤에 피부색 초승달이 보였다)
+      const hc = await hatCut(layers[`hat-${id}-ponytail`]);
+      const sc = (await scalpCut(combo, BODIES.map((b) => layers[`body-${b}`]), mask, view)).cut;
+      for (let i = 3; i < hc.length; i += 4) hc[i] = Math.min(hc[i], sc[i]);
+      cuts[`cut-${id}-ponytail`] = hc;
     }
     if (view === "side") layers["acc-glasses"] = glassesLayer(await load("v7-side-glasses"), bald);
 
@@ -409,7 +461,8 @@ const figureIn = (fig, box) => ({
     for (const [h, c, b, hat, g] of LOOKS) {
       const useHat = hat && h !== "bun";
       const hk = useHat && HAT_GROW_HAIR[h] ? `${hat}-${h}` : hat;
-      const ls = [h === "bun" ? applyCut(layers[`body-${b}`], cuts["cut-bun"]) : useHat ? applyCut(layers[`body-${b}`], cuts[`cut-${hk}`]) : layers[`body-${b}`], useHat ? applyCut(layers[`hair-${h}-${c}`], cuts[`cut-${hk}`]) : layers[`hair-${h}-${c}`]];
+      const hairKey = useHat && h === "ponytail" ? `hair-ponytail-${hat}-${c}` : `hair-${h}-${c}`;
+      const ls = [h === "bun" ? applyCut(layers[`body-${b}`], cuts["cut-bun"]) : useHat ? applyCut(layers[`body-${b}`], cuts[`cut-${hk}`]) : layers[`body-${b}`], useHat ? applyCut(layers[hairKey], cuts[`cut-${hk}`]) : layers[hairKey]];
       if (g && layers["acc-glasses"]) ls.push(layers["acc-glasses"]);
       if (useHat) ls.push(layers[`hat-${hk}`]);
       const png = await sharp(await compose(ls), { raw: { width: W, height: H, channels: 4 } }).extract(box).png().toBuffer();

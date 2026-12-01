@@ -119,6 +119,25 @@ for (const [view, v] of Object.entries(VIEW)) {
       );
   }
 }
+// 포니테일 + 모자를 함께 그린 그림 (2026-12-01 관리자: 포니테일에 모자를 자연스럽게).
+// 모자를 따로 얹으면 높이 묶은 꼬리를 잘라 숨겨야 해서 옆통수가 끊겨 보였다. 포니테일 그림 위에 모자를 씌우고 꼬리는 모자 아래로 나오게 다시 그린다.
+// v7-layers.cjs가 여기서 머리카락(hair-ponytail-<모자>-<색>)과 모자(hat-<모자>-ponytail)를 떼어 낸다.
+// 고칠 곳은 머리 위와 뒤통수·꼬리만 (얼굴·귀는 빼야 그림체가 그대로다. 처음에 머리 전체를 열었더니 얼굴과 그림체가 바뀌었다)
+const PONYHAT_AREA = { side: [[320, 0, 800, 235], [600, 235, 800, 720]], back: [[300, 0, 760, 240], [352, 240, 672, 720]] };
+for (const [view, v] of Object.entries(VIEW)) {
+  for (const [id, [ref, desc]] of Object.entries(HATS)) {
+    JOBS[`v7-${view}-ponyhat-${id}`] = async () =>
+      call(
+        `v7-${view}-ponyhat-${id}`,
+        [file(`${D}/v7-${view}-hair-ponytail.png`), file(`${D}/${ref}.png`)],
+        `Put the same hat as the character in the second image (front view, for reference only) on her head: ${desc}, ${v.see}. ` +
+          "She is really wearing the hat: the hat fits her head snugly and covers the top of her head. Because of the hat, her ponytail is tied a little lower at the back of the head " +
+          "and comes out naturally from under the back edge of the hat, hanging down behind her. No hair above or through the hat. " +
+          "Keep the same medium brown hair color and the same soft felt texture as the hair in the first image. Keep the face, ears, body, clothes, pose, position and size exactly the same.",
+        PONYHAT_AREA[view],
+      );
+  }
+}
 JOBS["v7-side-glasses"] = async () =>
   call(
     "v7-side-glasses",

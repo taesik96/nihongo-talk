@@ -4,18 +4,18 @@ export type AvatarView = "front" | "back" | "side";
 
 export const AVATAR_VIEWS: Record<AvatarView, { width: number; height: number; top: number; bottom: number; cx: number }> = {
   "back": {
-    "width": 306,
-    "height": 542,
-    "top": 0.0639,
-    "bottom": 0.9746,
-    "cx": 0.5099
+    "width": 313,
+    "height": 581,
+    "top": 0.1268,
+    "bottom": 0.9763,
+    "cx": 0.5202
   },
   "side": {
-    "width": 306,
-    "height": 534,
-    "top": 0.0505,
-    "bottom": 0.9938,
-    "cx": 0.4713
+    "width": 327,
+    "height": 558,
+    "top": 0.0926,
+    "bottom": 0.9941,
+    "cx": 0.505
   },
   "front": {
     "width": 306,

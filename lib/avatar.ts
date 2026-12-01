@@ -294,12 +294,14 @@ function hatKey(look: AvatarLook): string | null {
 /** 겹칠 그림 주소들 (아래부터). 안경은 뒷모습에서 보이지 않는다 */
 export function avatarLayers(look: AvatarLook, view: AvatarView = "front"): string[] {
   const base = avatarBase(view);
+  const hat = hatKey(look);
+  // 포니테일에 모자를 쓰면 뒷모습·옆모습은 모자와 함께 그린 머리(꼬리가 모자 아래로 나온 낮은 묶음)를 쓴다 (2026-12-01 관리자)
+  const ponyHat = hat && look.hair === "ponytail" && view !== "front" ? `-${HAT_NAME[look.hat!]}` : "";
   const layers = [
     `${base}/body-${look.body}.webp`,
-    `${base}/hair-${look.hair}-${look.color}.webp`,
+    `${base}/hair-${look.hair}${ponyHat}-${look.color}.webp`,
   ];
   if (look.glasses && view !== "back") layers.push(`${base}/acc-glasses.webp`);
-  const hat = hatKey(look);
   if (hat) layers.push(`${base}/hat-${hat}.webp`);
   return layers;
 }
