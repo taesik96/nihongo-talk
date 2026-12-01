@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { avatarHairMask, avatarLayers, avatarStand, DEFAULT_LOOK, hairMaskStyle, isDefaultLook, type AvatarLook } from "@/lib/avatar";
+import { avatarLayerMasks, avatarLayers, avatarStand, DEFAULT_LOOK, hairMaskStyle, isDefaultLook, type AvatarLook } from "@/lib/avatar";
 import { josa, metNow, metWaitMs, recordTripIgnored, tripStepOf, useHeaven } from "@/lib/heaven";
 import { speakJa } from "@/lib/speech";
 import {
@@ -160,7 +160,7 @@ function Game() {
   useEffect(() => {
     lookRef.current = look;
     if (meStackRef.current) meStackRef.current.dataset.key = "";
-    if (!isDefaultLook(look)) for (const f of ["front", "side", "back"] as Face[]) for (const src of [...avatarLayers(look, f), avatarHairMask(look, f)]) if (src) new Image().src = src;
+    if (!isDefaultLook(look)) for (const f of ["front", "side", "back"] as Face[]) for (const src of [...avatarLayers(look, f), ...avatarLayerMasks(look, f)]) if (src) new Image().src = src;
   }, [look]);
 
   useEffect(() => {
@@ -347,17 +347,16 @@ function Game() {
         if (stack.dataset.key !== key) {
           stack.dataset.key = key;
           const srcs = avatarLayers(lookRef.current, m.face);
-          const mask = hairMaskStyle(avatarHairMask(lookRef.current, m.face));
+          const masks = avatarLayerMasks(lookRef.current, m.face);
           stack.querySelectorAll("img").forEach((img, k) => {
             if (srcs[k]) {
               if (img.getAttribute("src") !== srcs[k]) img.src = srcs[k];
               img.style.display = "";
             } else img.style.display = "none";
-            // 머리카락(두 번째 조각)에 모자 가림판
-            if (k === 1) {
-              img.style.maskImage = img.style.webkitMaskImage = mask?.maskImage ?? "";
-              img.style.maskSize = img.style.webkitMaskSize = mask?.maskSize ?? "";
-            }
+            // 몸(올림머리 정수리)·머리카락(모자 위) 가림판
+            const mask = hairMaskStyle(masks[k] ?? null);
+            img.style.maskImage = img.style.webkitMaskImage = mask?.maskImage ?? "";
+            img.style.maskSize = img.style.webkitMaskSize = mask?.maskSize ?? "";
           });
           stack.style.height = `calc(var(--h) * ${v.scale})`;
           stack.style.aspectRatio = `${1 / v.ratio}`;

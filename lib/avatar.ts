@@ -310,6 +310,20 @@ export function avatarHairMask(look: AvatarLook, view: AvatarView = "front"): st
   return `${base}/${cutFile[look.hat]}.webp`;
 }
 
+/**
+ * 올림머리일 때 몸 조각(avatarLayers의 첫 그림)에 씌우는 가림판 (뒷모습·옆모습만). 올림머리 그림은 머리를 바짝 묶어 머리통이
+ * 몸 그림보다 작아서, 밖으로 나온 정수리를 숨긴다 (2026-12-01 관리자: 은발 똥머리 뒤통수·옆통수가 두 겹으로 보였다).
+ */
+export function avatarBodyMask(look: AvatarLook, view: AvatarView = "front"): string | null {
+  if (look.hair !== "bun" || view === "front") return null;
+  return `/game/avatar/${view}/cut-bun.webp`;
+}
+
+/** 조각마다 씌울 가림판 (avatarLayers와 같은 순서. 없으면 null) */
+export function avatarLayerMasks(look: AvatarLook, view: AvatarView = "front"): (string | null)[] {
+  return [avatarBodyMask(look, view), avatarHairMask(look, view)];
+}
+
 /** 가림판을 img style로 (사파리 옛 버전을 위해 -webkit-도 함께) */
 export function hairMaskStyle(mask: string | null): { maskImage: string; WebkitMaskImage: string; maskSize: string; WebkitMaskSize: string } | undefined {
   if (!mask) return undefined;

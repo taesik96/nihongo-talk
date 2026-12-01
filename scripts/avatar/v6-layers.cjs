@@ -5,7 +5,7 @@
 const sharp = require("sharp");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { head, body, glasses, smoothSeam, hairModel, inFace, W, H, load } = require("./v5-compose.cjs");
-const { HAT_GROW, growHat, hatCut, applyCut, evenHatBottom } = require("./hat-fit.cjs");
+const { HAT_GROW_FRONT: HAT_GROW, growHat, hatCut, applyCut, evenHatBottom } = require("./hat-fit.cjs");
 
 const ROOT = process.cwd().split("\\").join("/");
 const D = `${ROOT}/art/avatar/work`;

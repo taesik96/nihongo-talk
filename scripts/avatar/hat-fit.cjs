@@ -16,6 +16,8 @@ function bbox(buf) {
  * 위와 양옆으로 넓힌다.
  */
 const HAT_GROW = { beret: 1.14, straw: 1.08, knit: 1.2 };
+// 앞모습 베레모는 키우니 머리보다 커 보였다 (2026-12-01 관리자: 정면 베레모만 딱 맞게). 앞모습에서만 이 값을 쓴다
+const HAT_GROW_FRONT = { ...HAT_GROW, beret: process.env.BERET_FRONT ? +process.env.BERET_FRONT : 0.97 };
 async function growHat(buf0, factor) {
   const buf = fillHoles(buf0);
   const b = bbox(buf);
@@ -99,4 +101,4 @@ function evenHatBottom(buf) {
   return out;
 }
 
-module.exports = { HAT_GROW, growHat, hatCut, applyCut, evenHatBottom };
+module.exports = { HAT_GROW, HAT_GROW_FRONT, growHat, hatCut, applyCut, evenHatBottom };
