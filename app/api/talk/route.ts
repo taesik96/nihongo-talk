@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { isRefusalReason } from "@/lib/refusal-reasons";
 import { z } from "zod";
 import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { getTalkSetup } from "@/lib/content";
@@ -16,6 +17,8 @@ import { TutorRequestSchema } from "@/lib/tutor-schema";
 const TalkRequestSchema = z.object({
   chapter_id: z.string().min(1).max(100),
   reaction: z.enum(["accept", "refuse", "persuade"]).nullable(),
+  /** 전도 거리: 거절·망설임 이유 id (lib/refusal-reasons.ts). 목록에 없으면 쓰지 않는다 */
+  reason: z.string().max(30).optional(),
   recent_messages: z
     .array(
       z.object({
@@ -49,7 +52,7 @@ export async function POST(request: NextRequest) {
     ];
     return Response.json({ error: `입력값을 확인해 주세요: ${fields.join(", ")}` }, { status: 400 });
   }
-  const { chapter_id, reaction, recent_messages, user_text, user_original } = parsed.data;
+  const { chapter_id, reaction, reason, recent_messages, user_text, user_original } = parsed.data;
 
   // 챕터 상황극 또는 MATE 캐릭터 (2026-11-29: chapter_id에 MATE id도 받는다)
   const [setup, examples] = await Promise.all([getTalkSetup(chapter_id), loadScripts(chapter_id)]);
@@ -70,6 +73,7 @@ export async function POST(request: NextRequest) {
       scenario,
       items,
       reaction,
+      reason: isRefusalReason(reason) ? reason : null,
       recent: recent_messages,
       userText: user_text,
       userOriginal: user_original && user_original !== user_text ? user_original : undefined,

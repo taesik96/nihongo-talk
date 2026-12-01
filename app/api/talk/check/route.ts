@@ -3,7 +3,7 @@ import { z } from "zod";
 import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { getTalkSetup } from "@/lib/content";
 import { describeJaWithReading } from "@/lib/furigana";
-import { buildCheckRequest, dropPunctuationOnlyCorrection } from "@/lib/talk";
+import { buildCheckRequest, dropPunctuationOnlyCorrection, dropSameSoundCorrection } from "@/lib/talk";
 import { runCheck, TutorError } from "@/lib/tutor";
 import { CheckRequestSchema } from "@/lib/tutor-schema";
 
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const { reply: raw, meta } = await runCheck(checkInput.data);
-    const reply = dropPunctuationOnlyCorrection(user_text, raw);
+    const reply = await dropSameSoundCorrection(user_text, dropPunctuationOnlyCorrection(user_text, raw));
     const correction = reply.correction
       ? await describeJaWithReading(reply.correction.corrected, reply.correction.reading)
       : null;

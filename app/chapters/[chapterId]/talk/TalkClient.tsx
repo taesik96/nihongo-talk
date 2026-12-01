@@ -435,6 +435,8 @@ function TalkSession({
   const tripPerson = mateId ? null : findTripPerson(searchParams.get("trip"));
   const reactionParam = searchParams.get("reaction");
   const tripReaction: Reaction = reactionParam === "refuse" ? "refuse" : reactionParam === "persuade" ? "persuade" : "accept";
+  // 거절·망설임 이유 (2026-12-01 관리자: 다양한 거절을 듣게). 서버가 목록에 있는 것만 쓴다
+  const tripReason = tripPerson ? searchParams.get("reason") : null;
   /** 전도 거리의 어느 단계 대화인지 (첫 만남, 유월절 이야기(초대), 라인 교환) */
   const tripStage = tripPerson ? tripStageOfChapter(chapterId) : null;
   const [tripResult, setTripResult] = useState<TripResult | null>(null);
@@ -564,6 +566,7 @@ function TalkSession({
       const data = (await postJson("/api/talk", {
         chapter_id: chapterId,
         reaction: chosen,
+        ...(tripReason ? { reason: tripReason.slice(0, 30) } : {}),
         recent_messages: recent,
         user_text: text,
         // 내가 실제로 한 말 (고친 문장을 보낼 때만). 자연스러울 때만 상대가 메아리처럼 바르게 되받아 말한다.

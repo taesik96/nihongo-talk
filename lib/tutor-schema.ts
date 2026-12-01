@@ -9,7 +9,7 @@ export const TutorRequestSchema = z.object({
   // 전도 거리의 "설득" 반응(2026-11-30)까지 넣으면 300자를 넘어서 500자까지 받는다
   scenario: z.string().trim().min(1).max(500),
   /** 대화 목표: 이 결과가 나오면 대화를 마친다 (2026-11-23 추가, 없어도 된다) */
-  goal: z.string().trim().max(500).optional(),
+  goal: z.string().trim().max(700).optional(),
   /** 장면 순서 (2026-11-23 추가, 없어도 된다) */
   steps: z.array(z.string().trim().min(1).max(200)).max(8).optional(),
   /** 상황극 대본 본보기 (docs/scripts, 2026-11-23 추가, 없어도 된다) */

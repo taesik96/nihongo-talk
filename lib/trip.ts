@@ -2,6 +2,8 @@
 // 2차 (2026-11-30 관리자가 예시 화면을 보고 확정): 장소 3곳(역 앞 사거리 → 상점가 → 교회 앞)을 조이스틱으로 걷는다.
 // 좌표는 모두 배경 그림(1024×1536) 위의 점이다. 그림: public/game/trip/ (scripts/game-art/로 만든다).
 
+import type { RefusalReasonId } from "./refusal-reasons";
+
 export type Point = [number, number];
 
 export type TripPlace = {
@@ -77,6 +79,8 @@ export type TripPerson = {
   about: string;
   /** 발표를 들어 줄 가능성 (0~1). 말을 걸 때 이 확률로 수락/거절이 정해진다 */
   acceptRate: number;
+  /** 거절하거나 망설일 때 이유 (lib/refusal-reasons.ts). 말을 걸 때 하나를 고른다 */
+  reasons: RefusalReasonId[];
   place: string;
   /** 처음 서 있는 곳 (그림 좌표) */
   at: Point;
@@ -90,21 +94,21 @@ export const TRIP_CHAPTER = "mission-evangelism";
 
 export const TRIP_PEOPLE: TripPerson[] = [
   // 역 앞 사거리 (예시 그림의 다섯 사람)
-  { id: "suzuki", name: "스즈키 할머니", nameJa: "鈴木さん", about: "역 앞에서 친구를 기다리는 친절한 할머니예요. 이야기 듣는 걸 좋아해요.", acceptRate: 0.85, place: "station", at: [225, 690], sprite: "grandma" },
-  { id: "yamada", name: "야마다 씨", nameJa: "山田さん", about: "역으로 바쁘게 걸어가는 회사원이에요. 시간이 없을 때가 많아요.", acceptRate: 0.3, place: "station", at: [420, 610], sprite: "salaryman" },
-  { id: "haruka", name: "하루카 씨", nameJa: "はるかさん", about: "한국 드라마를 좋아하는 대학생이에요. 궁금한 게 많아요.", acceptRate: 0.6, place: "station", at: [715, 670], sprite: "student" },
-  { id: "tanaka", name: "다나카 씨", nameJa: "田中さん", about: "아들과 함께 장 보러 가는 엄마예요. 아이가 지루해하지 않으면 들어 줄지도 몰라요.", acceptRate: 0.5, place: "station", at: [190, 945], sprite: "mother", wide: true },
-  { id: "kimura", name: "기무라 할아버지", nameJa: "木村さん", about: "강아지와 산책하는 할아버지예요. 느긋하고 이야기를 좋아해요.", acceptRate: 0.7, place: "station", at: [820, 950], sprite: "grandpa", wide: true },
+  { id: "suzuki", name: "스즈키 할머니", nameJa: "鈴木さん", about: "역 앞에서 친구를 기다리는 친절한 할머니예요. 이야기 듣는 걸 좋아해요.", acceptRate: 0.85, reasons: ["waiting","tired","religion"], place: "station", at: [225, 690], sprite: "grandma" },
+  { id: "yamada", name: "야마다 씨", nameJa: "山田さん", about: "역으로 바쁘게 걸어가는 회사원이에요. 시간이 없을 때가 많아요.", acceptRate: 0.3, reasons: ["goingWork","train","busy"], place: "station", at: [420, 610], sprite: "salaryman" },
+  { id: "haruka", name: "하루카 씨", nameJa: "はるかさん", about: "한국 드라마를 좋아하는 대학생이에요. 궁금한 게 많아요.", acceptRate: 0.6, reasons: ["school","parttime","promise"], place: "station", at: [715, 670], sprite: "student" },
+  { id: "tanaka", name: "다나카 씨", nameJa: "田中さん", about: "아들과 함께 장 보러 가는 엄마예요. 아이가 지루해하지 않으면 들어 줄지도 몰라요.", acceptRate: 0.5, reasons: ["shopping","pickup","dinner"], place: "station", at: [190, 945], sprite: "mother", wide: true },
+  { id: "kimura", name: "기무라 할아버지", nameJa: "木村さん", about: "강아지와 산책하는 할아버지예요. 느긋하고 이야기를 좋아해요.", acceptRate: 0.7, reasons: ["tired","religion","promise"], place: "station", at: [820, 950], sprite: "grandpa", wide: true },
   // 상점가
-  { id: "sato", name: "사토 씨", nameJa: "佐藤さん", about: "장바구니를 든 밝은 아주머니예요. 저녁 반찬을 고르는 중이에요.", acceptRate: 0.65, place: "shop", at: [300, 820], sprite: "shopper" },
-  { id: "ito", name: "이토 씨", nameJa: "伊藤さん", about: "헤드폰을 목에 건 대학생이에요. 처음엔 쑥스러워해요.", acceptRate: 0.45, place: "shop", at: [700, 760], sprite: "boy" },
-  { id: "kobayashi", name: "고바야시 씨", nameJa: "小林さん", about: "커피를 들고 회사로 돌아가는 직장인이에요. 점심시간이 얼마 안 남았어요.", acceptRate: 0.35, place: "shop", at: [520, 640], sprite: "officewoman" },
-  { id: "watanabe", name: "와타나베 씨", nameJa: "渡辺さん", about: "생선 가게 주인 아저씨예요. 손님이 없을 때는 이야기를 잘 들어 줘요.", acceptRate: 0.55, place: "shop", at: [820, 980], sprite: "shopkeeper" },
+  { id: "sato", name: "사토 씨", nameJa: "佐藤さん", about: "장바구니를 든 밝은 아주머니예요. 저녁 반찬을 고르는 중이에요.", acceptRate: 0.65, reasons: ["shopping","dinner","busy"], place: "shop", at: [300, 820], sprite: "shopper" },
+  { id: "ito", name: "이토 씨", nameJa: "伊藤さん", about: "헤드폰을 목에 건 대학생이에요. 처음엔 쑥스러워해요.", acceptRate: 0.45, reasons: ["parttime","school","religion"], place: "shop", at: [700, 760], sprite: "boy" },
+  { id: "kobayashi", name: "고바야시 씨", nameJa: "小林さん", about: "커피를 들고 회사로 돌아가는 직장인이에요. 점심시간이 얼마 안 남았어요.", acceptRate: 0.35, reasons: ["lunch","work","busy"], place: "shop", at: [520, 640], sprite: "officewoman" },
+  { id: "watanabe", name: "와타나베 씨", nameJa: "渡辺さん", about: "생선 가게 주인 아저씨예요. 손님이 없을 때는 이야기를 잘 들어 줘요.", acceptRate: 0.55, reasons: ["shop","work","religion"], place: "shop", at: [820, 980], sprite: "shopkeeper" },
   // 교회 앞
-  { id: "nakamura", name: "나카무라 씨", nameJa: "中村さん", about: "아침마다 달리기를 하는 사람이에요. 잠깐 쉬는 중이에요.", acceptRate: 0.4, place: "church", at: [330, 760], sprite: "jogger" },
-  { id: "kato", name: "가토 씨", nameJa: "加藤さん", about: "자전거를 끌고 가는 회사원이에요. 이 동네에 이사 온 지 얼마 안 됐어요.", acceptRate: 0.5, place: "church", at: [740, 840], sprite: "cyclist", wide: true },
-  { id: "yoshida", name: "요시다 씨", nameJa: "吉田さん", about: "유모차를 밀며 산책하는 엄마예요. 아기 이야기를 좋아해요.", acceptRate: 0.6, place: "church", at: [230, 1010], sprite: "stroller", wide: true },
-  { id: "yamamoto", name: "야마모토 씨", nameJa: "山本さん", about: "아기를 안고 산책하는 아빠예요. 다정하고 호기심이 많아요.", acceptRate: 0.65, place: "church", at: [620, 660], sprite: "father" },
+  { id: "nakamura", name: "나카무라 씨", nameJa: "中村さん", about: "아침마다 달리기를 하는 사람이에요. 잠깐 쉬는 중이에요.", acceptRate: 0.4, reasons: ["tired","busy","promise"], place: "church", at: [330, 760], sprite: "jogger" },
+  { id: "kato", name: "가토 씨", nameJa: "加藤さん", about: "자전거를 끌고 가는 회사원이에요. 이 동네에 이사 온 지 얼마 안 됐어요.", acceptRate: 0.5, reasons: ["goingWork","busy","religion"], place: "church", at: [740, 840], sprite: "cyclist", wide: true },
+  { id: "yoshida", name: "요시다 씨", nameJa: "吉田さん", about: "유모차를 밀며 산책하는 엄마예요. 아기 이야기를 좋아해요.", acceptRate: 0.6, reasons: ["baby","shopping","dinner"], place: "church", at: [230, 1010], sprite: "stroller", wide: true },
+  { id: "yamamoto", name: "야마모토 씨", nameJa: "山本さん", about: "아기를 안고 산책하는 아빠예요. 다정하고 호기심이 많아요.", acceptRate: 0.65, reasons: ["baby","promise","tired"], place: "church", at: [620, 660], sprite: "father" },
 ];
 
 export function findTripPerson(id: string | null): TripPerson | null {
@@ -183,5 +187,7 @@ export function tripHref(person: TripPerson, stage: TripStage, topic: string = S
   if (stage === "present") return `/chapters/${topic}/present?trip=${person.id}`;
   const yes = Math.random() < person.acceptRate;
   const reaction = stage === "invite" ? (yes ? "accept" : "persuade") : yes ? "accept" : "refuse";
-  return `/chapters/${TRIP_STEPS[stage]}/talk?trip=${person.id}&reaction=${reaction}`;
+  // 거절·망설임이면 그 사람의 이유 하나를 골라 AI에게 알려 준다 (2026-12-01 관리자: 다양한 거절을 듣게)
+  const reason = reaction === "accept" ? null : person.reasons[Math.floor(Math.random() * person.reasons.length)];
+  return `/chapters/${TRIP_STEPS[stage]}/talk?trip=${person.id}&reaction=${reaction}${reason ? `&reason=${reason}` : ""}`;
 }

@@ -1,6 +1,8 @@
 import "server-only";
 
 import type { Chapter, Item, Scenario } from "./content";
+import { REFUSAL_REASONS, type RefusalReasonId } from "./refusal-reasons";
+import { toHiragana } from "./reading";
 import { pickScripts } from "./scripts";
 import type { CheckReply, CheckRequest, TutorReply, TutorRequest } from "./tutor-schema";
 
@@ -39,13 +41,15 @@ export function buildScenarioText(
  * 튜터 goal 변수: 고른 상대 반응을 맨 앞에 분명히 적는다.
  * 상황 설명 끝에만 적었을 때 거절로 골라도 수락한 적이 있다 (2026-11-23 시험).
  */
-export function buildGoalText(scenario: Scenario, reaction: TalkReaction | null): string {
+export function buildGoalText(scenario: Scenario, reaction: TalkReaction | null, reason: RefusalReasonId | null = null): string {
   if (!reaction || !scenario.reactions) return scenario.goal;
+  // 전도 거리: 거절하거나 망설일 때 이 사람의 이유 (2026-12-01 관리자: 다양한 거절을 듣게). 맨 앞에 적어 잘리지 않게 한다
+  const why = reason && reaction !== "accept" ? `거절하거나 망설일 때 이유는 "${REFUSAL_REASONS[reason].ko}"이다 (예: 「${REFUSAL_REASONS[reason].ja}」 그대로 쓰지 않아도 된다). ` : "";
   if (reaction === "persuade" && scenario.reactions.persuade) {
-    return `정해진 반응은 설득에 따라 정해진다: ${scenario.reactions.persuade} ${scenario.goal}`.slice(0, 500);
+    return `${why}정해진 반응은 설득에 따라 정해진다: ${scenario.reactions.persuade} ${scenario.goal}`.slice(0, 700);
   }
   const label = reaction === "accept" ? "수락" : "거절";
-  return `정해진 반응은 ${label}이다: ${reactionText(scenario, reaction)} ${scenario.goal}`.slice(0, 500);
+  return `${why}정해진 반응은 ${label}이다: ${reactionText(scenario, reaction)} ${scenario.goal}`.slice(0, 700);
 }
 
 /** 튜터 chapter_items 변수: 문장과 단어를 "일본어 [읽기] (뜻)"으로. 읽기를 같이 보내 고유명사를 바르게 읽게 한다. */
@@ -58,6 +62,8 @@ export function buildTutorRequest(input: {
   scenario: Scenario;
   items: Item[];
   reaction: TalkReaction | null;
+  /** 전도 거리: 거절·망설임 이유 */
+  reason?: RefusalReasonId | null;
   recent: TutorRequest["recent_messages"];
   userText: string;
   /** 학습자가 실제로 한 말 (userText가 고친 문장일 때). 메아리 코칭용 */
@@ -70,7 +76,7 @@ export function buildTutorRequest(input: {
   return {
     level: "입문",
     scenario: buildScenarioText(input.scenario, input.reaction, input.chapter.ai_locked),
-    goal: buildGoalText(input.scenario, input.reaction) || undefined,
+    goal: buildGoalText(input.scenario, input.reaction, input.reason ?? null) || undefined,
     steps: input.scenario.steps.length ? input.scenario.steps : undefined,
     // 설득 반응은 수락·거절 대본을 모두 본보기로 보낸다
     examples: input.examples ? pickScripts(input.examples, input.reaction === "persuade" ? null : input.reaction) : undefined,
@@ -159,6 +165,22 @@ export function buildCheckRequest(input: {
 export function dropPunctuationOnlyCorrection(userText: string, reply: CheckReply): CheckReply {
   if (reply.correction && withoutPunctuation(userText) === withoutPunctuation(reply.correction.corrected)) {
     return { ...reply, correction: null };
+  }
+  return reply;
+}
+
+/**
+ * 소리가 같은 교정은 뺀다 (2026-12-01 관리자: 똑같이 말했는데 「過ぎ越し祭」를 「過越祭」로 적는 게 다르다고 틀렸다고 했다).
+ * 말한 것을 기준으로 본다: 내 말과 고친 문장의 히라가나 읽기가 같으면 표기(한자·히라가나·송り가나)만 다른 것이라 교정하지 않는다.
+ * 한국어로 말한 것(일본어로 옮긴 것)과 선생님 질문(ask)은 그대로 둔다. 단어장에 직접 적는 곳(/api/words/describe)은 글자를 적는 곳이라 쓰지 않는다.
+ */
+export async function dropSameSoundCorrection(userText: string, reply: CheckReply): Promise<CheckReply> {
+  if (!reply.correction || reply.kind === "ask" || /[가-힣]/.test(userText)) return reply;
+  try {
+    const [said, fixed] = await Promise.all([toHiragana(userText), toHiragana(reply.correction.corrected)]);
+    if (said && said === fixed) return { ...reply, correction: null };
+  } catch (error) {
+    console.error("[talk] 읽기 비교 실패", error);
   }
   return reply;
 }
