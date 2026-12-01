@@ -281,40 +281,46 @@ export function avatarStand(view: AvatarView) {
   return { scale: 1 / fig, drop: (1 - v.bottom) / fig, bottom: v.bottom, cx: v.cx, ratio: v.height / v.width };
 }
 
+const HAT_NAME: Record<string, string> = { beret: "beret", knithat: "knit", straw: "straw" };
+/** 모자 크기를 따로 맞춘 머리 (hat-<모자>-<머리>.webp, cut-<모자>-<머리>.webp. scripts/avatar/hat-fit.cjs HAT_GROW_HAIR와 맞춘다) */
+const HAT_SIZED_HAIRS = ["ponytail"];
+const avatarBase = (view: AvatarView) => (view === "front" ? "/game/avatar" : `/game/avatar/${view}`);
+/** 쓰고 있는 모자 파일 이름의 뒷부분 ("knit" 또는 "knit-ponytail"). 모자가 없거나 못 쓰는 머리면 null */
+function hatKey(look: AvatarLook): string | null {
+  if (!look.hat || !hatFits(look.hair) || !HAT_NAME[look.hat]) return null;
+  return HAT_SIZED_HAIRS.includes(look.hair) ? `${HAT_NAME[look.hat]}-${look.hair}` : HAT_NAME[look.hat];
+}
+
 /** 겹칠 그림 주소들 (아래부터). 안경은 뒷모습에서 보이지 않는다 */
 export function avatarLayers(look: AvatarLook, view: AvatarView = "front"): string[] {
-  const base = view === "front" ? "/game/avatar" : `/game/avatar/${view}`;
-  const hatFile: Record<string, string> = {
-    beret: "hat-beret",
-    knithat: "hat-knit",
-    straw: "hat-straw",
-  };
+  const base = avatarBase(view);
   const layers = [
     `${base}/body-${look.body}.webp`,
     `${base}/hair-${look.hair}-${look.color}.webp`,
   ];
   if (look.glasses && view !== "back") layers.push(`${base}/acc-glasses.webp`);
-  if (look.hat && hatFits(look.hair) && hatFile[look.hat])
-    layers.push(`${base}/${hatFile[look.hat]}.webp`);
+  const hat = hatKey(look);
+  if (hat) layers.push(`${base}/hat-${hat}.webp`);
   return layers;
 }
 
 /**
- * 모자를 쓰면 머리카락 조각(avatarLayers의 두 번째 그림)에 씌우는 가림판 (CSS mask). 모자 위로 삐져나온 머리카락을 숨긴다
- * (2026-12-01 관리자: 모자가 숏컷·단발보다 작아 머리카락이 모자 밖으로 보였다). 모자가 없으면 null.
+ * 모자를 쓰면 머리카락 조각(avatarLayers의 두 번째 그림)과 몸 조각에 씌우는 가림판 (CSS mask). 모자 위로 삐져나온 머리카락과
+ * 그 아래 맨머리 피부를 숨긴다 (2026-12-01 관리자: 모자가 숏컷·단발보다 작아 머리카락이 모자 밖으로 보였다,
+ * 포니테일 털모자 옆모습에서 모자 뒤 위로 피부색 띠가 보였다). 모자가 없으면 null.
  */
 export function avatarHairMask(look: AvatarLook, view: AvatarView = "front"): string | null {
-  const base = view === "front" ? "/game/avatar" : `/game/avatar/${view}`;
-  const cutFile: Record<string, string> = { beret: "cut-beret", knithat: "cut-knit", straw: "cut-straw" };
-  if (!look.hat || !hatFits(look.hair) || !cutFile[look.hat]) return null;
-  return `${base}/${cutFile[look.hat]}.webp`;
+  const hat = hatKey(look);
+  return hat ? `${avatarBase(view)}/cut-${hat}.webp` : null;
 }
 
 /**
- * 올림머리일 때 몸 조각(avatarLayers의 첫 그림)에 씌우는 가림판 (뒷모습·옆모습만). 올림머리 그림은 머리를 바짝 묶어 머리통이
- * 몸 그림보다 작아서, 밖으로 나온 정수리를 숨긴다 (2026-12-01 관리자: 은발 똥머리 뒤통수·옆통수가 두 겹으로 보였다).
+ * 몸 조각(avatarLayers의 첫 그림)에 씌우는 가림판. 모자를 쓰면 모자 가림판과 같고, 올림머리면 (뒷모습·옆모습만)
+ * 올림머리 그림 밖으로 나온 정수리를 숨긴다 (2026-12-01 관리자: 은발 똥머리 뒤통수·옆통수가 두 겹으로 보였다).
  */
 export function avatarBodyMask(look: AvatarLook, view: AvatarView = "front"): string | null {
+  const hat = avatarHairMask(look, view);
+  if (hat) return hat;
   if (look.hair !== "bun" || view === "front") return null;
   return `/game/avatar/${view}/cut-bun.webp`;
 }

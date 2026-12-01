@@ -5,7 +5,7 @@
 const sharp = require("sharp");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { head, body, glasses, smoothSeam, hairModel, inFace, W, H, load } = require("./v5-compose.cjs");
-const { HAT_GROW_FRONT: HAT_GROW, growHat, hatCut, applyCut, evenHatBottom } = require("./hat-fit.cjs");
+const { HAT_GROW_FRONT: HAT_GROW, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom } = require("./hat-fit.cjs");
 
 const ROOT = process.cwd().split("\\").join("/");
 const D = `${ROOT}/art/avatar/work`;
@@ -161,9 +161,17 @@ const compose = async (layers) => sharp({ create: { width: W, height: H, channel
     }
   }
   layers["acc-glasses"] = (await glasses()).buf;
-  for (const [id, file] of Object.entries(HATS)) { const raw = await hat(file); layers[`hat-${id}`] = await growHat(id === "knit" ? evenHatBottom(raw) : raw, HAT_GROW[id]); }
   const cuts = {}; // 모자 가림판 (모자 위로 삐져나온 머리카락 숨기기)
-  for (const id of Object.keys(HATS)) cuts[`cut-${id}`] = await hatCut(layers[`hat-${id}`]);
+  for (const [id, file] of Object.entries(HATS)) {
+    const raw0 = await hat(file), raw = id === "knit" ? evenHatBottom(raw0) : raw0;
+    layers[`hat-${id}`] = await growHat(raw, HAT_GROW[id]);
+    cuts[`cut-${id}`] = await hatCut(layers[`hat-${id}`]);
+    // 머리 모양마다 따로 맞춘 크기 (포니테일)
+    for (const [hid, g] of Object.entries(HAT_GROW_HAIR)) {
+      layers[`hat-${id}-${hid}`] = await growHat(raw, g.front[id]);
+      cuts[`cut-${id}-${hid}`] = await hatCut(layers[`hat-${id}-${hid}`], { extend: g.front[id] <= 1 }) /* 키운 모자는 꼬리를 덮으니 옆을 숨기지 않는다 */;
+    }
+  }
 
   // 모든 조각을 같은 상자로 자른다 (겹칠 때 자리가 맞게)
   let x0 = W, y0 = H, x1 = 0, y1 = 0;
@@ -188,9 +196,11 @@ const compose = async (layers) => sharp({ create: { width: W, height: H, channel
   ];
   const t = 300, tiles = [];
   for (const [h, c, b, hatId, g] of LOOKS) {
-    const ls = [layers[`body-${b}`], hatId ? applyCut(layers[`hair-${h}-${c}`], cuts[`cut-${hatId}`]) : layers[`hair-${h}-${c}`]];
+    const hk = hatId && HAT_GROW_HAIR[h] ? `${hatId}-${h}` : hatId;
+    // 모자를 쓰면 몸 조각에도 같은 가림판 (머리카락을 숨긴 자리로 맨머리 피부가 비쳤다)
+    const ls = [hatId ? applyCut(layers[`body-${b}`], cuts[`cut-${hk}`]) : layers[`body-${b}`], hatId ? applyCut(layers[`hair-${h}-${c}`], cuts[`cut-${hk}`]) : layers[`hair-${h}-${c}`]];
     if (g) ls.push(layers["acc-glasses"]);
-    if (hatId) ls.push(layers[`hat-${hatId}`]);
+    if (hatId) ls.push(layers[`hat-${hk}`]);
     tiles.push(await sharp(await compose(ls)).extract(box).flatten({ background: "#fff7e6" }).resize(t, t, { fit: "contain", background: "#fff7e6" }).png().toBuffer());
   }
   await sharp({ create: { width: t * 6, height: t * 2, channels: 3, background: "#fff7e6" } })

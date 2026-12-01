@@ -11,7 +11,7 @@ const D = `${ROOT}/art/avatar/work`;
 const PUB = `${ROOT}/public/game/avatar`;
 const W = 1024, H = 1024;
 const SCALE = 0.55; // 앞모습 조각과 같은 비율
-const { HAT_GROW, growHat, hatCut, applyCut, evenHatBottom } = require("./hat-fit.cjs");
+const { HAT_GROW, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom } = require("./hat-fit.cjs");
 
 const COLORS = { natural: null, black: [58, 50, 50], choco: [104, 68, 48], auburn: [170, 88, 52], honey: [214, 170, 104], gray: [196, 192, 190] };
 const BODIES = ["cardigan", "dress", "basic", "blouse", "navy", "knit"];
@@ -19,6 +19,29 @@ const HAIRS = ["long", "bob", "ponytail", "bun", "ccurl", "short"];
 const HATS = ["beret", "straw", "knit"];
 
 const load = async (n) => sharp(`${D}/${n}.png`).ensureAlpha().raw().toBuffer();
+
+/**
+ * 머리 그림 자리 맞추기: AI가 머리만 맨머리 그림과 다른 자리에 그린 그림이 있다 (몸은 맞다).
+ * 옆모습 올림머리는 얼굴이 오른쪽 아래로 약 45px 밀려 그려져, 머리카락이 맨머리 그림의 귀를 덮었다 (2026-12-01 관리자).
+ * 눈·입·귀가 맨머리 그림과 겹치게 (500, 300)을 가운데로 가로 sx·세로 sy배 하고 dx·dy만큼 옮긴다. 값은 겹쳐 보기로 정했다.
+ */
+// 세로는 조금 줄인다(0.97): 그대로 올리면 올림머리 꼭대기가 그림 위로 잘려 나갔다
+const ALIGN = { side: { bun: { dx: -45, dy: -38, sx: 1.04, sy: 0.97 } } };
+function alignHead(buf, a) {
+  if (!a) return buf;
+  const out = Buffer.alloc(W * H * 4, 0), cx = 500, cy = 300;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const sx = (x - cx - a.dx) / a.sx + cx, sy = (y - cy - a.dy) / a.sy + cy;
+    const x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0;
+    if (x0 < 0 || y0 < 0 || x0 + 1 >= W || y0 + 1 >= H) continue;
+    const o = (y * W + x) * 4;
+    for (let c = 0; c < 4; c++) {
+      const v = (k, l) => buf[((y0 + l) * W + x0 + k) * 4 + c];
+      out[o + c] = Math.round(v(0, 0) * (1 - fx) * (1 - fy) + v(1, 0) * fx * (1 - fy) + v(0, 1) * (1 - fx) * fy + v(1, 1) * fx * fy);
+    }
+  }
+  return out;
+}
 const lum = (b, i) => (0.299 * b[i] + 0.587 * b[i + 1] + 0.114 * b[i + 2]) / 255;
 const diffAt = (a, b, i) => (b[i + 3] < 100 ? 999 : Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]));
 const skinLike = (b, i) => b[i] > 185 && b[i] - b[i + 2] > 30 && b[i] - b[i + 2] < 120 && b[i + 1] > 130;
@@ -181,12 +204,19 @@ async function scalpCut(img, bodies, mask, view) {
   // 옷마다 몸 그림의 머리통 크기가 조금씩 달라서(남색 원피스 그림이 맨머리보다 컸다) 모든 몸 그림을 합친 자리를 본다
   const bald = Buffer.alloc(W * H * 4, 0);
   for (const b of bodies) for (let i = 3; i < b.length; i += 4) if (b[i] > bald[i]) bald[i] = b[i];
-  const maxY = view === "back" ? 250 : 235;
+  // 옆모습은 귀 뒤 뒤통수도 숨긴다 (턱 위까지). 거기서는 올림머리 그림의 빈 곳만 숨긴다 (눈·눈썹·볼은 몸 그림 것)
+  const topY = view === "back" ? 250 : 235, maxY = view === "back" ? 250 : 352;
+  // 그림 바깥(빈 곳)에서 6px 안: 머리카락 가장자리의 밝은 테는 여기서만 찾는다 (얼굴 속 눈썹을 숨기지 않게)
+  const nearBg = new Uint8Array(W * H);
+  for (let y = 0; y < maxY + 6; y++) for (let x = 0; x < W; x++) if (img[(y * W + x) * 4 + 3] < 100)
+    for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx += 3) { const q = (y + dy) * W + x + dx; if (q >= 0 && q < W * H) nearBg[q] = 1; }
   const hide = new Uint8Array(W * H);
   for (let y = 0; y < maxY; y++) for (let x = 0; x < W; x++) {
     const p = y * W + x, i = p * 4;
-    // 올림머리 그림에서 머리카락도 피부도 아닌 곳(빈 곳, 머리카락 가장자리의 밝은 테)은 숨긴다
-    if (mask[p] || bald[i + 3] === 0 || (img[i + 3] >= 100 && skinLike(img, i))) continue;
+    if (mask[p] || bald[i + 3] === 0) continue;
+    // 올림머리 그림에서 빈 곳, 그리고 머리카락 가장자리의 밝은 테(피부가 아닌 곳)는 숨긴다
+    const empty = img[i + 3] < 100, rim = y < topY && nearBg[p] && !skinLike(img, i);
+    if (!empty && !rim) continue;
     hide[p] = 1;
   }
   // 맨머리 가장자리의 반투명한 테두리도 함께 숨긴다 (안 하면 가는 피부색 테가 남는다)
@@ -194,7 +224,7 @@ async function scalpCut(img, bodies, mask, view) {
     const add = [];
     for (let y = 1; y < maxY; y++) for (let x = 1; x < W - 1; x++) {
       const p = y * W + x;
-      if (hide[p] || mask[p] || (img[p * 4 + 3] >= 100 && skinLike(img, p * 4)) || bald[p * 4 + 3] === 0) continue;
+      if (hide[p] || mask[p] || (img[p * 4 + 3] >= 100 && (skinLike(img, p * 4) || y >= topY || !nearBg[p])) || bald[p * 4 + 3] === 0) continue;
       if (hide[p - 1] || hide[p + 1] || hide[p - W] || hide[p + W]) add.push(p);
     }
     for (const p of add) hide[p] = 1;
@@ -331,7 +361,7 @@ const figureIn = (fig, box) => ({
     for (const id of BODIES) layers[`body-${id}`] = id === "cardigan" ? bald : await load(`v7-${view}-body-${id}`);
     const cuts = {};
     for (const hid of HAIRS) {
-      const drawn = await load(`v7-${view}-hair-${hid}`);
+      const drawn = alignHead(await load(`v7-${view}-hair-${hid}`), ALIGN[view]?.[hid]);
       const mask = hairMask(drawn, bald);
       let skip = null;
       if (hid === "bun") ({ hide: skip, cut: cuts["cut-bun"] } = await scalpCut(drawn, BODIES.map((id) => layers[`body-${id}`]), mask, view));
@@ -342,8 +372,16 @@ const figureIn = (fig, box) => ({
     }
     const longHair = await load(`v7-${view}-hair-long`);
     const longModel = hairModel(longHair, bald);
-    for (const id of HATS) { const raw = hatLayer(await load(`v7-${view}-hat-${id}`), longHair, longModel); layers[`hat-${id}`] = await growHat(id === "knit" ? evenHatBottom(raw) : raw, HAT_GROW[id]); }
-    for (const id of HATS) cuts[`cut-${id}`] = await hatCut(layers[`hat-${id}`]);
+    for (const id of HATS) {
+      const raw0 = hatLayer(await load(`v7-${view}-hat-${id}`), longHair, longModel), raw = id === "knit" ? evenHatBottom(raw0) : raw0;
+      layers[`hat-${id}`] = await growHat(raw, HAT_GROW[id]);
+      cuts[`cut-${id}`] = await hatCut(layers[`hat-${id}`]);
+      // 머리 모양마다 따로 맞춘 크기 (포니테일)
+      for (const [hid, g] of Object.entries(HAT_GROW_HAIR)) {
+        layers[`hat-${id}-${hid}`] = await growHat(raw, g[view][id]);
+        cuts[`cut-${id}-${hid}`] = await hatCut(layers[`hat-${id}-${hid}`], { extend: g[view][id] <= 1 }) /* 키운 모자는 꼬리를 덮으니 옆을 숨기지 않는다 */;
+      }
+    }
     if (view === "side") layers["acc-glasses"] = glassesLayer(await load("v7-side-glasses"), bald);
 
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
@@ -370,9 +408,10 @@ const figureIn = (fig, box) => ({
     const t = 300, tiles = [];
     for (const [h, c, b, hat, g] of LOOKS) {
       const useHat = hat && h !== "bun";
-      const ls = [h === "bun" ? applyCut(layers[`body-${b}`], cuts["cut-bun"]) : layers[`body-${b}`], useHat ? applyCut(layers[`hair-${h}-${c}`], cuts[`cut-${hat}`]) : layers[`hair-${h}-${c}`]];
+      const hk = useHat && HAT_GROW_HAIR[h] ? `${hat}-${h}` : hat;
+      const ls = [h === "bun" ? applyCut(layers[`body-${b}`], cuts["cut-bun"]) : useHat ? applyCut(layers[`body-${b}`], cuts[`cut-${hk}`]) : layers[`body-${b}`], useHat ? applyCut(layers[`hair-${h}-${c}`], cuts[`cut-${hk}`]) : layers[`hair-${h}-${c}`]];
       if (g && layers["acc-glasses"]) ls.push(layers["acc-glasses"]);
-      if (useHat) ls.push(layers[`hat-${hat}`]);
+      if (useHat) ls.push(layers[`hat-${hk}`]);
       const png = await sharp(await compose(ls), { raw: { width: W, height: H, channels: 4 } }).extract(box).png().toBuffer();
       tiles.push(await sharp(png).flatten({ background: "#fff7e6" }).resize(t, t, { fit: "contain", background: "#fff7e6" }).png().toBuffer());
     }

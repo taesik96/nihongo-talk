@@ -18,6 +18,15 @@ function bbox(buf) {
 const HAT_GROW = { beret: 1.14, straw: 1.08, knit: 1.2 };
 // 앞모습 베레모는 키우니 머리보다 커 보였다 (2026-12-01 관리자: 정면 베레모만 딱 맞게). 앞모습에서만 이 값을 쓴다
 const HAT_GROW_FRONT = { ...HAT_GROW, beret: process.env.BERET_FRONT ? +process.env.BERET_FRONT : 0.97 };
+/**
+ * 머리 모양마다 따로 맞춘 모자 크기 (2026-12-01 관리자: 포니테일에 맞게 모자를 씌워 달라).
+ * 포니테일은 머리통이 긴 머리와 같아서 키운 모자가 머리보다 훨씬 커 보였다. 여기 적은 머리는 모자 조각을 따로 만든다
+ * (hat-<모자>-<머리>.webp, cut-<모자>-<머리>.webp). lib/avatar.ts HAT_SIZED_HAIRS와 맞춘다.
+ */
+const HAT_GROW_HAIR = {
+  // 털모자 앞·뒤는 키운 크기가 나았다 (작으면 꼬리가 모자 옆으로 솟았다). 옆모습은 머리에 맞춘 1.0
+  ponytail: { front: { beret: 0.97, straw: 1.0, knit: 1.2 }, back: { beret: 1.0, straw: 1.0, knit: 1.2 }, side: { beret: 1.0, straw: 1.0, knit: 1.0 } },
+};
 async function growHat(buf0, factor) {
   const buf = fillHoles(buf0);
   const b = bbox(buf);
@@ -56,13 +65,25 @@ function fillHoles(buf) {
  * 털모자 꼭대기가 긴 머리에 맞춰 낮게 그려져서, 키워도 숏컷·포니테일의 윗머리가 모자 위로 보였다 (2026-12-01 관리자).
  * 모자 아래 끝보다 아래(앞머리, 옆머리, 뒤로 내려온 머리)는 그대로 보인다.
  */
-async function hatCut(hat) {
+async function hatCut(hat, { extend = false } = {}) {
   const bottom = new Int32Array(W).fill(-1);
   for (let x = 0; x < W; x++) for (let y = 450; y >= 0; y--) if (hat[(y * W + x) * 4 + 3] > 100) { bottom[x] = y; break; }
   const cut = Buffer.alloc(W * H, 255);
   for (let x = 0; x < W; x++) {
     if (bottom[x] < 0) continue;
     for (let y = 0; y < bottom[x]; y++) if (hat[(y * W + x) * 4 + 3] < 128) cut[y * W + x] = 0;
+  }
+  // extend (포니테일): 모자 양옆 바깥에서 모자 가장자리 꼭대기보다 높은 머리카락을 숨긴다.
+  // 높이 묶은 꼬리가 모자 위로 솟아 보였다. 숨기면 꼬리가 모자 옆에서 나온 것처럼 보인다 (2026-12-01 관리자)
+  if (extend) {
+    const xs = []; for (let x = 0; x < W; x++) if (bottom[x] >= 0) xs.push(x);
+    const x0 = xs[0], x1 = xs[xs.length - 1], edge = Math.max(4, Math.round((x1 - x0) * 0.15));
+    const topAt = (x) => { for (let y = 0; y <= 450; y++) if (hat[(y * W + x) * 4 + 3] > 100) return y; return Infinity; };
+    let left = Infinity, right = Infinity; // 가장자리 15% 줄 중 가장 높은 모자 꼭대기
+    for (let x = x0; x < x0 + edge; x++) left = Math.min(left, topAt(x));
+    for (let x = x1 - edge; x <= x1; x++) right = Math.min(right, topAt(x));
+    for (let x = Math.max(0, x0 - 220); x < x0; x++) for (let y = 0; y < left; y++) cut[y * W + x] = 0;
+    for (let x = x1 + 1; x < Math.min(W, x1 + 221); x++) for (let y = 0; y < right; y++) cut[y * W + x] = 0;
   }
   // 가장자리를 살짝 부드럽게
   const soft = await sharp(cut, { raw: { width: W, height: H, channels: 1 } }).blur(1.5).extractChannel(0).raw().toBuffer(); // 한 채널로 받는다 (안 하면 3채널로 나와 줄무늬가 생겼다)
@@ -101,4 +122,4 @@ function evenHatBottom(buf) {
   return out;
 }
 
-module.exports = { HAT_GROW, HAT_GROW_FRONT, growHat, hatCut, applyCut, evenHatBottom };
+module.exports = { HAT_GROW, HAT_GROW_FRONT, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom };
