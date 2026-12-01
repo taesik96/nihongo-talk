@@ -72,11 +72,13 @@ function fillHoles(buf) {
  */
 async function hatCut(hat, { extend = false } = {}) {
   const bottom = new Int32Array(W).fill(-1);
-  for (let x = 0; x < W; x++) for (let y = 450 + PAD(); y >= 0; y--) if (hat[(y * W + x) * 4 + 3] > 100) { bottom[x] = y; break; }
+  // 모자 = 거의 불투명한 곳 (털모자 밑 그림자(반투명)를 모자로 보면 그림자 밑 머리카락까지 숨겨 밝은 줄이 생겼다)
+  for (let x = 0; x < W; x++) for (let y = 450 + PAD(); y >= 0; y--) if (hat[(y * W + x) * 4 + 3] > 160) { bottom[x] = y; break; }
   const cut = Buffer.alloc(W * H, 255);
   for (let x = 0; x < W; x++) {
     if (bottom[x] < 0) continue;
-    for (let y = 0; y < bottom[x]; y++) if (hat[(y * W + x) * 4 + 3] < 128) cut[y * W + x] = 0;
+    // 아래 끝 2px 위까지만 숨긴다: 가장자리를 흐리게 하면 모자 바로 밑 머리카락까지 반투명해져 모자 아래에 밝은 줄이 생겼다
+    for (let y = 0; y < bottom[x] - 2; y++) if (hat[(y * W + x) * 4 + 3] < 128) cut[y * W + x] = 0;
   }
   // extend (포니테일): 모자 양옆 바깥에서 모자 가장자리 꼭대기보다 높은 머리카락을 숨긴다.
   // 높이 묶은 꼬리가 모자 위로 솟아 보였다. 숨기면 꼬리가 모자 옆에서 나온 것처럼 보인다 (2026-12-01 관리자)
@@ -85,10 +87,9 @@ async function hatCut(hat, { extend = false } = {}) {
     const x0 = xs[0], x1 = xs[xs.length - 1], edge = Math.max(4, Math.round((x1 - x0) * 0.15));
     const topAt = (x) => { for (let y = 0; y <= 450 + PAD(); y++) if (hat[(y * W + x) * 4 + 3] > 100) return y; return Infinity; };
     // extend가 "bottom"이면 꼭대기 대신 모자 아래 끝 높이까지 숨긴다 (앞모습 털모자: 꼬리가 모자 옆으로 솟아 보였다. 숨기면 꼬리가 모자 아래에서 나온다)
-    const at = extend === "bottom" ? (x) => (bottom[x] >= 0 ? bottom[x] : Infinity) : topAt;
-    let left = Infinity, right = Infinity; // 가장자리 15% 줄 중 가장 높은 곳
-    for (let x = x0; x < x0 + edge; x++) left = Math.min(left, at(x));
-    for (let x = x1 - edge; x <= x1; x++) right = Math.min(right, at(x));
+    let left = Infinity, right = Infinity; // 가장자리 15% 줄 중 가장 높은 꼭대기, bottom이면 맨 끝 줄의 아래 끝 (기운 모자는 양 끝 높이가 다르다)
+    if (extend === "bottom") { left = bottom[x0 + 2] >= 0 ? bottom[x0 + 2] : bottom[x0]; right = bottom[x1 - 2] >= 0 ? bottom[x1 - 2] : bottom[x1]; }
+    else { for (let x = x0; x < x0 + edge; x++) left = Math.min(left, topAt(x)); for (let x = x1 - edge; x <= x1; x++) right = Math.min(right, topAt(x)); }
     for (let x = Math.max(0, x0 - 220); x < x0; x++) for (let y = 0; y < left; y++) cut[y * W + x] = 0;
     for (let x = x1 + 1; x < Math.min(W, x1 + 221); x++) for (let y = 0; y < right; y++) cut[y * W + x] = 0;
   }
@@ -150,4 +151,58 @@ function evenHatSides(buf) {
   return out;
 }
 
-module.exports = { evenHatSides, setCanvas, HAT_GROW, HAT_GROW_FRONT, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom };
+/**
+ * 모자 가장자리 다듬기 + 그림자 (앞모습 털모자, 2026-12-01 관리자: 머리와 모자의 경계가 자연스럽지 않았다).
+ * 아래 끝이 계단처럼 꺾이고 반듯하게 잘린 데다 그림자가 없어 붙여 놓은 것처럼 보였다.
+ * 1) 아래 끝을 양옆 18줄 평균으로 부드러운 곡선으로 맞추고(모자란 곳은 바로 위 색으로 채움) 끝 줄은 반투명으로,
+ * 2) 양옆 끝도 위아래 6줄 평균으로 맞추고,
+ * 3) 아래 끝 밑 14px에 옅은 그림자를 그린다 (모자 양끝 15%는 점점 옅게: 머리 밖 빈 곳에 그림자가 생기지 않게).
+ */
+function finishHatEdge(buf, { shadow = true } = {}) {
+  const out = Buffer.from(buf);
+  const on = (b, x, y) => b[(y * W + x) * 4 + 3] > 100;
+  const bottom = new Int32Array(W).fill(-1);
+  for (let x = 0; x < W; x++) for (let y = 450 + PAD(); y >= 0; y--) if (on(buf, x, y)) { bottom[x] = y; break; }
+  const xs = []; for (let x = 0; x < W; x++) if (bottom[x] >= 0) xs.push(x);
+  const x0 = xs[0], x1 = xs[xs.length - 1], span = x1 - x0;
+  const t = new Float64Array(W);
+  for (let x = x0; x <= x1; x++) { let s = 0, n = 0; for (let k = x - 18; k <= x + 18; k++) if (k >= x0 && k <= x1 && bottom[k] >= 0) { s += bottom[k]; n++; } t[x] = n ? s / n : bottom[x]; }
+  for (let x = x0; x <= x1; x++) {
+    if (bottom[x] < 0) continue;
+    const yb = Math.floor(t[x]), frac = t[x] - yb, src = (Math.max(0, bottom[x] - 4) * W + x) * 4; // 끝 픽셀은 밝은 테라 4px 안쪽 색으로 채운다
+    for (let y = bottom[x] + 1; y <= yb + 1; y++) buf.copy(out, (y * W + x) * 4, src, src + 4); // 모자란 곳 채우기
+    for (let y = yb + 2; y <= bottom[x]; y++) out.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 4); // 늘어진 곳 자르기
+    out[((yb + 1) * W + x) * 4 + 3] = Math.round(out[((yb + 1) * W + x) * 4 + 3] * frac);
+  }
+  // 양옆 끝
+  const L = new Int32Array(H).fill(-1), R = new Int32Array(H).fill(-1);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (out[(y * W + x) * 4 + 3] > 100) { if (L[y] < 0) L[y] = x; R[y] = x; }
+  const avg = (arr, y) => { let s = 0, n = 0; for (let k = y - 6; k <= y + 6; k++) if (k >= 0 && k < H && arr[k] >= 0) { s += arr[k]; n++; } return s / n; };
+  const sides = Buffer.from(out);
+  for (let y = 0; y < H; y++) {
+    if (L[y] < 0) continue;
+    const l = avg(L, y), r = avg(R, y);
+    for (let x = L[y]; x < Math.floor(l); x++) sides.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 4);
+    for (let x = Math.ceil(r) + 1; x <= R[y]; x++) sides.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 4);
+    const ls = (y * W + L[y]) * 4, rs = (y * W + R[y]) * 4;
+    for (let x = Math.floor(l); x < L[y]; x++) out.copy(sides, (y * W + x) * 4, ls, ls + 4);
+    for (let x = R[y] + 1; x <= Math.ceil(r); x++) out.copy(sides, (y * W + x) * 4, rs, rs + 4);
+  }
+  if (shadow) for (let x = x0; x <= x1; x++) {
+    if (bottom[x] < 0) continue;
+    const w = Math.max(0, Math.min(1, (x - x0) / (0.15 * span), (x1 - x) / (0.15 * span)));
+    const yb = Math.floor(t[x]) + 1;
+    // 반투명한 끝 줄부터 그림자를 깐다 (끝 줄을 비워 두면 모자와 그림자 사이에 빈 줄이 생겼다)
+    for (let d = 0; d <= 14; d++) {
+      const i = ((yb + d) * W + x) * 4, a = sides[i + 3] / 255, sa = (150 * w * (1 - d / 15) ** 1.4) / 255;
+      if (a >= 1) continue;
+      const na = a + sa * (1 - a);
+      if (na <= 0) continue;
+      for (const [c, v] of [[0, 90], [1, 50], [2, 48]]) sides[i + c] = Math.round((sides[i + c] * a + v * sa * (1 - a)) / na);
+      sides[i + 3] = Math.round(na * 255);
+    }
+  }
+  return sides;
+}
+
+module.exports = { finishHatEdge, evenHatSides, setCanvas, HAT_GROW, HAT_GROW_FRONT, HAT_GROW_HAIR, growHat, hatCut, applyCut, evenHatBottom };
