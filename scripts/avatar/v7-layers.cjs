@@ -169,13 +169,18 @@ function hatLayer(img, base, model) {
   const cand = new Uint8Array(W * H);
   for (let y = 0; y < 400; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4;
-    if (img[i + 3] < 100 || diffAt(img, base, i) < 70) continue;
-    if (hairLike(img, i, model)) continue; // 머리카락 (와인색 베레모는 색 비율이 달라 남는다)
-    // 모자 챙 아래 그늘진 어두운 갈색 머리카락
+    if (img[i + 3] < 100) continue;
     const [r, g] = chroma(img, i);
-    if (lum(img, i) < 0.35 && Math.hypot(r - model.mr, g - model.mg) < 0.08) continue;
+    const farFromHair = Math.hypot(r - model.mr, g - model.mg) > 0.08;
+    // 색이 머리카락과 확실히 다르면 조금만 달라도 모자다: 베레모 아랫부분의 어두운 와인색이 갈색 머리카락과 밝기가 비슷해
+    // 차이가 작게 나와 빠졌고, 그 틈으로 머리카락이 모자를 뚫고 나온 것처럼 보였다 (2026-12-01 관리자)
+    if (diffAt(img, base, i) < (farFromHair ? 25 : 70)) continue;
+    if (!farFromHair && hairLike(img, i, model)) continue; // 머리카락
+    // 모자 챙 아래 그늘진 어두운 갈색 머리카락
+    if (lum(img, i) < 0.35 && !farFromHair) continue;
     // 피부(귀·얼굴)는 원래 그림에서도 피부였던 곳만 뺀다 (분홍 털모자 아랫단이 피부로 빠졌었다)
-    if (skinLike(img, i) && skinLike(base, i)) continue;
+    // 단, 분홍 털모자처럼 피부와 비슷한 색은 원래 피부와 충분히 다르면 모자다 (이마를 덮는 아랫단이 잘렸었다)
+    if (skinLike(img, i) && skinLike(base, i) && diffAt(img, base, i) < 50) continue;
     cand[y * W + x] = 1;
   }
   const { label, sizes } = components(cand);
@@ -183,6 +188,18 @@ function hatLayer(img, base, model) {
   const mask = new Uint8Array(W * H);
   for (let p = 0; p < W * H; p++) if (label[p] && sizes[label[p]] > biggest * 0.15) mask[p] = 1;
   close(mask, img, 4);
+  // 모자 아래 끝이 들쭉날쭉하면(챙 끝 그늘이 머리카락으로 잡힘) 그 틈으로 머리카락이 보인다.
+  // 세로 줄마다 모자 아래 끝을 양옆 6줄의 가운데 값까지 내려 채운다
+  const bottom = new Int32Array(W).fill(-1);
+  for (let x = 0; x < W; x++) for (let y = 399; y >= 0; y--) if (mask[y * W + x]) { bottom[x] = y; break; }
+  for (let x = 0; x < W; x++) {
+    if (bottom[x] < 0) continue;
+    const near = [];
+    for (let k = x - 6; k <= x + 6; k++) if (k >= 0 && k < W && bottom[k] >= 0) near.push(bottom[k]);
+    near.sort((a, b) => a - b);
+    const target = near[Math.floor(near.length / 2)];
+    for (let y = bottom[x] + 1; y <= target; y++) if (img[(y * W + x) * 4 + 3] > 100) mask[y * W + x] = 1;
+  }
   // 줄마다 모자 왼쪽~오른쪽 사이에서 위아래가 모자에 막힌 곳은 메운다 (모자 무늬 속 갈색)
   const out = Buffer.alloc(W * H * 4, 0);
   for (let y = 0; y < 400; y++) {
