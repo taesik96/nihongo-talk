@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { nextReview } from "./review";
 import type { JaDisplay } from "./ruby";
 import { getBrowserClient, getMyUserId } from "./supabase/browser";
 
@@ -28,6 +29,10 @@ export type WordEntry = {
   status: "learning" | "known";
   /** 카드로 본 횟수 */
   reviews: number;
+  /** 복습 단계 (0~5, lib/review.ts. 2026-12-04) */
+  stage?: number;
+  /** 다음 복습 날 (ms). 없으면 지금 */
+  dueAt?: number;
 };
 
 export type NewWord = Pick<WordEntry, "ja" | "ko" | "display" | "source" | "from">;
@@ -121,6 +126,8 @@ type WordRow = {
   status: WordEntry["status"];
   reviews: number;
   added_at: string;
+  review_stage: number | null;
+  due_at: string | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -145,6 +152,8 @@ function toRow(w: WordEntry, userId: string) {
     status: w.status,
     reviews: w.reviews,
     added_at: new Date(w.addedAt).toISOString(),
+    review_stage: w.stage ?? 0,
+    due_at: new Date(w.dueAt ?? Date.now()).toISOString(),
   };
 }
 
@@ -159,6 +168,8 @@ function fromRow(r: WordRow): WordEntry {
     addedAt: Date.parse(r.added_at) || Date.now(),
     status: r.status,
     reviews: r.reviews,
+    stage: r.review_stage ?? 0,
+    dueAt: r.due_at ? Date.parse(r.due_at) : undefined,
   };
 }
 
@@ -181,7 +192,7 @@ function syncOnce(): Promise<void> {
     if (!supabase || !userId) return;
     const { data, error } = await supabase
       .from("words")
-      .select("id, ja, ko, display, source, from_label, status, reviews, added_at")
+      .select("id, ja, ko, display, source, from_label, status, reviews, added_at, review_stage, due_at")
       .order("added_at", { ascending: false })
       .limit(MAX_WORDS);
     if (error) {
@@ -249,6 +260,9 @@ export function addWord(word: NewWord): boolean {
     addedAt: Date.now(),
     status: "learning",
     reviews: 0,
+    // 담은 다음 날 처음 복습한다 (2026-12-04)
+    stage: 0,
+    dueAt: Date.now() + 86_400_000,
   };
   writeWords([entry, ...list]);
   void remote((userId) => getBrowserClient()!.from("words").insert(toRow(entry, userId)));
@@ -269,4 +283,29 @@ export function setWordStatus(id: string, status: WordEntry["status"]) {
       getBrowserClient()!.from("words").update({ status: word.status, reviews: word.reviews }).eq("id", id),
     );
   }
+}
+
+/**
+ * 복습 한 번 (2026-12-04): 알았으면 다음 단계·날짜로, 몰랐으면 처음 단계로 내일 다시.
+ * 다섯 단계를 다 지나면 "외웠어요". 돌려주는 값은 다음 복습 날 (ms)
+ */
+export function reviewWord(id: string, correct: boolean): number | null {
+  const now = Date.now();
+  let result: ReturnType<typeof nextReview> | null = null;
+  const list = readWords().map((w) => {
+    if (w.id !== id) return w;
+    result = nextReview(w.stage ?? 0, w.dueAt ?? now, correct, now);
+    return { ...w, stage: result.stage, dueAt: result.dueAt, status: result.finished ? ("known" as const) : ("learning" as const), reviews: w.reviews + 1 };
+  });
+  writeWords(list);
+  const word = list.find((w) => w.id === id);
+  if (word && UUID.test(id)) {
+    void remote(() =>
+      getBrowserClient()!
+        .from("words")
+        .update({ status: word.status, reviews: word.reviews, review_stage: word.stage ?? 0, due_at: new Date(word.dueAt ?? now).toISOString() })
+        .eq("id", id),
+    );
+  }
+  return word?.dueAt ?? null;
 }

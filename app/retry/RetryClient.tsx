@@ -78,7 +78,7 @@ export default function RetryClient() {
       setPractice({ state: "done", pass: data.pass, ratio: data.ratio, heard: data.heard });
       if (data.pass) {
         setPassed((n) => n + 1);
-        void markRetryDone(row.id);
+        void markRetryDone(row);
         gain("speak");
       }
     } catch {
@@ -139,7 +139,7 @@ export default function RetryClient() {
           role="status"
           className={`mt-4 rounded-xl px-4 py-3 text-base ${practice.pass ? "bg-emerald-50 font-semibold text-emerald-900" : "bg-amber-50 text-amber-900"}`}
         >
-          {practice.pass ? "잘했어요! 이 문장은 다 했어요." : `조금 달라요. 일치율 ${Math.round(practice.ratio * 100)}%`}
+          {practice.pass ? "잘했어요! 며칠 뒤에 한 번 더 나와요 (복습 일정)." : `조금 달라요. 일치율 ${Math.round(practice.ratio * 100)}%`}
           {!practice.pass && (
             <>
               <br />

@@ -430,6 +430,9 @@ function TalkSession({
   const voice = useJapaneseVoice();
   const [showPron, setShowPron] = useBooleanPref("nt_talk_pron", true);
   const [autoListen, setAutoListen] = useBooleanPref("nt_talk_autoplay", true);
+  // 듣기 연습 (2026-12-04 관리자: 듣고 알아듣는 연습). 켜면 상대 말의 글자를 가려 두고 [자막 보기]로 연다
+  const [listenMode, setListenMode] = useBooleanPref("nt_talk_listen", false);
+  const [revealed, setRevealed] = useState<number[]>([]);
 
   // 전도 여행 데모 (2026-11-30): /trip에서 사람을 눌러 들어오면 ?trip=사람&reaction=수락/거절이 붙는다.
   // 상대 반응은 그 사람의 성격으로 이미 정해져 있어서 고르지 않고, 대화 목표를 이루면 결과를 천국의 집에 기록한다.
@@ -1055,6 +1058,10 @@ function TalkSession({
           <ToggleButton label="한글 발음" on={showPron} onChange={setShowPron} />
           <ToggleButton label="자동 듣기" on={autoListen} onChange={setAutoListen} />
           <div className="col-span-2">
+            <ToggleButton label="듣기 연습 (자막 가리기)" on={listenMode} onChange={setListenMode} />
+            <p className="mt-1 text-base text-slate-600">상대 말을 소리로 먼저 듣고, 모르면 [자막 보기]를 눌러요.</p>
+          </div>
+          <div className="col-span-2">
             <p className="text-base font-semibold text-slate-600">듣기 속도</p>
             <div className="mt-1 grid grid-cols-3 gap-2" role="group" aria-label="듣기 속도">
               {SPEECH_RATES.map((rate) => (
@@ -1263,6 +1270,8 @@ function TalkSession({
               badge={aiBadge}
               from={chapterTitle}
               showPron={showPron}
+              hidden={listenMode && !revealed.includes(message.id)}
+              onReveal={() => setRevealed((ids) => [...ids, message.id])}
               koOpen={openKo.includes(message.id)}
               onToggleKo={() =>
                 setOpenKo((ids) =>
@@ -1640,6 +1649,9 @@ function AiBubble(props: {
   /** 단어장에 남길 "담은 곳" 이름 */
   from: string;
   showPron: boolean;
+  /** 듣기 연습: 글자를 가려 둔다 (2026-12-04) */
+  hidden: boolean;
+  onReveal: () => void;
   koOpen: boolean;
   onToggleKo: () => void;
   canListen: boolean;
@@ -1657,7 +1669,20 @@ function AiBubble(props: {
         {props.state && <StateBadge state={props.state} />}
       </div>
       <div className="mt-1 rounded-3xl rounded-tl-md bg-white px-4 py-3 shadow-card">
-        <JaBlock display={display.reply} fallback={reply.reply_ja} showPron={props.showPron} />
+        {props.hidden ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-base text-slate-600">듣기 연습 중이에요. 소리를 듣고 무슨 말인지 생각해 봐요.</p>
+            <button
+              type="button"
+              onClick={props.onReveal}
+              className="min-h-12 rounded-2xl border border-brand-200 bg-white px-4 text-base font-semibold text-brand-900 active:bg-brand-50"
+            >
+              자막 보기
+            </button>
+          </div>
+        ) : (
+          <JaBlock display={display.reply} fallback={reply.reply_ja} showPron={props.showPron} />
+        )}
         {props.koOpen && <p className="mt-1.5 rounded-xl bg-brand-50 px-3 py-1.5 text-sm">{reply.reply_ko}</p>}
         <div className="mt-2 flex flex-wrap gap-1.5 border-t border-brand-100 pt-2">
           <PillButton icon={<TranslateIcon />} label="해석" pressed={props.koOpen} onClick={props.onToggleKo} />

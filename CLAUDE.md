@@ -213,3 +213,10 @@
 - 저장: lib/records.ts. TalkClient는 리포트를 받을 때 한 번만 saveTalkSession (리포트가 실패해도 숫자는 저장). 힌트·첫 문장·고친 문장 따라 말하기로 보낸 말은 aided. SpeakPractice는 판정마다 recordSpeakScore.
 - 화면: MY → 내 기록 (/my/records): 실력 지표 3개(말하기 일치율 주별 4주, 혼자 말한 비율·한 대화에서 말한 수는 최근 대화 5번과 그 전 5번), 최근 대화 리포트(지우기), 최근 교정 5개, 챕터별 진도. 오늘 날짜는 화면을 연 뒤 정한다 (미리 그릴 때 new Date()를 쓰면 Next.js가 막는다).
 - 전도 포인트 (2026-12-01 관리자 확인): 용기 +1마다 +100, 인도 +1마다 +500이 자동으로 들어간다. 라인 교환 단계에서 거절당하면 용기만 오르고 포인트가 없던 것을 고쳤다. 12시간 뒤 같은 사람을 다시 인도하면 +500은 들어오지만 인도 수(마을 주민)는 같은 사람이라 늘지 않는다.
+
+## 복습 일정·듣기 연습 (2026-12-04) 메모
+- 복습 일정: docs/sql/008_review.sql (words·retry_sentences에 review_stage·due_at. 2026-12-04 Supabase에 적용함). 계산은 lib/review.ts nextReview: 맞히면 1·3·7·14·30일 뒤, 다섯 번 다 맞히면 끝(단어 status known, 문장 done_at), 틀리면 처음 단계로 내일. 날이 안 된 것은 맞혀도 단계가 오르지 않는다. 새 단어는 담은 다음 날, 새로 고친 문장도 다음 날(due_at 기본값)부터.
+- 단어: lib/wordbook.ts reviewWord, /words/review는 오늘 복습할 날이 된 말만 (없으면 "오늘 복습은 끝났어요"와 [그래도 외우는 중인 말 모두 보기]), 버튼은 [몰랐어요 (내일 다시)] [알았어요]. 틀린 문장: lib/retry.ts loadRetry가 due_at이 지난 것만, markRetryDone(row)이 다음 단계로. HOME "오늘은 이것만": 고친 문장 → 복습할 말 → 챕터 순서.
+- 듣기 연습: 대화 화면 ⚙의 [듣기 연습 (자막 가리기)] (lib/prefs 키 nt_talk_listen). 켜면 상대 말풍선의 일본어·발음을 가리고 [자막 보기]로 연다. 해석·듣기 버튼은 그대로.
+- 관리자 화면 카드 [순서만 보기]: 카드 한 줄씩(번호·일본어·뜻), ↑↓와 "번호 → [옮기기]"로 원하는 자리로 (ChapterEditor OrderList). 발표 원고 순서도 카드 순서를 따른다.
+- 로그인 없이 화면을 보는 개발 서버: .claude/launch.json의 nihongo-talk-preview (Supabase 값을 비워 미리 보기 모드, 샘플 데이터). 시험한 뒤 브라우저 localStorage의 nt_wordbook_v1 같은 시험 값은 지운다 (정식 서버로 로그인하면 계정으로 옮겨진다).

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { nextReview } from "./review";
 import type { JaDisplay } from "./ruby";
 import { getBrowserClient, getMyUserId } from "./supabase/browser";
 
@@ -18,7 +19,7 @@ export type RetryEntry = {
   from: string;
 };
 
-export type RetryRow = RetryEntry & { id: string; created_at: string };
+export type RetryRow = RetryEntry & { id: string; created_at: string; stage: number; due_at: string };
 
 const EVENT = "nt-retry-change";
 const clip = (text: string, max: number) => text.trim().slice(0, max);
@@ -44,16 +45,20 @@ export async function addRetry(entries: RetryEntry[]): Promise<void> {
   else window.dispatchEvent(new Event(EVENT));
 }
 
-/** 아직 다시 말하지 않은 문장 (오래된 것부터, 30개까지) */
+/**
+ * 오늘 다시 말할 문장 (복습 날이 된 것, 오래된 것부터 30개까지).
+ * 복습 일정 (2026-12-04, 008_review.sql): 맞게 말하면 1·3·7·14·30일 뒤에 다시 나오고, 다섯 번 다 하면 끝(done_at).
+ */
 export async function loadRetry(): Promise<RetryRow[]> {
   const supabase = getBrowserClient();
   const userId = await getMyUserId();
   if (!supabase || !userId) return [];
   const { data, error } = await supabase
     .from("retry_sentences")
-    .select("id, ja, ko, display, said, source, from_label, created_at")
+    .select("id, ja, ko, display, said, source, from_label, created_at, review_stage, due_at")
     .is("done_at", null)
-    .order("created_at", { ascending: true })
+    .lte("due_at", new Date().toISOString())
+    .order("due_at", { ascending: true })
     .limit(30);
   if (error) {
     console.warn("[retry] 읽기 실패:", error.message);
@@ -68,16 +73,28 @@ export async function loadRetry(): Promise<RetryRow[]> {
     source: r.source as "talk" | "present",
     from: r.from_label as string,
     created_at: r.created_at as string,
+    stage: (r.review_stage as number | null) ?? 0,
+    due_at: (r.due_at as string | null) ?? (r.created_at as string),
   }));
 }
 
-/** 맞게 다시 말했다 */
-export async function markRetryDone(id: string): Promise<void> {
+/** 맞게 다시 말했다: 다음 복습 날로 미루고, 마지막 단계면 끝(done_at). 돌려주는 값은 끝났는지 */
+export async function markRetryDone(row: Pick<RetryRow, "id" | "stage" | "due_at">): Promise<boolean> {
   const supabase = getBrowserClient();
-  if (!supabase) return;
-  const { error } = await supabase.from("retry_sentences").update({ done_at: new Date().toISOString() }).eq("id", id);
+  if (!supabase) return false;
+  const now = Date.now();
+  const next = nextReview(row.stage, Date.parse(row.due_at) || now, true, now);
+  const { error } = await supabase
+    .from("retry_sentences")
+    .update({
+      review_stage: next.stage,
+      due_at: new Date(next.dueAt).toISOString(),
+      ...(next.finished ? { done_at: new Date(now).toISOString() } : {}),
+    })
+    .eq("id", row.id);
   if (error) console.warn("[retry] 표시 실패:", error.message);
   else window.dispatchEvent(new Event(EVENT));
+  return next.finished;
 }
 
 /** 한국 날짜의 오늘 0시 (ms) */
@@ -86,7 +103,7 @@ function koreaTodayStart(): number {
   return kst - (kst % 86_400_000) - 9 * 60 * 60 * 1000;
 }
 
-/** HOME: 어제까지 고친 문장 중 아직 다시 말하지 않은 수. 읽기 전에는 null */
+/** HOME: 오늘 다시 말할 문장 수 (복습 날이 된 것, 오늘 고친 것은 빼고). 읽기 전에는 null */
 export function useRetryDue(): number | null {
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
@@ -94,6 +111,7 @@ export function useRetryDue(): number | null {
     const refresh = () => {
       void loadRetry().then((rows) => {
         if (!alive) return;
+        // 오늘 고친 문장은 내일부터 (due_at 기본값이 다음 날). 옛 줄은 만든 날로 한 번 더 거른다
         const start = koreaTodayStart();
         setCount(rows.filter((r) => Date.parse(r.created_at) < start).length);
       });

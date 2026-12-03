@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useProgress, type ChapterProgress } from "@/lib/progress";
 import { useRetryDue } from "@/lib/retry";
+import { isDue } from "@/lib/review";
+import { useWords } from "@/lib/wordbook";
 import { CARD, PRIMARY_BUTTON } from "@/lib/ui";
 
 // HOME "오늘은 이것만" (2026-12-01 관리자: 왕초보가 무엇부터 할지 고민하지 않게, 할 일 하나만).
@@ -49,6 +51,9 @@ function pick(chapters: TodayChapter[], progress: Record<string, ChapterProgress
 export default function HomeToday({ chapters }: { chapters: TodayChapter[] }) {
   const progress = useProgress();
   const retryDue = useRetryDue();
+  const words = useWords();
+  const [now] = useState(() => Date.now());
+  const wordsDue = words.filter((w) => w.status === "learning" && isDue(w.dueAt, now)).length;
 
   // 어제까지 AI 대화·발표에서 고친 문장이 남아 있으면 그것부터 (2026-12-01 틀린 문장 다시 말하기)
   if (retryDue) {
@@ -60,6 +65,18 @@ export default function HomeToday({ chapters }: { chapters: TodayChapter[] }) {
         </p>
         <Link href="/retry" prefetch className={`mt-4 w-full ${PRIMARY_BUTTON}`}>
           다시 말하기 시작
+        </Link>
+      </Frame>
+    );
+  }
+  // 단어장 복습 (2026-12-04 복습 일정): 복습 날이 된 말이 있으면 그다음으로
+  if (wordsDue > 0) {
+    return (
+      <Frame>
+        <p className="text-xl font-bold">오늘 복습할 말 {wordsDue}개</p>
+        <p className="mt-1 text-base text-slate-600">단어장에 담은 말을 날짜에 맞춰 다시 봐요. 1·3·7·14·30일 뒤에 다시 나와요.</p>
+        <Link href="/words/review" prefetch className={`mt-4 w-full ${PRIMARY_BUTTON}`}>
+          복습 시작
         </Link>
       </Frame>
     );

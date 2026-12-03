@@ -8,7 +8,8 @@ import { SPEAK_PASS_RATIO } from "@/lib/settings";
 import { speakJa, stopSpeaking, useJapaneseVoice } from "@/lib/speech";
 import { canRecognize, listenUntilStopped } from "@/lib/speech-recognition";
 import { BOTTOM_BAR, CARD, FOCUS_RING, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
-import { readWords, setWordStatus, SOURCE_LABEL, useWords, type WordEntry } from "@/lib/wordbook";
+import { dueLabel, isDue } from "@/lib/review";
+import { readWords, reviewWord, SOURCE_LABEL, useWords, type WordEntry } from "@/lib/wordbook";
 
 // 카드로 외우기: 앞면 일본어 → [뜻 보기]로 뒤집으면 후리가나·발음·뜻.
 // [듣기], [따라 말하기](말하기 Step 3 판정 /api/speak/check 재사용), [다시 볼래요 / 외웠어요].
@@ -41,16 +42,21 @@ export default function ReviewClient() {
   const [knownCount, setKnownCount] = useState(0);
   const stopRef = useRef<(() => void) | null>(null);
 
+  /** 복습할 날이 된 말이 없을 때 [그래도 외우는 중인 말 모두 보기]를 눌렀는지 */
+  const [all, setAll] = useState(false);
+
   useEffect(() => {
     if (queue !== null) return;
     const list = readWords();
     if (list.length === 0) return;
-    const learning = list.filter((w) => w.status === "learning");
-    // 오래 전에 담은 것부터
-    const pick = (learning.length > 0 ? learning : list).slice().sort((a, b) => a.addedAt - b.addedAt);
+    // 복습 일정 (2026-12-04): 오늘 복습할 날이 된 말만, 날이 오래 지난 것부터. 없으면 빈 목록 (아래에서 안내)
+    const now = Date.now();
+    const pick = all
+      ? list.filter((w) => w.status === "learning").sort((a, b) => a.addedAt - b.addedAt)
+      : list.filter((w) => w.status === "learning" && isDue(w.dueAt, now)).sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 이 기기 저장소를 처음 한 번 읽는다
     setQueue(pick.map((w) => w.id));
-  }, [queue, words]);
+  }, [queue, words, all]);
 
   useEffect(
     () => () => {
@@ -74,6 +80,38 @@ export default function ReviewClient() {
   }
   if (!queue) return <p className="mt-16 text-center text-base text-slate-600">불러오는 중…</p>;
 
+  if (queue.length === 0) {
+    const learning = words.filter((w) => w.status === "learning");
+    const nextDue = learning.reduce<number | null>((min, w) => (w.dueAt && (min === null || w.dueAt < min) ? w.dueAt : min), null);
+    return (
+      <div className="mt-6">
+        <section className={`${CARD} px-5 py-8 text-center`}>
+          <p className="text-2xl font-bold">오늘 복습은 끝났어요</p>
+          <p className="mt-2 text-lg text-slate-700">
+            {nextDue ? `다음 복습은 ${dueLabel(nextDue)}예요.` : "외우는 중인 말이 없어요."} 날짜에 맞춰 다시 보면 오래 기억해요.
+          </p>
+        </section>
+        <div className="mt-6 flex flex-col gap-3">
+          {learning.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setAll(true);
+                setQueue(null);
+              }}
+              className={`w-full ${SECONDARY_BUTTON}`}
+            >
+              그래도 외우는 중인 말 모두 보기 ({learning.length})
+            </button>
+          )}
+          <Link href="/words" prefetch className={`w-full ${PRIMARY_BUTTON}`}>
+            단어장으로
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   const finished = index >= queue.length;
   if (finished) {
     return (
@@ -81,8 +119,9 @@ export default function ReviewClient() {
         <section className={`${CARD} px-5 py-8 text-center`}>
           <p className="text-2xl font-bold">다 봤어요!</p>
           <p className="mt-2 text-lg text-slate-700">
-            {queue.length}장 중 <span className="font-bold text-gold-700">{knownCount}장</span>을 외웠어요.
+            {queue.length}장 중 <span className="font-bold text-gold-700">{knownCount}장</span>을 알았어요.
           </p>
+          <p className="mt-2 text-base text-slate-600">알았던 말은 며칠 뒤, 몰랐던 말은 내일 다시 나와요.</p>
         </section>
         <div className="mt-6 flex flex-col gap-3">
           <button
@@ -95,7 +134,7 @@ export default function ReviewClient() {
             }}
             className={`w-full ${PRIMARY_BUTTON}`}
           >
-            한 번 더 보기
+            남은 복습 확인
           </button>
           <Link href="/words" prefetch className={`w-full ${SECONDARY_BUTTON}`}>
             단어장으로
@@ -107,9 +146,10 @@ export default function ReviewClient() {
 
   const word: WordEntry | undefined = words.find((w) => w.id === queue[index]);
 
-  function next(status: WordEntry["status"]) {
-    if (word) setWordStatus(word.id, status);
-    if (status === "known") setKnownCount((n) => n + 1);
+  /** 알았어요(맞힘) / 다시 볼래요(몰랐음): 복습 일정에 따라 다음 날짜를 정한다 (lib/review.ts) */
+  function next(correct: boolean) {
+    if (word) reviewWord(word.id, correct);
+    if (correct) setKnownCount((n) => n + 1);
     stopRef.current?.();
     stopSpeaking();
     setPractice({ state: "idle" });
@@ -261,11 +301,11 @@ export default function ReviewClient() {
 
       <div className="flex-1" />
       <div className={BOTTOM_BAR}>
-        <button type="button" onClick={() => next("learning")} className={SECONDARY_BUTTON}>
-          다시 볼래요
+        <button type="button" onClick={() => next(false)} className={SECONDARY_BUTTON}>
+          몰랐어요 (내일 다시)
         </button>
-        <button type="button" onClick={() => next("known")} className={PRIMARY_BUTTON}>
-          외웠어요
+        <button type="button" onClick={() => next(true)} className={PRIMARY_BUTTON}>
+          알았어요
         </button>
       </div>
     </div>

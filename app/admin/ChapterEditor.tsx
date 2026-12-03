@@ -125,6 +125,8 @@ export default function ChapterEditor(props: {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // 순서만 보기 (2026-12-04 관리자: 발표 문장 순서를 한눈에 보고 고치려고). 카드 한 장을 한 줄로 보여 준다
+  const [orderOnly, setOrderOnly] = useState(false);
 
   // 저장하지 않고 나가려 하면 한 번 묻는다
   useEffect(() => {
@@ -165,6 +167,19 @@ export default function ChapterEditor(props: {
       if (at < 0 || to < 0 || to >= list.length) return list;
       const next = [...list];
       [next[at], next[to]] = [next[to], next[at]];
+      return next;
+    });
+    touch();
+  }
+  /** 카드를 n번째(1부터)로 옮긴다 */
+  function moveCardTo(key: string, position: number) {
+    setCards((list) => {
+      const at = list.findIndex((c) => c.key === key);
+      const to = Math.max(0, Math.min(list.length - 1, Math.round(position) - 1));
+      if (at < 0 || at === to) return list;
+      const next = [...list];
+      const [card] = next.splice(at, 1);
+      next.splice(to, 0, card);
       return next;
     });
     touch();
@@ -353,8 +368,12 @@ export default function ChapterEditor(props: {
             (단어 {cards.filter((c) => c.kind === "word").length} · 문장 {cards.filter((c) => c.kind === "sentence").length})
           </span>
         </h2>
-        <p className="mt-1 text-base text-slate-600">위에서부터 이 순서로 배우기 카드에 나와요. 단어를 문장보다 먼저 두세요.</p>
-        <ol className="mt-4 flex flex-col gap-4">
+        <p className="mt-1 text-base text-slate-600">위에서부터 이 순서로 배우기 카드와 발표 원고에 나와요. 단어를 문장보다 먼저 두세요.</p>
+        <button type="button" className={`mt-3 ${SECONDARY_BUTTON}`} onClick={() => setOrderOnly((v) => !v)} aria-pressed={orderOnly}>
+          {orderOnly ? "카드 내용 자세히 보기" : "순서만 보기 (한 줄씩)"}
+        </button>
+        {orderOnly && <OrderList cards={cards} onMove={moveCardTo} />}
+        <ol className={`mt-4 flex flex-col gap-4 ${orderOnly ? "hidden" : ""}`}>
           {cards.map((card, i) => (
             <CardRow
               key={card.key}
@@ -520,6 +539,80 @@ export default function ChapterEditor(props: {
         {dirty && <p className="mt-1 text-center text-base text-slate-600">저장하지 않은 고친 내용이 있어요.</p>}
       </div>
     </div>
+  );
+}
+
+/**
+ * 순서만 보기: 카드 한 장을 한 줄로 (번호 · 일본어 · 뜻). 번호 칸에 새 자리를 적고 [옮기기]를 누르면 그 자리로 간다.
+ * 순서를 바꾼 뒤 [저장]을 눌러야 앱에 반영된다.
+ */
+function OrderList({ cards, onMove }: { cards: CardState[]; onMove: (key: string, position: number) => void }) {
+  const [targets, setTargets] = useState<Record<string, string>>({});
+  return (
+    <>
+    <p className="mt-3 text-base text-slate-600">↑↓로 한 칸씩, 또는 번호 칸에 갈 자리를 적고 [옮기기]. 다 고친 뒤 아래 [저장]을 눌러요.</p>
+    <ol className="mt-3 flex flex-col gap-2">
+      {cards.map((card, i) => {
+        const target = targets[card.key] ?? "";
+        const go = () => {
+          const n = Number(target);
+          if (!Number.isFinite(n) || n < 1) return;
+          onMove(card.key, n);
+          setTargets((t) => ({ ...t, [card.key]: "" }));
+        };
+        return (
+          <li key={card.key} className={`${CARD} flex flex-col gap-2 px-4 py-3`}>
+            <div className="flex items-start gap-2">
+              <span className="min-w-8 text-lg font-bold text-brand-800">{i + 1}</span>
+              <div className="min-w-0 flex-1">
+                <p lang="ja" className="text-lg font-semibold break-words">
+                  {card.ja || "(빈 카드)"}
+                  {card.kind === "word" && <span className="ml-2 text-base font-normal text-slate-600">단어</span>}
+                </p>
+                {card.meaning_ko && <p className="text-base text-slate-600">{card.meaning_ko}</p>}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className={SMALL_BUTTON}
+                disabled={i === 0}
+                onClick={() => onMove(card.key, i)}
+                aria-label={`${i + 1}번 위로`}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className={SMALL_BUTTON}
+                disabled={i === cards.length - 1}
+                onClick={() => onMove(card.key, i + 2)}
+                aria-label={`${i + 1}번 아래로`}
+              >
+                ↓
+              </button>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={3}
+                value={target}
+                placeholder="번호"
+                onChange={(e) => setTargets((t) => ({ ...t, [card.key]: e.target.value.replace(/\D/g, "") }))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") go();
+                }}
+                aria-label={`${i + 1}번 카드를 몇 번으로 옮길까요`}
+                className={`${TEXT_INPUT} ml-auto w-16 px-2 text-center`}
+              />
+              <button type="button" className={SMALL_BUTTON} disabled={!target} onClick={go}>
+                옮기기
+              </button>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+    </>
   );
 }
 
