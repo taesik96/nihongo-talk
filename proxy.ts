@@ -57,5 +57,6 @@ function withCookies(target: NextResponse, from: NextResponse): NextResponse {
 export const config = {
   // 정적 파일(_next/static, _next/image)과 파비콘만 빼고 모든 화면과 API를 확인한다.
   // 게임 그림(/game/, 2026-11-30)도 뺀다: 한 화면에 그림이 50장쯤이라 그림마다 로그인 토큰을 새로 고치지 않게. 비밀이 아닌 그림이다.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|game/).*)"],
+  // 앱 아이콘(icon.png, apple-icon.png, 2026-12-04)도 뺀다: 로그인 전 홈 화면 추가·탭 아이콘에도 보여야 한다
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|game/).*)"],
 };

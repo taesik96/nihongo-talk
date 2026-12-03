@@ -220,3 +220,7 @@
 - 듣기 연습: 대화 화면 ⚙의 [듣기 연습 (자막 가리기)] (lib/prefs 키 nt_talk_listen). 켜면 상대 말풍선의 일본어·발음을 가리고 [자막 보기]로 연다. 해석·듣기 버튼은 그대로.
 - 관리자 화면 카드 [순서만 보기]: 카드 한 줄씩(번호·일본어·뜻), ↑↓와 "번호 → [옮기기]"로 원하는 자리로 (ChapterEditor OrderList). 발표 원고 순서도 카드 순서를 따른다.
 - 로그인 없이 화면을 보는 개발 서버: .claude/launch.json의 nihongo-talk-preview (Supabase 값을 비워 미리 보기 모드, 샘플 데이터). 시험한 뒤 브라우저 localStorage의 nt_wordbook_v1 같은 시험 값은 지운다 (정식 서버로 로그인하면 계정으로 옮겨진다).
+
+## 앱 아이콘·5분 스피치 1편 순서 (2026-12-04) 메모
+- 앱 아이콘: scripts/app-icon/gen.mjs가 시안 3장(art/app-icon/icon-bubble·me·house.png, 약 $0.15)을 그리고, apply.mjs <이름>이 app/icon.png(512)·app/apple-icon.png(180)·app/favicon.ico(48, ICO 속 PNG는 RGBA여야 Next.js가 읽는다)를 만든다. 지금은 bubble(말풍선 둘 + 벚꽃). proxy.ts matcher에서 icon.png·apple-icon.png를 빼 로그인 전에도 보인다. 홈 화면 설치(PWA manifest)는 Step 9.
+- 5분 스피치 1편 순서 (관리자가 정함): 주제 소개(s33) → 매일 듣는 재앙 소식(s34) → 재앙의 종류(s1) → 누구에게나(s2) → 닥치면 어떻게 살까(s35) → 성경이 알려 준다(s4) → 노아(s5~s8) → 정리(s12) → 오늘날 구원의 장소는(s36) → 불 재앙 예언·시온(s13~s17) → 시온에서 어떻게(s37) → 유월절 설명(s18~s32). 롯(s9~s11)과 s3은 뺐다. lib/sample-data.ts SPEECH1_ORDER가 순서를 정하고, Supabase에도 같은 순서로 넣었다 (s33~s37은 관리자 요청 문장, 일본어는 Claude 초안, 판정 100%).
