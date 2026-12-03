@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useProgress, type ChapterProgress } from "@/lib/progress";
 import { useRetryDue } from "@/lib/retry";
 import { isDue } from "@/lib/review";
@@ -51,9 +51,9 @@ function pick(chapters: TodayChapter[], progress: Record<string, ChapterProgress
 export default function HomeToday({ chapters }: { chapters: TodayChapter[] }) {
   const progress = useProgress();
   const retryDue = useRetryDue();
+  // 미리 그릴 때(서버)는 단어 목록이 비어 있어 시각을 읽지 않는다 (Date.now()를 바로 부르면 Next.js가 빌드를 막는다)
   const words = useWords();
-  const [now] = useState(() => Date.now());
-  const wordsDue = words.filter((w) => w.status === "learning" && isDue(w.dueAt, now)).length;
+  const wordsDue = words.filter((w) => w.status === "learning" && isDue(w.dueAt)).length;
 
   // 어제까지 AI 대화·발표에서 고친 문장이 남아 있으면 그것부터 (2026-12-01 틀린 문장 다시 말하기)
   if (retryDue) {
