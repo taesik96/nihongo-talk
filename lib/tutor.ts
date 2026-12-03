@@ -119,6 +119,10 @@ function buildTutorMessage(input: TutorRequest): string {
     // MATE 대화 기억: 지난 대화 요약 (Step 5)
     ...(input.memory ? [`<memory>\n${input.memory}\n</memory>`] : []),
     `<chapter_items>\n${input.chapter_items.join("\n")}\n</chapter_items>`,
+    // 확인된 대답 (2026-12-04): 힌트를 만들 때 맞는 것이 있으면 그대로 쓴다
+    ...(input.verified_answers?.length
+      ? [`<verified_answers>\n${input.verified_answers.join("\n")}\n</verified_answers>`]
+      : []),
     `<ai_locked>${input.ai_locked}</ai_locked>`,
     `<recent_messages>\n${recent}\n</recent_messages>`,
     `<user_text>${input.user_text}</user_text>`,

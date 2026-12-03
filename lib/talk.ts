@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Chapter, Item, Scenario } from "./content";
 import { REFUSAL_REASONS, type RefusalReasonId } from "./refusal-reasons";
+import { verifiedAnswersFor } from "./response-bank";
 import { toHiragana } from "./reading";
 import { pickScripts } from "./scripts";
 import type { CheckReply, CheckRequest, TutorReply, TutorRequest } from "./tutor-schema";
@@ -81,6 +82,8 @@ export function buildTutorRequest(input: {
     // 설득 반응은 수락·거절 대본을 모두 본보기로 보낸다
     examples: input.examples ? pickScripts(input.examples, input.reaction === "persuade" ? null : input.reaction) : undefined,
     chapter_items: buildChapterItems(input.items),
+    // 사람이 확인한 상황별 대답 (lib/response-bank.ts, 2026-12-04): 힌트에 맞는 것이 있으면 그대로 쓴다
+    verified_answers: verifiedAnswersFor(input.chapter.id).length ? verifiedAnswersFor(input.chapter.id) : undefined,
     ai_locked: input.chapter.ai_locked,
     recent_messages: input.recent,
     user_text: input.userText,

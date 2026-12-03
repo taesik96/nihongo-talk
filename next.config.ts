@@ -31,6 +31,7 @@ const nextConfig: NextConfig = {
     // 전도 현장 카드도 카드 후리가나를 서버에서 만든다 (2026-12-01)
     "/trip/cards": ["./node_modules/kuromoji/dict/**/*"],
     "/trip/quiz": ["./node_modules/kuromoji/dict/**/*"],
+    "/trip/answers": ["./node_modules/kuromoji/dict/**/*"],
   },
   turbopack: {
     rules: {

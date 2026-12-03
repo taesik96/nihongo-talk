@@ -78,6 +78,10 @@ export default function FieldCardsPage() {
       <Link href="/trip/quiz" prefetch className={`mt-4 ${SECONDARY_BUTTON}`}>
         거절 표현 듣기 퀴즈
       </Link>
+      {/* 상황별 대답 (2026-12-04): 일본 사람이 자주 하는 말과 그때 쓸 대답 */}
+      <Link href="/trip/answers" prefetch className={`mt-3 ${SECONDARY_BUTTON}`}>
+        상황별 대답 모음
+      </Link>
       {/* 카드와 후리가나를 읽는 부분은 Suspense 안에 (배포 빌드의 미리 만들기) */}
       <Suspense fallback={<p className="mt-10 text-center text-base text-slate-600">불러오는 중…</p>}>
         <Cards />

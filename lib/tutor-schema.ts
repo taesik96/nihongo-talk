@@ -24,6 +24,8 @@ export const TutorRequestSchema = z.object({
   /** MATE 대화 기억: 지난 대화 요약 (Step 5, 2026-11-29). 있는 사람만 보낸다 */
   memory: z.string().trim().max(1000).optional(),
   chapter_items: z.array(z.string().trim().min(1).max(200)).min(1).max(40),
+  /** 사람이 확인한 대답 (lib/response-bank.ts, 2026-12-04). 힌트에 맞는 것이 있으면 그대로 쓴다 */
+  verified_answers: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
   ai_locked: z.boolean(),
   recent_messages: z
     .array(
