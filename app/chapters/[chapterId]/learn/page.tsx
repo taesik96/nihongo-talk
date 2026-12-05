@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { hasBinder } from "@/lib/binder";
 import { getAllChapters, getChapter, getItems, getTheme } from "@/lib/content";
 import { withRuby } from "@/lib/furigana";
 import { BACK_LINK } from "@/lib/ui";
+import BinderPractice from "../speak/BinderPractice";
 import LearnCards from "./LearnCards";
 
 // 샘플 데이터의 챕터는 모두 빌드 때 미리 만들어 둔다.
@@ -40,8 +42,20 @@ async function LearnContent({ params }: Pick<PageProps<"/chapters/[chapterId]/le
   if (!chapter) notFound();
 
   const [theme, rawItems] = await Promise.all([getTheme(chapter.theme_id), getItems(chapter.id)]);
-  const items = await withRuby(rawItems);
   const backHref = `/themes/${chapter.theme_id}`;
+  // 바인더 그림이 있는 챕터는 배우기+말하기를 한 화면으로 (2026-12-05, 말하기 주소와 같은 화면)
+  if (hasBinder(chapter.id)) {
+    return (
+      <>
+        <Link href={backHref} prefetch className={BACK_LINK}>
+          ← {theme?.title ?? "챕터 목록"}
+        </Link>
+        <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
+        <BinderPractice chapter={chapter} items={rawItems} backHref={backHref} />
+      </>
+    );
+  }
+  const items = await withRuby(rawItems);
 
   return (
     <>

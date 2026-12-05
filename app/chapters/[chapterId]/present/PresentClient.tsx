@@ -18,7 +18,7 @@ import { FOCUS_RING, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 import SpeakPractice from "../speak/SpeakPractice";
 
 // 발표 화면 (2026-11-30 관리자 요청).
-//  ① 녹음해서 발표: 원고를 보며(숨길 수도 있다) 최대 6분 녹음 → 서버 음성 인식 → AI가 원고와 맞춰 본다.
+//  ① 녹음해서 발표: 원고를 보며(숨길 수도 있다) [발표 끝]을 누를 때까지 녹음(시간 제한 없음, 안전 한도 20분) → 서버 음성 인식 → AI가 원고와 맞춰 본다.
 //     원고와 똑같지 않아도 뜻이 통하면 통과. 틀린 문장만 내 표현을 살려 고친 카드(듣기·따라 말하기·단어장). 점수는 없다.
 //  ② 한 문장씩 따라 읽기: 말하기 화면(SpeakPractice)을 그대로 쓴다.
 // 녹음과 받아쓴 글은 저장하지 않는다. 전도 거리(?trip=)에서는 끝나면 유월절 이야기(초대)로 간다.
@@ -35,7 +35,9 @@ type Props = {
 type Phase = "choose" | "ready" | "recording" | "transcribing" | "reviewing" | "result" | "read";
 
 /** 긴 발표는 소리 품질을 낮춰 파일을 작게 한다 (6분 약 1.5MB, 배포 서버 한도 4.5MB) */
-const PRESENT_BITS_PER_SECOND = 32_000;
+const PRESENT_BITS_PER_SECOND = 24_000; // 말소리는 이 정도로도 잘 알아듣는다 (20분 약 3.6MB)
+/** 배포 서버가 받는 크기 한도 아래 (api/transcribe MAX_BYTES_LONG과 같게) */
+const PRESENT_MAX_BYTES = 4 * 1024 * 1024;
 
 const RECORD_FAILURE: Record<RecordFailure, string> = {
   "not-supported": "이 브라우저에서는 녹음할 수 없어요. 크롬이나 사파리로 열어 주세요.",
@@ -139,6 +141,12 @@ function PresentSession({ chapterId, topicLabel, items, serverStt, backHref, bac
       return;
     }
     setVoiceUrl(URL.createObjectURL(blob));
+    // 브라우저가 낮은 품질을 따르지 않아 파일이 크면 서버가 받지 못한다. 미리 알려 준다.
+    if (blob.size > PRESENT_MAX_BYTES) {
+      setPhase("ready");
+      setNotice("녹음이 너무 길어서 보낼 수 없어요. 발표를 나눠서 다시 녹음해 주세요.");
+      return;
+    }
     setPhase("transcribing");
     try {
       const form = new FormData();
@@ -239,7 +247,7 @@ function PresentSession({ chapterId, topicLabel, items, serverStt, backHref, bac
           >
             <span className="block text-xl font-bold text-brand-900">🎤 녹음해서 발표하기</span>
             <span className="mt-1 block text-base text-slate-700">
-              원고를 보며(외워서도 돼요) 끝까지 발표하면, 틀린 문장을 고쳐 드려요. 원고와 똑같지 않아도 뜻이 통하면 괜찮아요. 최대 6분.
+              원고를 보며(외워서도 돼요) 끝까지 발표하면, 틀린 문장을 고쳐 드려요. 원고와 똑같지 않아도 뜻이 통하면 괜찮아요. 시간 제한 없이 [발표 끝]을 누를 때까지 녹음해요.
             </span>
             {tripPerson && <span className="mt-1 block text-base font-bold text-gold-800">끝까지 하면 +500</span>}
             {!recordable && (
@@ -403,7 +411,7 @@ function PresentSession({ chapterId, topicLabel, items, serverStt, backHref, bac
       <div className="sticky bottom-[var(--nav-h)] -mx-4 mt-6 border-t border-brand-100 bg-background px-4 pt-3 pb-[max(0.75rem,var(--bar-safe))]">
         <p className="mb-2 text-center text-base text-slate-700" role="status">
           {recording
-            ? `녹음 중 ${clock(elapsed)} / ${clock(PRESENT_MAX_MS)} · 다 하면 [발표 끝]`
+            ? `녹음 중 ${clock(elapsed)} · 다 하면 [발표 끝]`
             : phase === "transcribing"
               ? "발표를 글자로 바꾸는 중… (조금 걸려요)"
               : phase === "reviewing"

@@ -17,7 +17,7 @@ const OPENAI_URL = "https://api.openai.com/v1/audio/transcriptions";
 const MODEL = "gpt-transcribe";
 /** 1분 녹음은 보통 1MB가 안 된다. 요금과 서버 보호를 위해 작게 막는다. */
 const MAX_BYTES = 5 * 1024 * 1024;
-/** 발표(최대 6분, long=1): 배포 서버(Vercel)가 받는 요청 크기 한도(4.5MB) 아래로. 화면은 낮은 품질(32kbps, 6분 약 1.5MB)로 녹음한다 */
+/** 발표(long=1, 안전 한도 20분): 배포 서버(Vercel)가 받는 요청 크기 한도(4.5MB) 아래로. 화면은 낮은 품질(24kbps, 20분 약 3.6MB)로 녹음한다 */
 const MAX_BYTES_LONG = 4 * 1024 * 1024;
 const PROMPT =
   "日本語の会話練習です。話しているのは韓国人の学習者で、韓国語が混ざることがあります。" +

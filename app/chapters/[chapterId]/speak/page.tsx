@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { hasBinder } from "@/lib/binder";
 import { getAllChapters, getChapter, getItems, getScenario, getTheme } from "@/lib/content";
 import { withRuby } from "@/lib/furigana";
 import { isSpeechChapter } from "@/lib/trip";
 import { BACK_LINK, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
+import BinderPractice from "./BinderPractice";
 import SpeakPractice from "./SpeakPractice";
 
 // 샘플 데이터의 챕터는 모두 빌드 때 미리 만들어 둔다.
@@ -45,9 +47,21 @@ async function SpeakContent({ params }: Pick<PageProps<"/chapters/[chapterId]/sp
     getItems(chapter.id),
     getScenario(chapter.id),
   ]);
+  const backHref = `/themes/${chapter.theme_id}`;
+  // 바인더 그림이 있는 챕터는 배우기+말하기를 한 화면으로 (2026-12-05)
+  if (hasBinder(chapter.id)) {
+    return (
+      <>
+        <Link href={backHref} prefetch className={BACK_LINK}>
+          ← {theme?.title ?? "챕터 목록"}
+        </Link>
+        <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
+        <BinderPractice chapter={chapter} items={items} backHref={backHref} />
+      </>
+    );
+  }
   // 말하기는 문장만 연습한다 (짧은 단어는 음성 인식이 엇갈리기 쉽다).
   const sentences = await withRuby(items.filter((item) => item.kind === "sentence"));
-  const backHref = `/themes/${chapter.theme_id}`;
 
   return (
     <>

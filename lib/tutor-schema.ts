@@ -23,7 +23,7 @@ export const TutorRequestSchema = z.object({
   user_original: z.string().trim().max(200).optional(),
   /** MATE 대화 기억: 지난 대화 요약 (Step 5, 2026-11-29). 있는 사람만 보낸다 */
   memory: z.string().trim().max(1000).optional(),
-  chapter_items: z.array(z.string().trim().min(1).max(200)).min(1).max(40),
+  chapter_items: z.array(z.string().trim().min(1).max(300)).min(1).max(40), // 한 줄 = "일본어 [읽기] (뜻)". 긴 스피치 문장(침례 권면 s9)이 200을 넘어 300으로 (2026-12-05)
   /** 사람이 확인한 대답 (lib/response-bank.ts, 2026-12-04). 힌트에 맞는 것이 있으면 그대로 쓴다 */
   verified_answers: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
   ai_locked: z.boolean(),
@@ -104,7 +104,7 @@ export type TutorReply = z.infer<typeof TutorReplySchema>;
 /** 보내기 전 확인(check.md) 입력 */
 export const CheckRequestSchema = z.object({
   scenario: z.string().trim().max(300),
-  chapter_items: z.array(z.string().trim().min(1).max(200)).max(40),
+  chapter_items: z.array(z.string().trim().min(1).max(300)).max(40),
   ai_locked: z.boolean(),
   previous_ai: z.string().trim().max(300),
   user_text: z.string().trim().min(1).max(200),

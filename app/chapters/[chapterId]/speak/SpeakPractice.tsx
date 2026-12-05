@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import BinderFigure from "@/components/BinderFigure";
+import type { BinderFigureData } from "@/lib/binder";
 import { recordActivity, saveProgress } from "@/lib/progress";
 import { recordSpeakScore } from "@/lib/records";
 import JaRuby from "@/components/JaRuby";
@@ -55,15 +57,28 @@ type Props = {
   finishedActions?: ReactNode;
   /** 끝난 화면 제목 */
   finishedTitle?: string;
+  /**
+   * 바인더 연습 (2026-12-05 관리자: 배우기+말하기를 하나로): 문장마다 바인더 그림을 확대해 보여 주고,
+   * 한글 발음을 보며 따라 읽은 뒤(1회째) 한글 발음 없이 한 번 더 읽고(2회째) 다음 문장으로 간다.
+   * 바인더 한 쪽씩 연습한다 (BinderPages가 쪽을 고르고 진도를 저장한다).
+   */
+  binder?: {
+    /** items와 같은 순서의 확대 그림 (그림이 없는 문장은 null) */
+    figures: (BinderFigureData | null)[];
+    /** 마지막 문장의 [끝내기] 글자 (예: "이 쪽 끝내기") */
+    lastLabel?: string;
+  };
 };
 
 /** 말하기: 듣기 → 마이크 → 인식 결과 → 일치 표시. 3번 실패하면 [넘어가기]가 나온다. */
-export default function SpeakPractice({ chapterId, items, backHref, talkHref, onFinished, finishedActions, finishedTitle }: Props) {
+export default function SpeakPractice({ chapterId, items, backHref, talkHref, onFinished, finishedActions, finishedTitle, binder }: Props) {
   // 서버에서 그릴 때는 모름(null). 화면에서는 이 브라우저가 음성 인식을 쓸 수 있는지.
   const recognitionSupported = useSyncExternalStore(subscribeNothing, canRecognize, () => null);
   const voice = useJapaneseVoice();
 
   const [index, setIndex] = useState(0);
+  /** 바인더 연습: 0 = 한글 발음 보며 따라 읽기, 1 = 한글 발음 없이 읽기 */
+  const [round, setRound] = useState<0 | 1>(0);
   const [phase, setPhase] = useState<Phase>("ready");
   const [fails, setFails] = useState(0);
   const [judgement, setJudgement] = useState<Judgement | null>(null);
@@ -75,13 +90,24 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
   const [finished, setFinished] = useState(false);
   const stopListeningRef = useRef<(() => void) | null>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
 
   const item = items[index];
-  const isLast = index === items.length - 1;
+  const twoRounds = Boolean(binder);
+  /** 이 문장의 마지막 단계인가 (바인더 연습의 1회째는 아직 2회째가 남았다) */
+  const lastStep = !twoRounds || round === 1;
+  const isLast = index === items.length - 1 && lastStep;
+  const showPron = !(twoRounds && round === 1);
+  const figure = binder?.figures[index] ?? null;
+  /** 바인더: 확대가 끝난 문장 id (끝나기 전에는 읽을 문장을 숨긴다) */
+  const [zoomedId, setZoomedId] = useState<string | null>(null);
+  const textHidden = Boolean(figure) && zoomedId !== item.id;
+  /** 통과 기록은 문장과 단계별로 */
+  const passKey = twoRounds ? `${item.id}#${round}` : item.id;
   const typedOnly = recognitionSupported === false; // 음성 인식을 못 쓰는 브라우저 (카카오톡 안 등)
   const showTyped = typedOnly || typedFallback;
   /** 이 문장을 한 번이라도 통과했나 (통과한 뒤 다시 말하다 틀려도 다음으로 갈 수 있게) */
-  const passedThis = passedIds.includes(item.id);
+  const passedThis = passedIds.includes(passKey);
   // 통과하면 [다시 말하기]를, 3번 틀렸거나 전에 통과한 문장이면 [넘어가기]/[다음 문장]을 옆에 둔다.
   const canRetryAfterPass = phase === "passed" && !typedOnly;
   const canSkip = (fails >= SPEAK_FAILS_BEFORE_SKIP || passedThis) && phase !== "passed";
@@ -96,6 +122,27 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
     },
     [],
   );
+
+  // 바인더 연습: 문장을 넘길 때마다 오늘 본 카드 수를 센다 (진도는 BinderPages가 쪽마다 저장한다).
+  const seenRef = useRef(new Set<number>());
+  useEffect(() => {
+    if (!binder) return;
+    if (!seenRef.current.has(index)) {
+      seenRef.current.add(index);
+      recordActivity("cards");
+    }
+  }, [binder, index]);
+
+  // 바인더 연습: 문장·단계가 바뀌면 카드 맨 위(그림)부터 보이게 올린다 (앞 문장의 결과를 보느라 아래로 내려가 있어서)
+  const firstView = useRef(true);
+  useEffect(() => {
+    if (!binder) return;
+    if (firstView.current) {
+      firstView.current = false;
+      return;
+    }
+    cardRef.current?.scrollIntoView({ block: "start" });
+  }, [binder, index, round]);
 
   // 판정 결과나 안내가 나오면, 아래 버튼 띠에 가리지 않게 그 자리로 화면을 옮긴다.
   useEffect(() => {
@@ -125,8 +172,8 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
       recordSpeakScore(result.ratio); // 내 기록의 말하기 일치율 (Step 8)
       if (result.pass) {
         setPhase("passed");
-        if (!passedIds.includes(item.id)) recordActivity("speak"); // 오늘 말하기 통과 수 (Step 5)
-        setPassedIds((ids) => (ids.includes(item.id) ? ids : [...ids, item.id]));
+        if (!passedIds.includes(passKey)) recordActivity("speak"); // 오늘 말하기 통과 수 (Step 5)
+        setPassedIds((ids) => (ids.includes(passKey) ? ids : [...ids, passKey]));
       } else {
         setPhase("failed");
         setFails((count) => count + 1);
@@ -168,11 +215,17 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
     stopSpeaking();
     if (isLast) {
       setFinished(true);
-      void saveProgress(chapterId, { speak_done: true }); // 끝까지 하면 말하기 끝 (Step 5)
+      // 끝까지 하면 말하기 끝 (Step 5). 바인더 연습은 쪽마다 BinderPages가 저장한다.
+      if (!binder) void saveProgress(chapterId, { speak_done: true });
       onFinished?.();
       return;
     }
-    setIndex(index + 1);
+    if (twoRounds && round === 0) {
+      setRound(1);
+    } else {
+      setIndex(index + 1);
+      setRound(0);
+    }
     setPhase("ready");
     setFails(0);
     setJudgement(null);
@@ -186,7 +239,7 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
         <section className="rounded-3xl bg-white px-5 py-6 text-center shadow-card">
           <p className="text-2xl font-bold">{finishedTitle ?? "말하기를 마쳤어요"}</p>
           <p className="mt-2 text-lg text-slate-700">
-            통과 {passedIds.length} / {items.length}
+            통과 {passedIds.length} / {items.length * (twoRounds ? 2 : 1)}
           </p>
         </section>
         <div className={BOTTOM_BAR}>
@@ -216,26 +269,51 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
   return (
     <div className="mt-4">
       <section
+        ref={cardRef}
         aria-live="polite"
         aria-label={`문장 ${index + 1} / ${items.length}`}
-        className="rounded-3xl bg-white px-5 py-4 shadow-card"
+        className="scroll-mt-3 rounded-3xl bg-white px-5 py-4 shadow-card"
       >
         <div className="flex items-center justify-between gap-3">
-          <span className="rounded-full bg-brand-100 px-3 py-1 text-base font-semibold text-brand-900">
-            말하기
+          <span
+            className={`rounded-full px-3 py-1 text-base font-semibold ${
+              twoRounds && round === 1 ? "bg-gold-100 text-gold-800" : "bg-brand-100 text-brand-900"
+            }`}
+          >
+            {twoRounds ? (round === 0 ? "① 따라 읽기" : "② 한글 발음 없이") : "말하기"}
           </span>
           <span className="text-base text-slate-600">
             {index + 1} / {items.length}
           </span>
         </div>
 
-        <p className="mt-3 text-2xl font-bold">
+        {figure && (
+          <div className="mt-3">
+            {/* 문장마다 쪽 전체에서 그 부분으로 확대해 들어간다 (2회째 읽기는 같은 그림 그대로) */}
+            <BinderFigure key={item.id} figure={figure} zoomIn onZoomed={() => setZoomedId(item.id)} />
+          </div>
+        )}
+
+        {/* 바인더: 확대가 끝나면 읽을 문장이 나타난다 */}
+        <div
+          className={`transition-opacity duration-500 motion-reduce:transition-none ${textHidden ? "opacity-0" : "opacity-100"}`}
+          aria-hidden={textHidden || undefined}
+        >
+        {/* 바인더의 긴 성경 구절은 한 단계 작게 (휴대폰 한 화면에 그림과 함께 들어오게) */}
+        <p className={`mt-3 font-bold ${twoRounds && item.ja.length > 30 ? "text-xl" : "text-2xl"}`}>
           <JaRuby segments={item.ruby} />
         </p>
-        <p className="mt-2 text-lg">{item.pron_ko}</p>
+        {showPron ? (
+          <p className="mt-2 text-lg">{item.pron_ko}</p>
+        ) : (
+          <p className="mt-2 rounded-xl bg-gold-50 px-3 py-2 text-base text-gold-900">
+            이번에는 한글 발음 없이 읽어 보세요. 막히면 [듣기]로 들어 봐요.
+          </p>
+        )}
         <p className="mt-1 text-base text-slate-600">{item.meaning_ko}</p>
 
         <ListenControl state={voice} onListen={() => speakJa(item.ja)} disabled={busy} />
+        </div>
 
         {phase === "listening" && (
           <p
@@ -329,7 +407,7 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
         )}
         {canSkip && (
           <button type="button" onClick={goNext} disabled={busy} className={SECONDARY_BUTTON}>
-            {passedThis ? (isLast ? "말하기 끝내기" : "다음 문장") : "넘어가기"}
+            {passedThis ? (isLast ? (binder?.lastLabel ?? "말하기 끝내기") : twoRounds && round === 0 ? "발음 없이 읽기" : "다음 문장") : "넘어가기"}
           </button>
         )}
         <PrimaryAction
@@ -337,6 +415,8 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
           showIcon={!hasSecondButton}
           phase={phase}
           isLast={isLast}
+          lastLabel={binder?.lastLabel}
+          nextLabel={twoRounds && round === 0 ? "발음 없이 읽기" : undefined}
           typedOnly={typedOnly}
           recognitionKnown={recognitionSupported !== null}
           typedEmpty={typed.trim() === ""}
@@ -355,6 +435,8 @@ function PrimaryAction({
   showIcon,
   phase,
   isLast,
+  lastLabel,
+  nextLabel,
   typedOnly,
   recognitionKnown,
   typedEmpty,
@@ -367,6 +449,10 @@ function PrimaryAction({
   showIcon: boolean;
   phase: Phase;
   isLast: boolean;
+  /** 마지막 문장의 [끝내기] 글 */
+  lastLabel?: string;
+  /** 통과한 뒤 [다음 문장] 대신 쓸 글 (바인더 연습 1회째: 발음 없이 읽기) */
+  nextLabel?: string;
   typedOnly: boolean;
   recognitionKnown: boolean;
   typedEmpty: boolean;
@@ -379,7 +465,7 @@ function PrimaryAction({
   if (phase === "passed") {
     return (
       <button type="button" onClick={onNext} className={style}>
-        {isLast ? "말하기 끝내기" : "다음 문장"}
+        {isLast ? (lastLabel ?? "말하기 끝내기") : (nextLabel ?? "다음 문장")}
       </button>
     );
   }

@@ -140,6 +140,8 @@ export function inside(poly: Point[], [x, y]: Point): boolean {
 
 /** 발표 주제 = 5분 스피치 챕터 (원고). 전도 거리와 PT 스피치 챕터의 발표 화면에서 고른다 */
 export const SPEECH_TOPICS: { id: string; label: string }[] = [
+  // 전도바인더 기본판 (2026-12-05 관리자: 처음 발표하는 분은 이것으로. 전도 거리 발표의 기본 주제)
+  { id: "mission-speech-basic", label: "1편 기본 (바인더)" },
   { id: "mission-speech-1", label: "1편 재앙과 유월절" },
   { id: "mission-speech-2", label: "2편 하나님의 존재" },
   { id: "mission-speech-3", label: "3편 침례" },
@@ -157,8 +159,11 @@ export const TRIP_STEPS = {
   contact: "mission-contact",
 } as const;
 
-/** 녹음 발표를 끝까지 하는 최대 시간 */
-export const PRESENT_MAX_MS = 6 * 60 * 1000;
+/**
+ * 녹음 발표의 안전 한도. 화면에는 시간 제한을 보이지 않고 [발표 끝]을 누를 때까지 녹음한다 (2026-12-05 관리자).
+ * 배포 서버가 받는 크기(4.5MB) 아래로 남게 20분에서 멈춘다 (24kbps로 20분 약 3.6MB). 5분 스피치는 닿지 않는다.
+ */
+export const PRESENT_MAX_MS = 20 * 60 * 1000;
 
 /** 한 사람과 이어 가는 단계 (lib/heaven.ts TripStep에서 done을 뺀 것 + 처음 만남) */
 export type TripStage = "meet" | "present" | "invite" | "contact";

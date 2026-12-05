@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import ChapterProgressBadges from "@/components/ChapterProgressBadges";
-import { getChapters, getItems, getTheme, getThemes } from "@/lib/content";
+import { getChapters, getItems, getTheme, getThemes, type Chapter } from "@/lib/content";
+import { MISSION_PATH } from "@/lib/mission-path";
 import { BACK_LINK, CARD_LINK, SECONDARY_BUTTON } from "@/lib/ui";
 
 // 샘플 데이터의 테마는 모두 빌드 때 미리 만들어 둔다.
@@ -62,11 +63,36 @@ async function ThemeContent({ params }: Pick<PageProps<"/themes/[themeId]">, "pa
         </Link>
       )}
 
-      <ul className="mt-8 flex flex-col gap-4">
+      {theme.id === "mission" ? (
+        // 선교 테마: 전도 순서대로 먼저, 나머지는 더 배우기 (lib/mission-path.ts)
+        <>
+          <h2 className="mt-8 text-xl font-bold">전도 순서대로</h2>
+          <p className="mt-1 text-base text-slate-600">발표 부탁 → 발표 → 교회 안내·연락·약속 → 유월절과 침례</p>
+          <ChapterList rows={rows.filter((row) => row.chapter.id in MISSION_PATH)} className="mt-4" />
+          <h2 className="mt-10 text-xl font-bold">더 배우기</h2>
+          <ChapterList rows={rows.filter((row) => !(row.chapter.id in MISSION_PATH))} className="mt-4" />
+        </>
+      ) : (
+        <ChapterList rows={rows} className="mt-8" />
+      )}
+    </>
+  );
+}
+
+type Row = { chapter: Chapter; words: number; sentences: number };
+
+function ChapterList({ rows, className }: { rows: Row[]; className: string }) {
+  return (
+      <ul className={`${className} flex flex-col gap-4`}>
         {rows.map(({ chapter, words, sentences }) => (
           <li key={chapter.id}>
             {words + sentences > 0 ? (
               <Link href={`/chapters/${chapter.id}/learn`} prefetch className={CARD_LINK}>
+                {MISSION_PATH[chapter.id] && (
+                  <span className="mb-1 w-fit rounded-full bg-brand-100 px-2.5 py-0.5 text-base font-semibold text-brand-900">
+                    {MISSION_PATH[chapter.id]}
+                  </span>
+                )}
                 <span className="flex items-center gap-2 text-xl font-bold">
                   {chapter.title}
                   {chapter.ai_locked && (
@@ -92,6 +118,5 @@ async function ThemeContent({ params }: Pick<PageProps<"/themes/[themeId]">, "pa
           </li>
         ))}
       </ul>
-    </>
   );
 }
