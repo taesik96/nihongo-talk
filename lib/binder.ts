@@ -13,8 +13,10 @@ type Pages = {
   src: (page: number) => string;
   /** 쪽 이름 (전체 보기 창 제목) */
   pageNames: string[];
-  /** 카드 id 끝(s1, s37 …) → 확대할 곳 */
+  /** 카드 id 끝(s1, s39 …) → 확대할 곳 */
   regions: Record<string, [number, number, number, number, number]>;
+  /** 낱말 카드 id 끝(w1 …) → 어느 쪽 낱말인지 (쪽 번호, 마무리 인사는 "end"). 없는 낱말은 쪽 낱말로 보이지 않는다 */
+  wordPages: Record<string, number | "end">;
 };
 
 // 쪽: 0 표지, 1 재앙의 뉴스(핵전쟁·테러·지진), 2 재앙의 뉴스(전염병·운석), 3 노아, 4 이 시대의 구원 장소, 5 시온에서 구원, 6 최후의 만찬
@@ -28,13 +30,11 @@ const SPEECH_BASIC: Pages = {
     s2: [0, 180, 1190, 1760, 340], // 표지 두 줄
     s3: FULL(1),
     s4: FULL(1),
-    s37: [1, 0, 500, BINDER_W, 760], // 핵전쟁·테러 (전쟁)
-    s38: [1, 0, 1800, BINDER_W, 760], // 지진
     s5: [2, 0, 560, BINDER_W, 1580], // 전염병·운석
     s39: [2, 0, 560, BINDER_W, 840], // 전염병
     s40: [2, 0, 2115, BINDER_W, 445], // 빨간 띠
     s6: [2, 0, 2115, BINDER_W, 445],
-    s7: FULL(3),
+    s7: [2, 0, 2115, BINDER_W, 445], // 2쪽 마지막 말 (2026-12-06 관리자)
     s8: [3, 0, 1420, BINDER_W, 1000], // 방주 그림
     s41: [3, 0, 1420, BINDER_W, 1000],
     s42: [3, 0, 380, BINDER_W, 720], // 제목·창세기 6장 5절
@@ -70,6 +70,17 @@ const SPEECH_BASIC: Pages = {
     s31: [6, 0, 560, BINDER_W, 540],
     s32: [6, 0, 2120, BINDER_W, 500], // 빨간 띠
   },
+  // 쪽마다 주요 낱말 (2026-12-06 관리자 요청, Claude 초안)
+  wordPages: {
+    w1: 0, w6: 0, w7: 0, w8: 0, w9: 0, w10: 0, w11: 0,
+    w12: 1, w13: 1, w14: 1, w15: 1, w16: 1,
+    w17: 2, w18: 2, w19: 2, w20: 2, w21: 2, w22: 2, w23: 2, w24: 2,
+    w2: 3, w5: 3, w25: 3, w26: 3, w27: 3, w28: 3, w29: 3, w30: 3,
+    w3: 4, w4: 4, w31: 4, w32: 4, w33: 4, w34: 4, w35: 4, w36: 4,
+    w37: 5, w38: 5, w39: 5, w40: 5, w54: 5,
+    w41: 6, w42: 6, w43: 6, w44: 6, w45: 6, w46: 6, w47: 6, w48: 6,
+    w49: "end", w50: "end", w51: "end", w52: "end", w53: "end",
+  },
 };
 
 const BINDERS: Record<string, Pages> = { "mission-speech-basic": SPEECH_BASIC };
@@ -90,6 +101,13 @@ export function binderFigure(chapterId: string, itemId: string): BinderFigureDat
   if (!r) return null;
   const [page, x, y, w, h] = r;
   return { src: binder.src(page), pageName: binder.pageNames[page] ?? "", region: { page, x, y, w, h } };
+}
+
+/** 낱말 카드가 어느 쪽 낱말인지 (쪽 번호, 마무리 인사는 "end"). 정하지 않은 낱말이면 null */
+export function binderWordPage(chapterId: string, itemId: string): number | "end" | null {
+  const binder = BINDERS[chapterId];
+  if (!binder) return null;
+  return binder.wordPages[itemId.slice(chapterId.length + 1)] ?? null;
 }
 
 /** 쪽 전체 그림 (쪽별 연습의 "먼저 이 쪽 전체를 봐요") */

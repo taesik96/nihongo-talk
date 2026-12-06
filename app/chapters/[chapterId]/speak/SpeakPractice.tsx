@@ -12,7 +12,7 @@ import type { ItemView } from "@/lib/ruby";
 import { SPEAK_FAILS_BEFORE_SKIP, SPEAK_PASS_RATIO } from "@/lib/settings";
 import { speakJa, stopSpeaking, useJapaneseVoice } from "@/lib/speech";
 import { canRecognize, listenOnce, type ListenFailure } from "@/lib/speech-recognition";
-import { BOTTOM_BAR, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
+import { BOTTOM_BAR, FOCUS_RING, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
 
 type Judgement = {
   heard: string;
@@ -113,6 +113,13 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
   const canSkip = (fails >= SPEAK_FAILS_BEFORE_SKIP || passedThis) && phase !== "passed";
   const hasSecondButton = canRetryAfterPass || canSkip;
   const busy = phase === "listening" || phase === "checking";
+  /** 바인더 연습: ② 한글 발음 없이 읽기를 건너뛰는 버튼 (①을 통과한 뒤, 또는 ②를 아직 통과하지 않았을 때) */
+  const canSkipSecond =
+    twoRounds && !busy && ((round === 0 && passedThis) || (round === 1 && !passedThis && !canSkip));
+  const skipSecondLabel =
+    index === items.length - 1
+      ? `② 건너뛰고 ${binder?.lastLabel ?? "끝내기"}`
+      : "② 건너뛰고 다음 문장으로";
 
   // 화면을 떠나면 듣기와 읽어 주기를 멈춘다.
   useEffect(
@@ -211,16 +218,17 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
     void check([text]);
   }
 
-  function goNext() {
+  /** skipSecond: 바인더 연습에서 ② 한글 발음 없이 읽기를 건너뛰고 다음 문장으로 (2026-12-05 관리자) */
+  function goNext(skipSecond = false) {
     stopSpeaking();
-    if (isLast) {
+    if (isLast || (skipSecond && index === items.length - 1)) {
       setFinished(true);
       // 끝까지 하면 말하기 끝 (Step 5). 바인더 연습은 쪽마다 BinderPages가 저장한다.
       if (!binder) void saveProgress(chapterId, { speak_done: true });
       onFinished?.();
       return;
     }
-    if (twoRounds && round === 0) {
+    if (twoRounds && round === 0 && !skipSecond) {
       setRound(1);
     } else {
       setIndex(index + 1);
@@ -391,6 +399,16 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
             )}
           </form>
         )}
+
+        {canSkipSecond && (
+          <button
+            type="button"
+            onClick={() => goNext(true)}
+            className={`mt-4 min-h-12 w-full rounded-xl px-4 text-base font-semibold text-brand-800 underline underline-offset-4 active:bg-brand-50 ${FOCUS_RING}`}
+          >
+            {skipSecondLabel} →
+          </button>
+        )}
       </section>
 
       {!typedOnly && (
@@ -406,7 +424,7 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
           </button>
         )}
         {canSkip && (
-          <button type="button" onClick={goNext} disabled={busy} className={SECONDARY_BUTTON}>
+          <button type="button" onClick={() => goNext()} disabled={busy} className={SECONDARY_BUTTON}>
             {passedThis ? (isLast ? (binder?.lastLabel ?? "말하기 끝내기") : twoRounds && round === 0 ? "발음 없이 읽기" : "다음 문장") : "넘어가기"}
           </button>
         )}
@@ -422,7 +440,7 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
           typedEmpty={typed.trim() === ""}
           onListen={startListening}
           onStop={() => stopListeningRef.current?.()}
-          onNext={goNext}
+          onNext={() => goNext()}
         />
       </div>
     </div>

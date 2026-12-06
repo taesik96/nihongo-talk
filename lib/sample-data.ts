@@ -56,6 +56,7 @@ const SRC_SPEECH = "jlpt-n2-game · 5분 스피치 (원문은 히라가나)";
 const SRC_SPEECH_KANJI = "jlpt-n2-game · 5분 스피치";
 const SRC_BINDER = "전도바인더 (관리자 제공 2026-12-05)";
 const SRC_BINDER_PAGE = "전도바인더 그림의 한글 발음 줄 (일본어는 Claude가 옮김)";
+const SRC_BINDER_WORD = "Claude 초안 · 바인더 쪽 낱말 (관리자 확인 전)";
 const SRC_BINDER_VERSE = "전도바인더 성경 구절 (바인더에 적힌 부분만, 책 이름은 줄이지 않음)";
 const src300 = (part: string) => `jlpt-n2-game · 300문장 ${part}`;
 /** 자료의 한글 발음이 문장과 맞지 않아 한 곳을 고친 카드 */
@@ -301,6 +302,56 @@ export const ITEMS: Item[] = [
   word("mission-speech-basic", 3, "シオン", "シオン", "시온", "시온", SRC_VOCAB),
   word("mission-speech-basic", 4, "祭り", "まつり", "마츠리", "축제 · 절기", SRC_VOCAB),
   word("mission-speech-basic", 5, "救い", "すくい", "스쿠이", "구원", SRC_VOCAB),
+  // 바인더 쪽마다 주요 낱말 (2026-12-06 관리자 요청, Claude 초안). 어느 쪽 낱말인지는 lib/binder.ts wordPages
+  word("mission-speech-basic", 6, "過ぎ越す", "すぎこす", "스기코스", "넘어가다", SRC_BINDER_WORD),
+  word("mission-speech-basic", 7, "場所", "ばしょ", "바쇼", "장소", SRC_BINDER_WORD),
+  word("mission-speech-basic", 8, "主題", "しゅだい", "슈다이", "주제", SRC_BINDER_WORD),
+  word("mission-speech-basic", 9, "発表", "はっぴょう", "핫표-", "발표", SRC_BINDER_WORD),
+  word("mission-speech-basic", 10, "毎日", "まいにち", "마이니치", "매일", SRC_BINDER_WORD),
+  word("mission-speech-basic", 11, "避ける", "さける", "사케루", "피하다", SRC_BINDER_WORD),
+  word("mission-speech-basic", 12, "ニュース", "にゅーす", "뉴-스", "뉴스, 소식", SRC_BINDER_WORD),
+  word("mission-speech-basic", 13, "いろいろ", "いろいろ", "이로이로", "여러 가지", SRC_BINDER_WORD),
+  word("mission-speech-basic", 14, "核戦争", "かくせんそう", "카쿠센소-", "핵전쟁", SRC_BINDER_WORD),
+  word("mission-speech-basic", 15, "テロ", "てろ", "테로", "테러", SRC_BINDER_WORD),
+  word("mission-speech-basic", 16, "地震", "じしん", "지신", "지진", SRC_BINDER_WORD),
+  word("mission-speech-basic", 17, "伝染病", "でんせんびょう", "덴센뵤-", "전염병", SRC_BINDER_WORD),
+  word("mission-speech-basic", 18, "隕石", "いんせき", "인세키", "운석", SRC_BINDER_WORD),
+  word("mission-speech-basic", 19, "衝突", "しょうとつ", "쇼-토츠", "충돌", SRC_BINDER_WORD),
+  word("mission-speech-basic", 20, "襲う", "おそう", "오소-", "덮치다, 닥치다", SRC_BINDER_WORD),
+  word("mission-speech-basic", 21, "助かる", "たすかる", "타스카루", "살아나다, 구조되다", SRC_BINDER_WORD),
+  word("mission-speech-basic", 22, "聖書", "せいしょ", "세이쇼", "성경", SRC_BINDER_WORD),
+  word("mission-speech-basic", 23, "答え", "こたえ", "코타에", "답, 해답", SRC_BINDER_WORD),
+  word("mission-speech-basic", 24, "探す", "さがす", "사가스", "찾다", SRC_BINDER_WORD),
+  word("mission-speech-basic", 25, "信じる", "しんじる", "신지루", "믿다", SRC_BINDER_WORD),
+  word("mission-speech-basic", 26, "水", "みず", "미즈", "물", SRC_BINDER_WORD),
+  word("mission-speech-basic", 27, "裁く", "さばく", "사바쿠", "심판하다", SRC_BINDER_WORD),
+  word("mission-speech-basic", 28, "歴史", "れきし", "레키시", "역사", SRC_BINDER_WORD),
+  word("mission-speech-basic", 29, "正しい", "ただしい", "타다시이", "옳다, 의롭다", SRC_BINDER_WORD),
+  word("mission-speech-basic", 30, "生き延びる", "いきのびる", "이키노비루", "살아남다, 생명을 보전하다", SRC_BINDER_WORD),
+  word("mission-speech-basic", 31, "時代", "じだい", "지다이", "시대", SRC_BINDER_WORD),
+  word("mission-speech-basic", 32, "火", "ひ", "히", "불", SRC_BINDER_WORD),
+  word("mission-speech-basic", 33, "最後", "さいご", "사이고", "마지막", SRC_BINDER_WORD),
+  word("mission-speech-basic", 34, "滅ぼす", "ほろぼす", "호로보스", "멸망시키다", SRC_BINDER_WORD),
+  word("mission-speech-basic", 35, "避難", "ひなん", "히난", "피난, 도피", SRC_BINDER_WORD),
+  word("mission-speech-basic", 36, "守る", "まもる", "마모루", "지키다", SRC_BINDER_WORD),
+  word("mission-speech-basic", 37, "過越祭", "すぎこしさい", "스기코시사이", "유월절", SRC_BINDER_WORD),
+  word("mission-speech-basic", 38, "神様", "かみさま", "카미사마", "하나님", SRC_BINDER_WORD),
+  word("mission-speech-basic", 39, "受ける", "うける", "우케루", "받다", SRC_BINDER_WORD),
+  word("mission-speech-basic", 40, "意味", "いみ", "이미", "의미, 뜻", SRC_BINDER_WORD),
+  word("mission-speech-basic", 54, "通して", "とおして", "토오시테", "~을 통해서", SRC_BINDER_WORD),
+  word("mission-speech-basic", 41, "絵", "え", "에", "그림", SRC_BINDER_WORD),
+  word("mission-speech-basic", 42, "名前", "なまえ", "나마에", "이름", SRC_BINDER_WORD),
+  word("mission-speech-basic", 43, "最後の晩餐", "さいごのばんさん", "사이고노반산", "최후의 만찬", SRC_BINDER_WORD),
+  word("mission-speech-basic", 44, "弟子", "でし", "데시", "제자", SRC_BINDER_WORD),
+  word("mission-speech-basic", 45, "パン", "ぱん", "판", "빵 (떡)", SRC_BINDER_WORD),
+  word("mission-speech-basic", 46, "ぶどう酒", "ぶどうしゅ", "부도-슈", "포도주", SRC_BINDER_WORD),
+  word("mission-speech-basic", 47, "血", "ち", "치", "피", SRC_BINDER_WORD),
+  word("mission-speech-basic", 48, "契約", "けいやく", "케이야쿠", "언약, 계약", SRC_BINDER_WORD),
+  word("mission-speech-basic", 49, "一緒に", "いっしょに", "잇쇼니", "함께", SRC_BINDER_WORD),
+  word("mission-speech-basic", 50, "天国", "てんごく", "텡고쿠", "천국", SRC_BINDER_WORD),
+  word("mission-speech-basic", 51, "予想外", "よそうがい", "요소-가이", "예상 밖", SRC_BINDER_WORD),
+  word("mission-speech-basic", 52, "命", "いのち", "이노치", "목숨, 생명", SRC_BINDER_WORD),
+  word("mission-speech-basic", 53, "大切", "たいせつ", "타이세츠", "소중함", SRC_BINDER_WORD),
   sentence("mission-speech-basic", 1, "「災いが過ぎ越す場所をご存じですか？」という主題で発表します。", "「わざわいがすぎこすばしょをごぞんじですか？」というしゅだいではっぴょうします。", "와자와이가 스기코스 바쇼오 고존지데스카? 토유- 슈다이데 핫표-오 시마스.", "'재앙이 넘어가는 장소 아세요?'라는 주제로 발표하겠습니다.", SRC_BINDER),
   sentence("mission-speech-basic", 2, "私たちは毎日、災いのニュースを聞いています。災いを避けることができる所は、どこでしょうか？", "わたしたちはまいにち、わざわいのニュースをきいています。わざわいをさけることができるところは、どこでしょうか？", "와타시타치와 마이니치, 와자와이노 뉴-스오 키-테 이마스. 와자와이오 사케루 코토가 데키루 토코로와, 도코데쇼-카?", "우리는 매일 재앙의 소식을 듣고 있습니다. 재앙을 피할 수 있는 곳은 어디일까요?", SRC_BINDER),
   sentence("mission-speech-basic", 3, "災いのニュースには、いろいろあります。", "わざわいのニュースには、いろいろあります。", "와자와이노 뉴-스니와, 이로이로 아리마스.", "재앙의 뉴스에는 여러 가지가 있습니다.", SRC_BINDER),
@@ -338,8 +389,6 @@ export const ITEMS: Item[] = [
   sentence("mission-speech-basic", 35, "命より、大切なものはありません。", "いのちより、たいせつなものはありません。", "이노치요리, 타이세츠나 모노와 아리마셍.", "목숨보다 소중한 것은 없습니다.", SRC_BINDER),
   sentence("mission-speech-basic", 36, "10分くらいしか、かかりません。過越祭を一緒に守ってみませんか？", "じゅっぷんくらいしか、かかりません。すぎこしさいをいっしょにまもってみませんか？", "쥿풍 쿠라이시카, 카카리마셍. 스기코시사이오 잇쇼니 마못테 미마셍카?", "10분 정도밖에 걸리지 않습니다. 유월절 함께 지켜 보시겠어요?", SRC_BINDER),
   // 바인더 그림에 한글 발음으로만 적힌 줄 (2026-12-05 관리자: 일본어로 옮겨 카드에 더함. 대본과 뜻이 같은 줄은 대본 문장만 씀)
-  sentence("mission-speech-basic", 37, "現在は、ハマスとイスラエルとか、ロシアとウクライナの戦争があります。", "げんざいは、ハマスとイスラエルとか、ロシアとウクライナのせんそうがあります。", "겐자이와, 하마스토 이스라에루토카, 로시아토 우쿠라이나노 센소-가 아리마스.", "지금은 하마스와 이스라엘이라든가, 러시아와 우크라이나의 전쟁이 있습니다.", `${SRC_BINDER_PAGE} · 「戦争」을 더함`),
-  sentence("mission-speech-basic", 38, "日本では地震が多いですよね？", "にほんではじしんがおおいですよね？", "니혼데와 지신가 오-이데스요네?", "일본에서는 지진이 많지요?", SRC_BINDER_PAGE),
   sentence("mission-speech-basic", 39, "コロナのような病気を意味します。", "コロナのようなびょうきをいみします。", "코로나노 요-나 뵤-키오 이미시마스.", "(전염병은) 코로나 같은 병을 말합니다.", SRC_BINDER_PAGE),
   sentence("mission-speech-basic", 40, "それらはすべて、人間にとって避けられない災いです。", "それらはすべて、にんげんにとってさけられないわざわいです。", "소레라와 스베테, 닌겐니 톳테 사케라레나이 와자와이데스.", "그것들은 모두 사람이 피할 수 없는 재앙입니다.", SRC_BINDER_PAGE),
   sentence("mission-speech-basic", 41, "ノアは神様を信じる者です。", "ノアはかみさまをしんじるものです。", "노아와 카미사마오 신지루 모노데스.", "노아는 하나님을 믿는 사람입니다.", SRC_BINDER_PAGE),
@@ -477,11 +526,19 @@ export const ITEMS: Item[] = [
 
 /**
  * 5분 스피치 1편 기본(바인더) 순서: 대본 36문장 사이에 그림 속 한글 발음 줄(s37~s49)을 그 그림의 자리에 끼운다.
+ * s38(일본에서는 지진이 많지요?)은 무례하게 들릴 수 있어 뺐다 (2026-12-05 관리자). s37(하마스·이스라엘, 러시아·우크라이나 전쟁)도 뺐다 (2026-12-06 관리자).
+ * 1쪽은 「핵전쟁, 테러, 지진」(s4)으로 끝나 2쪽 「코로나 같은 전염병…」(s5)으로 이어지고, 「성경에서 그 해답을 찾아봅시다」(s7)는 2쪽 마지막 (2026-12-06 관리자).
  */
-const SPEECH_BASIC_ORDER = ["s1","s2","s3","s4","s37","s38","s5","s39","s40","s6","s7","s8","s41","s42","s9","s10","s11","s12","s13","s14","s15","s16","s43","s17","s18","s44","s19","s20","s21","s45","s22","s46","s23","s47","s24","s25","s26","s48","s27","s28","s29","s30","s49","s31","s32","s33","s34","s35","s36"];
+const SPEECH_BASIC_ORDER = ["s1","s2","s3","s4","s5","s39","s40","s6","s7","s8","s41","s42","s9","s10","s11","s12","s13","s14","s15","s16","s43","s17","s18","s44","s19","s20","s21","s45","s22","s46","s23","s47","s24","s25","s26","s48","s27","s28","s29","s30","s49","s31","s32","s33","s34","s35","s36"];
+/** 바인더 낱말 순서: 쪽 순서대로 (표지 → 1쪽 … → 마무리 인사). 낱말이 5개보다 많아서 문장은 낱말 다음 번호부터 매긴다. */
+const SPEECH_BASIC_WORD_ORDER = ["w1","w6","w7","w8","w9","w10","w11","w12","w13","w14","w15","w16","w17","w18","w19","w20","w21","w22","w23","w24","w2","w5","w25","w26","w27","w28","w29","w30","w3","w4","w31","w32","w33","w34","w35","w36","w37","w38","w39","w40","w54","w41","w42","w43","w44","w45","w46","w47","w48","w49","w50","w51","w52","w53"];
+SPEECH_BASIC_WORD_ORDER.forEach((w, k) => {
+  const it = ITEMS.find((x) => x.id === `mission-speech-basic-${w}`);
+  if (it) it.sort_order = 1 + k;
+});
 SPEECH_BASIC_ORDER.forEach((s, k) => {
   const it = ITEMS.find((x) => x.id === `mission-speech-basic-${s}`);
-  if (it) it.sort_order = 6 + k;
+  if (it) it.sort_order = 1 + SPEECH_BASIC_WORD_ORDER.length + k;
 });
 /** 유월절 함께 지키기와 침례 권면 순서 (2026-12-05): 유월절을 지키자 → 침례가 필요하다 → 왜·어떻게 → 권하기 → 망설일 때 */
 const BAPTISM_ORDER = ["s6", "s7", "s8", "s1", "s2", "s9", "s10", "s3", "s4", "s5", "s11", "s12", "s13", "s14"];
