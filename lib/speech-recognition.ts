@@ -143,8 +143,13 @@ export function listenOnce(lang: ListenLang = "ja-JP"): { result: Promise<Listen
  * 말하다가 잠깐 쉬어도 끊기지 않게, 브라우저가 스스로 멈추면 다시 켠다.
  * cancel()은 들은 것을 버린다. 들은 조각들을 이어 붙여 한 문장으로 돌려준다.
  * 반드시 버튼을 누른 순간(사용자 동작) 안에서 불러야 마이크가 켜진다.
+ * maxMs: 이 시간이 지나면 저절로 끝낸다 (기본 60초). null이면 시간 제한 없이 stop()까지 듣는다
+ *   (PT 말하기, 2026-12-06 관리자: "시간 제한 없이 누르고 말하고 한 번 더 눌러 끄게").
  */
-export function listenUntilStopped(lang: ListenLang = "ja-JP"): {
+export function listenUntilStopped(
+  lang: ListenLang = "ja-JP",
+  options: { maxMs?: number | null } = {},
+): {
   result: Promise<ListenResult>;
   stop: () => void;
   cancel: () => void;
@@ -154,8 +159,9 @@ export function listenUntilStopped(lang: ListenLang = "ja-JP"): {
     return { result: Promise.resolve({ ok: false, reason: "not-supported" }), stop: () => {}, cancel: () => {} };
   }
 
-  const MAX_MS = 60_000;
-  const MAX_RESTARTS = 30;
+  const maxMs = options.maxMs === undefined ? 60_000 : options.maxMs;
+  // 시간 제한이 없으면 다시 켜는 횟수도 막지 않는다 (화면을 떠나면 화면이 stop을 부른다).
+  const MAX_RESTARTS = maxMs === null ? Infinity : 30;
   /** 인식기마다 확정된 조각(후보 목록)을 순서대로 모은다 */
   const sessions: string[][][] = [];
   let current: RecognitionLike | null = null;
@@ -228,14 +234,17 @@ export function listenUntilStopped(lang: ListenLang = "ja-JP"): {
     recognition.start();
   }
 
-  const timer = setTimeout(() => {
-    userStopped = true;
-    try {
-      current?.stop();
-    } catch {
-      finish(collected());
-    }
-  }, MAX_MS);
+  const timer =
+    maxMs === null
+      ? undefined
+      : setTimeout(() => {
+          userStopped = true;
+          try {
+            current?.stop();
+          } catch {
+            finish(collected());
+          }
+        }, maxMs);
 
   try {
     startOne();

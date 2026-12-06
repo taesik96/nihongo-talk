@@ -11,7 +11,7 @@ import ListenControl from "@/components/ListenControl";
 import type { ItemView } from "@/lib/ruby";
 import { SPEAK_FAILS_BEFORE_SKIP, SPEAK_PASS_RATIO } from "@/lib/settings";
 import { speakJa, stopSpeaking, useJapaneseVoice } from "@/lib/speech";
-import { canRecognize, listenOnce, type ListenFailure } from "@/lib/speech-recognition";
+import { canRecognize, listenUntilStopped, type ListenFailure } from "@/lib/speech-recognition";
 import { BOTTOM_BAR, FOCUS_RING, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
 
 type Judgement = {
@@ -29,7 +29,7 @@ const FAILURE_MESSAGE: Record<ListenFailure, string> = {
     "이 브라우저에서는 말하기(음성 인식)를 쓸 수 없어요. 크롬이나 사파리로 열어 주세요. 아래 칸에 글자로 적어도 돼요.",
   "not-allowed":
     "마이크 사용이 막혀 있어요. 브라우저 설정에서 이 사이트의 마이크를 허용해 주세요. 아래 칸에 글자로 적어도 돼요.",
-  "no-speech": "소리가 들리지 않았어요. [말하기]를 누른 뒤 문장을 소리 내어 말해 주세요.",
+  "no-speech": "소리가 들리지 않았어요. 마이크 버튼을 누르고 문장을 소리 내어 말한 뒤, 한 번 더 눌러 주세요.",
   "no-mic": "마이크를 찾지 못했어요. 마이크가 연결되어 있는지 확인해 주세요.",
   network: "인터넷 연결이 불안정해서 알아듣지 못했어요. 잠시 뒤 다시 해 주세요.",
   aborted: "말하기를 멈췄어요.",
@@ -88,7 +88,10 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
   /** 통과한 문장 id (같은 문장을 다시 말해 통과해도 한 번만 센다) */
   const [passedIds, setPassedIds] = useState<string[]>([]);
   const [finished, setFinished] = useState(false);
-  const stopListeningRef = useRef<(() => void) | null>(null);
+  /** 지금 듣고 있는 것 (stop: 들은 것으로 판정, cancel: 버림) */
+  const listeningRef = useRef<{ stop: () => void; cancel: () => void } | null>(null);
+  /** 듣기를 시작할 때마다 하나씩 늘린다. [다시]로 버린 앞 듣기의 결과는 무시한다 */
+  const listenIdRef = useRef(0);
   const feedbackRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLElement>(null);
 
@@ -112,6 +115,15 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
   const canRetryAfterPass = phase === "passed" && !typedOnly;
   const canSkip = (fails >= SPEAK_FAILS_BEFORE_SKIP || passedThis) && phase !== "passed";
   const hasSecondButton = canRetryAfterPass || canSkip;
+  /** 마이크 띠를 보여 줄 때 (통과한 뒤와 음성 인식이 없는 브라우저는 버튼 두 개) */
+  const micMode = !typedOnly && phase !== "passed";
+  const skipLabel = passedThis
+    ? isLast
+      ? (binder?.lastLabel ?? "말하기 끝내기")
+      : twoRounds && round === 0
+        ? "발음 없이 읽기"
+        : "다음 문장"
+    : "넘어가기";
   const busy = phase === "listening" || phase === "checking";
   /** 바인더 연습: ② 한글 발음 없이 읽기를 건너뛰는 버튼 (①을 통과한 뒤, 또는 ②를 아직 통과하지 않았을 때) */
   const canSkipSecond =
@@ -124,7 +136,7 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
   // 화면을 떠나면 듣기와 읽어 주기를 멈춘다.
   useEffect(
     () => () => {
-      stopListeningRef.current?.();
+      listeningRef.current?.cancel();
       stopSpeaking();
     },
     [],
@@ -191,15 +203,21 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
     }
   }
 
+  /**
+   * 마이크 버튼을 누르면 듣기 시작, 한 번 더 누르면 끝 (2026-12-06 관리자: 대화 화면처럼 시간 제한 없이).
+   * 말하다 잠깐 쉬어도 끊기지 않는다.
+   */
   async function startListening() {
     stopSpeaking(); // 읽어 주던 소리가 마이크에 들어가지 않게
     setNotice(null);
     setJudgement(null);
     setPhase("listening");
-    const session = listenOnce();
-    stopListeningRef.current = session.stop;
+    const myId = ++listenIdRef.current;
+    const session = listenUntilStopped("ja-JP", { maxMs: null });
+    listeningRef.current = session;
     const outcome = await session.result;
-    stopListeningRef.current = null;
+    if (myId !== listenIdRef.current) return; // [다시]를 눌러 새로 듣는 중
+    listeningRef.current = null;
 
     if (outcome.ok) {
       await check(outcome.candidates);
@@ -209,6 +227,19 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
     setPhase("ready");
     if (outcome.reason === "not-supported" || outcome.reason === "not-allowed") setTypedFallback(true);
     if (outcome.reason !== "aborted") setNotice(FAILURE_MESSAGE[outcome.reason]);
+  }
+
+  /** [취소]: 들은 것을 버리고 처음 상태로 */
+  function cancelListening() {
+    listeningRef.current?.cancel();
+  }
+
+  /** [다시]: 들은 것을 버리고 바로 처음부터 다시 듣는다 (버튼을 누른 순간 안에서 마이크를 켜야 해서 바로 부른다) */
+  function restartListening() {
+    const old = listeningRef.current;
+    listenIdRef.current++; // 앞 듣기의 결과는 무시
+    old?.cancel();
+    void startListening();
   }
 
   function submitTyped(event: FormEvent<HTMLFormElement>) {
@@ -329,7 +360,7 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
             className="mt-4 flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-base font-semibold text-red-800"
           >
             <span aria-hidden="true" className="size-3 shrink-0 animate-pulse rounded-full bg-red-600" />
-            듣고 있어요. 문장을 소리 내어 말해 주세요.
+            듣고 있어요. 다 말하면 아래 버튼을 한 번 더 눌러 주세요.
           </p>
         )}
 
@@ -418,64 +449,161 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
       )}
 
       <div className={BOTTOM_BAR}>
-        {canRetryAfterPass && (
-          <button type="button" onClick={startListening} className={SECONDARY_BUTTON}>
-            다시 말하기
-          </button>
+        {micMode ? (
+          <MicBar
+            phase={phase}
+            disabled={recognitionSupported === null}
+            onListen={startListening}
+            onStop={() => listeningRef.current?.stop()}
+            onCancel={cancelListening}
+            onRestart={restartListening}
+            skipButton={
+              canSkip ? (
+                <button
+                  type="button"
+                  onClick={() => goNext()}
+                  disabled={busy}
+                  className={`flex min-h-12 items-center rounded-full border border-brand-200 bg-white px-4 text-center text-base leading-tight font-bold text-slate-700 active:bg-brand-50 disabled:opacity-50 ${FOCUS_RING}`}
+                >
+                  {skipLabel}
+                </button>
+              ) : null
+            }
+          />
+        ) : (
+          <>
+            {canRetryAfterPass && (
+              <button type="button" onClick={startListening} className={SECONDARY_BUTTON}>
+                다시 말하기
+              </button>
+            )}
+            {canSkip && (
+              <button type="button" onClick={() => goNext()} disabled={busy} className={SECONDARY_BUTTON}>
+                {skipLabel}
+              </button>
+            )}
+            <PrimaryAction
+              className={hasSecondButton ? "" : "col-span-2"}
+              phase={phase}
+              isLast={isLast}
+              lastLabel={binder?.lastLabel}
+              nextLabel={twoRounds && round === 0 ? "발음 없이 읽기" : undefined}
+              typedEmpty={typed.trim() === ""}
+              onNext={() => goNext()}
+            />
+          </>
         )}
-        {canSkip && (
-          <button type="button" onClick={() => goNext()} disabled={busy} className={SECONDARY_BUTTON}>
-            {passedThis ? (isLast ? (binder?.lastLabel ?? "말하기 끝내기") : twoRounds && round === 0 ? "발음 없이 읽기" : "다음 문장") : "넘어가기"}
-          </button>
-        )}
-        <PrimaryAction
-          className={hasSecondButton ? "" : "col-span-2"}
-          showIcon={!hasSecondButton}
-          phase={phase}
-          isLast={isLast}
-          lastLabel={binder?.lastLabel}
-          nextLabel={twoRounds && round === 0 ? "발음 없이 읽기" : undefined}
-          typedOnly={typedOnly}
-          recognitionKnown={recognitionSupported !== null}
-          typedEmpty={typed.trim() === ""}
-          onListen={startListening}
-          onStop={() => stopListeningRef.current?.()}
-          onNext={() => goNext()}
-        />
       </div>
     </div>
   );
 }
 
-/** 지금 상황에 맞는 주요 버튼 하나 */
+const MicIcon = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-9" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+  </svg>
+);
+const StopIcon = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-8" fill="none" stroke="currentColor" strokeWidth="2">
+    <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
+  </svg>
+);
+const SMALL_PILL = `flex min-h-12 items-center gap-1 rounded-full border border-brand-200 bg-white px-4 text-base font-bold text-slate-700 active:bg-brand-50 ${FOCUS_RING}`;
+
+/**
+ * 대화 화면과 같은 마이크 띠 (2026-12-06 관리자): 가운데 큰 마이크를 누르면 듣기 시작, 한 번 더 누르면 끝.
+ * 시간 제한이 없고 잠깐 쉬어도 끊기지 않는다.
+ * 듣는 동안 왼쪽 [취소](버림), 오른쪽 [다시](버리고 처음부터). 듣지 않을 때 오른쪽은 [넘어가기]/[다음 문장].
+ */
+function MicBar({
+  phase,
+  disabled,
+  onListen,
+  onStop,
+  onCancel,
+  onRestart,
+  skipButton,
+}: {
+  phase: Phase;
+  /** 음성 인식을 쓸 수 있는지 아직 모를 때 */
+  disabled: boolean;
+  onListen: () => void;
+  onStop: () => void;
+  onCancel: () => void;
+  onRestart: () => void;
+  skipButton: ReactNode;
+}) {
+  const listening = phase === "listening";
+  const checking = phase === "checking";
+  let status: string;
+  if (listening) status = "다 말하면 가운데 버튼을 한 번 더 눌러 주세요. 쉬어도 계속 들어요.";
+  else if (checking) status = "판정하는 중…";
+  else if (phase === "failed") status = "버튼을 누르고 다시 말해 보세요";
+  else status = "버튼을 누르고 문장을 말하세요";
+
+  return (
+    <div className="col-span-2">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <div className="flex justify-start">
+          {listening && (
+            <button type="button" onClick={onCancel} className={SMALL_PILL}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+              취소
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          aria-label={listening ? "다 말했어요" : "말하기"}
+          disabled={disabled || checking}
+          onClick={listening ? onStop : onListen}
+          className={`flex size-16 items-center justify-center rounded-full text-white shadow-lg disabled:bg-slate-400 ${FOCUS_RING} ${
+            listening ? "animate-pulse bg-red-600" : "bg-brand-700 active:bg-brand-800"
+          }`}
+        >
+          {listening ? <StopIcon /> : <MicIcon />}
+        </button>
+        <div className="flex justify-end">
+          {listening ? (
+            <button type="button" onClick={onRestart} className={SMALL_PILL}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v5h5" />
+              </svg>
+              다시
+            </button>
+          ) : (
+            !checking && skipButton
+          )}
+        </div>
+      </div>
+      <p role="status" className="mt-1 text-center text-sm font-semibold text-slate-700">
+        {status}
+      </p>
+    </div>
+  );
+}
+
+/** 통과했을 때의 [다음 문장], 음성 인식이 없는 브라우저의 [확인] */
 function PrimaryAction({
   className,
-  showIcon,
   phase,
   isLast,
   lastLabel,
   nextLabel,
-  typedOnly,
-  recognitionKnown,
   typedEmpty,
-  onListen,
-  onStop,
   onNext,
 }: {
   className: string;
-  /** 버튼이 화면 폭 전체일 때만 마이크 그림을 넣는다 (반쪽 폭이면 글자가 두 줄로 꺾여서) */
-  showIcon: boolean;
   phase: Phase;
   isLast: boolean;
   /** 마지막 문장의 [끝내기] 글 */
   lastLabel?: string;
   /** 통과한 뒤 [다음 문장] 대신 쓸 글 (바인더 연습 1회째: 발음 없이 읽기) */
   nextLabel?: string;
-  typedOnly: boolean;
-  recognitionKnown: boolean;
   typedEmpty: boolean;
-  onListen: () => void;
-  onStop: () => void;
   onNext: () => void;
 }) {
   const style = `${className} ${PRIMARY_BUTTON}`;
@@ -487,13 +615,6 @@ function PrimaryAction({
       </button>
     );
   }
-  if (phase === "listening") {
-    return (
-      <button type="button" onClick={onStop} className={style}>
-        그만 듣기
-      </button>
-    );
-  }
   if (phase === "checking") {
     return (
       <button type="button" disabled className={style}>
@@ -501,22 +622,9 @@ function PrimaryAction({
       </button>
     );
   }
-  if (typedOnly) {
-    return (
-      <button type="submit" form="typed-answer" disabled={typedEmpty} className={style}>
-        확인
-      </button>
-    );
-  }
   return (
-    <button type="button" onClick={onListen} disabled={!recognitionKnown} className={`gap-2 ${style}`}>
-      {showIcon && (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2">
-          <rect x="9" y="3" width="6" height="11" rx="3" />
-          <path d="M5 11a7 7 0 0 0 14 0M12 18v3" strokeLinecap="round" />
-        </svg>
-      )}
-      {phase === "failed" ? "다시 말하기" : "말하기"}
+    <button type="submit" form="typed-answer" disabled={typedEmpty} className={style}>
+      확인
     </button>
   );
 }
