@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { ACCESS_COOKIE, isAccessTokenValid, isLockEnabled, isLoginRequired } from "@/lib/access";
 import { safeNextPath } from "@/lib/login-id";
 import { refreshSession } from "@/lib/supabase/proxy-session";
+import { WELCOME_COOKIE, WELCOME_PATH } from "@/lib/welcome-key";
 
 /** 접속 코드 잠금에서 열어 두는 곳: 접속 코드 입력 화면과 그 확인 API */
 const OPEN_FOR_CODE = new Set(["/unlock", "/api/unlock"]);
@@ -17,14 +18,22 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   if (isLoginRequired()) {
-    const { response, signedIn } = await refreshSession(request);
+    const { response, signedIn, welcomeDone } = await refreshSession(request);
     if (OPEN_FOR_LOGIN.has(pathname)) {
       // 이미 로그인했으면 로그인·가입 화면 대신 가려던 곳(없으면 홈)으로
       if (!signedIn) return response;
       const target = new URL(safeNextPath(request.nextUrl.searchParams.get("next")), request.url);
       return withCookies(NextResponse.redirect(target), response);
     }
-    if (signedIn) return response;
+    if (signedIn) {
+      // 처음 로그인한 회원은 처음 안내(글자 크기·소리·마이크·앱 소개)부터 (2026-12-11 관리자). 화면 주소만, 그림·API는 그대로.
+      if (!welcomeDone && !request.cookies.has(WELCOME_COOKIE) && pathname !== WELCOME_PATH && request.method === "GET" && isPagePath(pathname)) {
+        const welcomeUrl = new URL(WELCOME_PATH, request.url);
+        if (pathname !== "/") welcomeUrl.searchParams.set("next", pathname + search);
+        return withCookies(NextResponse.redirect(welcomeUrl), response);
+      }
+      return response;
+    }
     if (pathname.startsWith("/api/")) {
       return withCookies(NextResponse.json({ error: "로그인이 필요해요." }, { status: 401 }), response);
     }
@@ -46,6 +55,11 @@ export async function proxy(request: NextRequest) {
   const unlockUrl = new URL("/unlock", request.url);
   unlockUrl.searchParams.set("next", pathname + search);
   return NextResponse.redirect(unlockUrl);
+}
+
+/** 화면 주소인가 (API, 점이 든 파일 주소는 아니다) */
+function isPagePath(pathname: string): boolean {
+  return !pathname.startsWith("/api/") && !/\.[a-z0-9]+$/i.test(pathname);
 }
 
 /** 토큰을 새로 고치며 바뀐 로그인 쿠키(지워진 것 포함)를 다른 응답에도 옮긴다 */

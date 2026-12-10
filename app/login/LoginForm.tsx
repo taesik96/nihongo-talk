@@ -40,8 +40,14 @@ export default function LoginForm() {
 
   return (
     <>
-      <p className="mt-2 text-base text-slate-600">가입할 때 정한 아이디와 비밀번호를 넣어 주세요.</p>
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-4" noValidate>
+      <div className="mt-5 rounded-2xl bg-brand-50 px-4 py-4">
+        <p className="text-base font-semibold text-slate-800">처음이세요? 관리자에게 받은 가입 코드로 가입해요.</p>
+        <Link href={next === "/" ? "/signup" : `/signup?next=${encodeURIComponent(next)}`} className={`mt-3 ${SECONDARY_BUTTON}`}>
+          가입하기
+        </Link>
+      </div>
+      <p className="mt-6 text-base text-slate-600">이미 가입했으면 아이디와 비밀번호를 넣어 주세요.</p>
+      <form onSubmit={submit} className="mt-3 flex flex-col gap-4" noValidate>
         <Field label="아이디">
           {({ id, describedBy }) => (
             <LoginIdInput id={id} describedBy={describedBy} value={loginId} onChange={setLoginId} autoComplete="username" />
@@ -58,12 +64,6 @@ export default function LoginForm() {
           {busy ? "확인하는 중…" : "로그인"}
         </button>
       </form>
-      <div className="mt-10 border-t border-brand-100 pt-6">
-        <p className="text-base text-slate-700">처음이세요? 관리자에게 받은 가입 코드로 가입해요.</p>
-        <Link href={next === "/" ? "/signup" : `/signup?next=${encodeURIComponent(next)}`} className={`mt-3 ${SECONDARY_BUTTON}`}>
-          가입하기
-        </Link>
-      </div>
     </>
   );
 }

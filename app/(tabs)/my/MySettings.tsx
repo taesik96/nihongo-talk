@@ -1,14 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
-import { FONT_SIZES, FONT_SIZE_KEY, FONT_SIZE_LABEL, applyFontSize, type FontSize } from "@/lib/font-size";
-import { useBooleanPref, useChoicePref } from "@/lib/prefs";
-import { SPEECH_RATE_KEY, SPEECH_RATES, speakJa, useJapaneseVoice, type SpeechRate } from "@/lib/speech";
+import FontSizePicker from "@/components/settings/FontSizePicker";
+import SpeechRatePicker from "@/components/settings/SpeechRatePicker";
+import { useBooleanPref } from "@/lib/prefs";
+import { speakJa, useJapaneseVoice } from "@/lib/speech";
 import { CARD, FOCUS_RING, SECONDARY_BUTTON } from "@/lib/ui";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { useWords } from "@/lib/wordbook";
-
-const SPEED_LABEL: Record<SpeechRate, string> = { "0.75": "느리게", "0.9": "보통", "1.1": "빠르게" };
 
 /** 켜고 끄는 줄 하나 (스위치 모양, 높이 48px 이상) */
 function SwitchRow({
@@ -51,39 +49,14 @@ function SwitchRow({
 export default function MySettings() {
   const [showPron, setShowPron] = useBooleanPref("nt_talk_pron", true);
   const [autoListen, setAutoListen] = useBooleanPref("nt_talk_autoplay", true);
-  const [rate, setRate] = useChoicePref<SpeechRate>(SPEECH_RATE_KEY, SPEECH_RATES, "0.9");
-  const [fontSize, setFontSize] = useChoicePref<FontSize>(FONT_SIZE_KEY, FONT_SIZES, "md");
   const voice = useJapaneseVoice();
   const words = useWords();
-
-  // 고르면 새로고침 없이 바로 화면 전체 글씨가 바뀐다.
-  useEffect(() => applyFontSize(fontSize), [fontSize]);
 
   return (
     <div className="mt-6 flex flex-col gap-5">
       <section className={`${CARD} px-5 py-4`}>
         <h2 className="text-lg font-semibold">글자 크기</h2>
-        <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="글자 크기">
-          {FONT_SIZES.map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={fontSize === value}
-              onClick={() => setFontSize(value)}
-              className={`flex min-h-16 flex-col items-center justify-center rounded-2xl border px-1 font-semibold ${FOCUS_RING} ${
-                fontSize === value
-                  ? "border-brand-700 bg-brand-700 text-white"
-                  : "border-brand-200 bg-white text-brand-900 active:bg-brand-50"
-              }`}
-            >
-              {/* 고르기 전에도 크기 차이가 보이게 글자 "가"를 그 크기로 그린다 (지금 크기 기준이 아닌 px). */}
-              <span aria-hidden="true" style={{ fontSize: `${FONT_SIZE_LABEL[value].px}px` }} className="leading-tight">
-                가
-              </span>
-              <span className="text-sm font-normal whitespace-nowrap">{FONT_SIZE_LABEL[value].name}</span>
-            </button>
-          ))}
-        </div>
+        <FontSizePicker />
         <p className="mt-3 text-base text-slate-600">앱 전체 글씨가 바로 바뀌어요. 이 휴대폰에만 기억해요.</p>
       </section>
 
@@ -104,24 +77,7 @@ export default function MySettings() {
 
       <section className={`${CARD} px-5 py-4`}>
         <h2 className="text-lg font-semibold">듣기 속도</h2>
-        <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="듣기 속도">
-          {SPEECH_RATES.map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={rate === value}
-              onClick={() => setRate(value)}
-              className={`flex min-h-12 flex-col items-center justify-center rounded-2xl border px-2 text-base font-semibold ${FOCUS_RING} ${
-                rate === value
-                  ? "border-brand-700 bg-brand-700 text-white"
-                  : "border-brand-200 bg-white text-brand-900 active:bg-brand-50"
-              }`}
-            >
-              {SPEED_LABEL[value]}
-              <span className="text-sm font-normal">{value}배</span>
-            </button>
-          ))}
-        </div>
+        <SpeechRatePicker />
         <button
           type="button"
           disabled={voice !== "ok"}

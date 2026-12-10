@@ -272,6 +272,26 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
     setTyped("");
   }
 
+  /**
+   * 바인더 연습: 문장과 ①·② 단계를 마음대로 오간다 (2026-12-11 관리자: "순서 왔다갔다 하면서 옮겨갈 수 있게").
+   * 통과하지 않아도 옮길 수 있다. 듣는 중이면 들은 것을 버린다.
+   */
+  function goTo(nextIndex: number, nextRound: 0 | 1 = 0) {
+    if (phase === "checking") return;
+    if (nextIndex < 0 || nextIndex >= items.length) return;
+    listenIdRef.current++; // 듣던 결과는 무시
+    listeningRef.current?.cancel();
+    listeningRef.current = null;
+    stopSpeaking();
+    setIndex(nextIndex);
+    setRound(nextRound);
+    setPhase("ready");
+    setFails(0);
+    setJudgement(null);
+    setNotice(null);
+    setTyped("");
+  }
+
   if (finished) {
     return (
       <div className="mt-4">
@@ -313,18 +333,22 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
         aria-label={`문장 ${index + 1} / ${items.length}`}
         className="scroll-mt-3 rounded-3xl bg-white px-5 py-4 shadow-card"
       >
-        <div className="flex items-center justify-between gap-3">
-          <span
-            className={`rounded-full px-3 py-1 text-base font-semibold ${
-              twoRounds && round === 1 ? "bg-gold-100 text-gold-800" : "bg-brand-100 text-brand-900"
-            }`}
-          >
-            {twoRounds ? (round === 0 ? "① 따라 읽기" : "② 한글 발음 없이") : "말하기"}
-          </span>
-          <span className="text-base text-slate-600">
-            {index + 1} / {items.length}
-          </span>
-        </div>
+        {twoRounds ? (
+          <BinderStepNav
+            index={index}
+            total={items.length}
+            round={round}
+            disabled={phase === "checking"}
+            onGo={goTo}
+          />
+        ) : (
+          <div className="flex items-center justify-between gap-3">
+            <span className="rounded-full bg-brand-100 px-3 py-1 text-base font-semibold text-brand-900">말하기</span>
+            <span className="text-base text-slate-600">
+              {index + 1} / {items.length}
+            </span>
+          </div>
+        )}
 
         {figure && (
           <div className="mt-3">
@@ -493,6 +517,65 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
             />
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 바인더 연습 카드 맨 위: [‹ 이전] 문장 번호 [다음 ›], 그 아래 ①·② 단계 고르기.
+ * 통과하지 않아도 마음대로 옮길 수 있다 (2026-12-11 관리자).
+ */
+function BinderStepNav({
+  index,
+  total,
+  round,
+  disabled,
+  onGo,
+}: {
+  index: number;
+  total: number;
+  round: 0 | 1;
+  disabled: boolean;
+  onGo: (index: number, round?: 0 | 1) => void;
+}) {
+  const arrow = `flex min-h-12 min-w-12 shrink-0 items-center justify-center gap-1 rounded-full border border-brand-200 bg-white px-3 text-base font-bold whitespace-nowrap text-brand-800 active:bg-brand-50 disabled:border-slate-200 disabled:text-slate-400 ${FOCUS_RING}`;
+  const step = (on: boolean) =>
+    `min-h-12 flex-1 rounded-full px-2 text-base font-semibold whitespace-nowrap ${FOCUS_RING} ${
+      on ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-900 active:bg-brand-100"
+    }`;
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => onGo(index - 1)}
+          disabled={disabled || index === 0}
+          aria-label="이전 문장"
+          className={arrow}
+        >
+          <span aria-hidden="true">‹</span> 이전
+        </button>
+        <span className="text-lg font-bold whitespace-nowrap text-slate-700">
+          {index + 1} / {total}
+        </span>
+        <button
+          type="button"
+          onClick={() => onGo(index + 1)}
+          disabled={disabled || index === total - 1}
+          aria-label="다음 문장"
+          className={arrow}
+        >
+          다음 <span aria-hidden="true">›</span>
+        </button>
+      </div>
+      <div role="group" aria-label="읽는 방법" className="mt-2 flex gap-2">
+        <button type="button" aria-pressed={round === 0} disabled={disabled} onClick={() => onGo(index, 0)} className={step(round === 0)}>
+          ① 따라 읽기
+        </button>
+        <button type="button" aria-pressed={round === 1} disabled={disabled} onClick={() => onGo(index, 1)} className={step(round === 1)}>
+          ② 발음 없이
+        </button>
       </div>
     </div>
   );

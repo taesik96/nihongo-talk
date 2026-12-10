@@ -146,7 +146,12 @@ export default function BinderPages({
     const page = pages[view.page];
     return (
       <div className="mt-4">
-        <PageNav pageIndex={view.page} pages={pages} onList={() => setView({ kind: "list" })} />
+        <PageNav
+          pageIndex={view.page}
+          pages={pages}
+          onList={() => setView({ kind: "list" })}
+          onPage={(to) => setView({ kind: "overview", page: to })}
+        />
         <section className={`${CARD} mt-3 px-4 py-4`}>
           <p className="text-xl font-bold">{page.name}</p>
           {page.full ? (
@@ -223,7 +228,15 @@ export default function BinderPages({
     const allDone = pages.every((p, i) => i === k || done.includes(p.key));
     return (
       <div className="mt-4">
-        <PageNav pageIndex={k} pages={pages} onList={() => setView({ kind: "list" })} />
+        <PageNav
+          pageIndex={k}
+          pages={pages}
+          onList={() => setView({ kind: "list" })}
+          onPage={(to) => {
+            setRun((n) => n + 1);
+            setView({ kind: "practice", page: to });
+          }}
+        />
         <SpeakPractice
           key={`${k}-${run}`}
           chapterId={chapterId}
@@ -252,7 +265,15 @@ export default function BinderPages({
     const page = pages[k];
     return (
       <div className="mt-4">
-        <PageNav pageIndex={k} pages={pages} onList={() => setView({ kind: "list" })} />
+        <PageNav
+          pageIndex={k}
+          pages={pages}
+          onList={() => setView({ kind: "list" })}
+          onPage={(to) => {
+            setRun((n) => n + 1);
+            setView({ kind: "quiz", page: to });
+          }}
+        />
         <p className="mt-2 text-xl font-bold">{page.name} 퀴즈</p>
         <BinderQuiz
           key={`${k}-${run}`}
@@ -357,16 +378,35 @@ function PageThumb({ page }: { page: BinderPage }) {
   );
 }
 
-/** 연습 화면 위: 지금 쪽과 쪽 목록으로 가기 */
-function PageNav({ pageIndex, pages, onList }: { pageIndex: number; pages: BinderPage[]; onList: () => void }) {
+/** 연습 화면 위: 쪽 목록으로 가기, 이전·다음 쪽으로 바로 옮기기 (2026-12-11 관리자: 순서를 마음대로 오가게) */
+function PageNav({
+  pageIndex,
+  pages,
+  onList,
+  onPage,
+}: {
+  pageIndex: number;
+  pages: BinderPage[];
+  onList: () => void;
+  onPage: (page: number) => void;
+}) {
+  const arrow = `flex min-h-12 min-w-12 items-center justify-center rounded-full px-2 text-base font-semibold whitespace-nowrap text-brand-800 active:bg-brand-50 disabled:text-slate-400 ${FOCUS_RING}`;
   return (
-    <div className="flex items-center justify-between gap-3">
-      <button type="button" onClick={onList} className={`min-h-12 text-base font-semibold text-brand-800 ${FOCUS_RING}`}>
-        ← 쪽 목록
+    <div className="flex items-center justify-between gap-2">
+      <button type="button" onClick={onList} className={`min-h-12 text-base font-semibold whitespace-nowrap text-brand-800 ${FOCUS_RING}`}>
+        ← 목록
       </button>
-      <span className="text-base font-semibold text-slate-600">
-        {pageIndex + 1} / {pages.length}
-      </span>
+      <div className="flex items-center gap-1">
+        <button type="button" onClick={() => onPage(pageIndex - 1)} disabled={pageIndex === 0} className={arrow}>
+          ‹ 앞 쪽
+        </button>
+        <span className="text-base font-semibold whitespace-nowrap text-slate-600">
+          {pageIndex + 1}/{pages.length}
+        </span>
+        <button type="button" onClick={() => onPage(pageIndex + 1)} disabled={pageIndex === pages.length - 1} className={arrow}>
+          뒤 쪽 ›
+        </button>
+      </div>
     </div>
   );
 }

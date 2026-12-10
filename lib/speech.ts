@@ -136,6 +136,8 @@ export function useJapaneseVoice(): VoiceState {
 const SPEECH_FIXES: [RegExp, string][] = [
   [/過越祭/g, "すぎこしさい"],
   [/過越/g, "すぎこし"],
+  // 避ける를 브라우저 음성이 「よける」로 읽었다 (2026-12-11 관리자, 바인더 표지 둘째 문장). 이 앱의 문장은 모두 さける.
+  [/避け/g, "さけ"],
 ];
 
 /** 소리로 읽을 글: 틀리게 읽는 낱말을 히라가나로 바꾼다 */

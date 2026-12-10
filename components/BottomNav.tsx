@@ -10,7 +10,7 @@ import { FOCUS_RING } from "@/lib/ui";
 // 2026-12-01 관리자: 어디서든 바로 이동할 수 있게 모든 화면에 둔다. 레슨·대화·전도 거리의 버튼 띠는 탭 바로 위에 붙는다 (--nav-h).
 // 로그인·가입·접속 코드·관리자·/lab 화면에서는 숨긴다.
 
-const HIDDEN = ["/login", "/signup", "/unlock", "/admin", "/lab"];
+const HIDDEN = ["/login", "/signup", "/unlock", "/admin", "/lab", "/welcome"];
 
 function Icon({ children }: { children: ReactNode }) {
   return (

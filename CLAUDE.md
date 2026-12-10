@@ -149,7 +149,7 @@
 - 비용 (2026-11-29 개발 서버 기록, 개발 모드에서만 [api/talk] tokens를 남긴다): 상대 답 1번에 입력 약 5,000 · 출력 약 300~1,200 토큰 ≈ $0.0005~0.001. 내 말 확인(check)까지 합쳐 한 번 주고받기에 약 1원대.
 - 한글 발음·자동 듣기 설정은 lib/prefs.ts(이 기기 localStorage, 막히면 이번 방문만). 대화 내용은 저장하지 않는다.
 - 브라우저 음성은 Google 日本語 → Natural/Online → 향상된 음성 → Kyoko 순으로 고른다 (lib/speech.ts PREFERRED_VOICES).
-- 소리로 읽을 때 틀리는 낱말은 lib/speech.ts의 SPEECH_FIXES(過越祭 → すぎこしさい)에 더한다.
+- 소리로 읽을 때 틀리는 낱말은 lib/speech.ts의 SPEECH_FIXES(過越祭 → すぎこしさい, 避け → さけ: 「避ける」를 よける로 읽었다 2026-12-11)에 더한다.
 - lib/settings.ts를 고친 뒤 개발 서버가 새 값을 못 읽은 적이 있다(2026-11-23). 이상하면 개발 서버를 껐다 켠다.
 
 ## 저장소 (Step 5) 메모
@@ -231,6 +231,7 @@
 - 배우기+말하기 한 화면 (관리자 결정, 이 챕터만): lib/binder.ts가 카드마다 확대할 쪽·부분(원본 1968×2784 좌표)을 정하고, learn·speak 주소 모두 speak/BinderPractice.tsx → SpeakPractice binder 모드. 문장마다 확대 그림(누르면 쪽 전체) → ① 한글 발음 보며 따라 읽기 → ② 한글 발음 없이 읽기 → 다음. 부연 설명은 넣지 않는다(관리자: 뉴스 인용·구절 전문은 그림 그대로). 마무리 인사(s33~s36)는 그림 없이 글자만.
 - 쪽별 연습 (2026-12-05 관리자: "54문장이 한꺼번에 있으니 힘들다. 페이지별로"): speak/BinderPages.tsx가 쪽 목록(표지·1쪽…·마무리 인사 8묶음) → 그 쪽 전체 그림 → 문장마다 ①② → "이 쪽 끝내기" → [다음 쪽]. 끝낸 쪽은 이 기기 localStorage nt_binder_pages_v1, 진도 learn_index는 아직 안 끝낸 첫 쪽의 첫 문장, 모든 쪽을 끝내면 learn_done·speak_done. 쪽 묶음은 BinderPractice가 카드 그림의 쪽으로 정한다. ②는 [② 건너뛰고 다음 문장으로]로 건너뛸 수 있다 (①을 통과한 뒤나 ②를 하는 중, 2026-12-05 관리자). 1쪽의 「日本では地震が多いですよね？」(s38)는 무례하게 들릴 수 있어 뺐다 (관리자, Supabase에서도 지움). 하마스·이스라엘 전쟁 문장(s37)도 뺐다 (2026-12-06). 1쪽은 「核戦争、テロ、地震」(s4)로 끝나 2쪽 「コロナのような伝染病…」(s5)로 이어지고, 「聖書でその答えを探してみましょう」(s7)는 2쪽 마지막 문장이다 (2026-12-06 관리자, Supabase 순서도 같음).
 - 쪽별 낱말·퀴즈 (2026-12-06 관리자): 쪽마다 주요 낱말 4~8개(w6~w54, Claude 초안, 관리자 확인 전, 말하기 판정 54개 모두 100%). 어느 쪽 낱말인지는 lib/binder.ts wordPages. 낱말이 많아져 sort_order는 낱말 1~54, 문장 55~ (SPEECH_BASIC_WORD_ORDER). 쪽 전체 화면에 "이 쪽 낱말"(누르면 듣기, ★단어장). 퀴즈는 speak/BinderQuiz.tsx: 5문제(낱말 듣고 뜻 고르기 2 → 낱말 보고 읽기 1 → 문장 듣고 뜻 고르기 1 → 문장 보고 읽기 1, 읽기는 30자 이하 문장만, 음성 인식이 없으면 듣기 문제로). 틀린 문제는 끝에 한 번 더(점수는 처음 것), 끝내면 +50(heaven binderQuiz), 쪽별 최고 점수는 이 기기 nt_binder_quiz_v1. 쪽 연습을 마치면 [이 쪽 퀴즈] → 퀴즈 결과에서 [다음 쪽], 쪽 목록 오른쪽에도 [퀴즈]. Supabase에도 낱말과 순서를 넣었다 (확인값 일치).
+- 마음대로 옮기기 (2026-12-11 관리자): 바인더 연습 카드 맨 위 [‹ 이전] 번호 [다음 ›]와 [① 따라 읽기][② 발음 없이]로 통과하지 않아도 문장·단계를 오간다 (SpeakPractice BinderStepNav, goTo). 연습·퀴즈·쪽 전체 화면 위에 [‹ 앞 쪽][뒤 쪽 ›] (BinderPages PageNav). [이 쪽 끝내기]는 그대로 마지막 문장에서.
 - 줌인 (관리자: "확대하는 느낌으로 줌인 하듯이"): components/BinderFigure.tsx zoomIn. 문장마다 쪽 전체를 0.6초 보여 준 뒤 1.2초 동안 그 부분으로 확대하고, 확대가 끝나면 읽을 문장이 나타난다(SpeakPractice zoomedId). 움직이는 동안만 px, 끝나면 %로 돌아간다. 쪽 전체 카드는 확대하지 않고, 움직임 줄이기 설정이면 바로 끝 모습. 가로로 긴 띠는 "전체 보기" 표를 그림 아래에 둔다.
 - 발표: SPEECH_TOPICS 맨 앞이 "1편 기본 (바인더)"라 전도 거리 발표 기본 주제도 이것. 녹음 발표는 시간 제한을 보이지 않고 [발표 끝]까지 녹음(안전 한도 20분, 24kbps 약 3.6MB, 4MB 넘으면 화면이 안내). 성경 구절 판정을 위해 lib/reading.ts READING_FIXES에 主の過越·出エジプト·祝祭の都·一節·八節·十節을 더했다 (281문장 모두 100%).
 
@@ -240,3 +241,11 @@
 - 대본: docs/scripts/mission-followup.md·mission-meetup.md (각 3개), mission-baptism.md (4개). 시험: 336문장 판정 100% (今お時間·明日車で 읽기 고침), 세 상황극 첫 답 정상.
 - 튜터 입력 chapter_items 한 줄 한도를 200 → 300자로 (lib/tutor-schema.ts, 긴 스피치 문장 "일본어 [읽기] (뜻)"이 넘었다).
 - Supabase에는 바뀐 세 챕터의 카드·상황극, 선교 챕터 순서, 침례 권면 제목만 넣었다 (다른 챕터는 관리자 수정을 지키려고 건드리지 않음, 확인값 일치).
+
+## 처음 안내·로그인 화면 (2026-12-11) 메모
+- 관리자 QA(엄마에게 링크를 보냄): 카톡 안 브라우저는 마이크가 막히고, 마이크 허락 창을 처음 보면 '차단'을 누르기 쉽고, 글자 크기는 MY 안에만 있었다.
+- 처음 안내 /welcome (app/welcome/WelcomeClient.tsx): ① 글자 크기(미리 보기 카드) ② 소리(듣기, 듣기 속도) ③ 마이크(허락 창 모양을 먼저 보여 주고 「こんにちは」로 확인, 막히면 갤럭시·아이폰별 푸는 순서) ④ 아래 메뉴 5개 소개 → [시작하기](왕초보 첫걸음) / [먼저 HOME 둘러보기]. 단계마다 [안내 건너뛰기]. MY의 [처음 안내 다시 보기]로도 연다.
+- 처음 로그인 때만 (관리자 결정): 마치거나 건너뛰면 lib/welcome.ts가 계정 user_metadata.welcome_done = true(updateUser 뒤 refreshSession)와 이 휴대폰 쿠키 nt_welcome_done(1년)에 적는다. proxy.ts가 로그인한 회원 중 둘 다 없는 사람의 화면 주소(GET, API·파일 아님)를 /welcome?next=로 보낸다 (refreshSession이 getClaims의 user_metadata로 welcomeDone을 준다). 이미 가입한 회원도 다음에 들어올 때 한 번 본다. Supabase가 없으면 보내지 않는다.
+- 로그인·가입 화면 맨 위에 글자 크기(components/settings/FontSizePicker.tsx compact, MY와 같은 부품)와 앱 안 브라우저 안내(components/InAppBrowserNotice.tsx: 카톡은 kakaotalk://web/openExternal?url=, 다른 안드로이드 앱은 intent://…;package=com.android.chrome, 아이폰 다른 앱은 ⋯ → Safari로 열기 안내 + 주소 복사). 로그인 화면은 "처음이세요? [가입하기]"를 폼 위로 올렸다.
+- 듣기 속도 버튼은 components/settings/SpeechRatePicker.tsx (MY와 처음 안내).
+
