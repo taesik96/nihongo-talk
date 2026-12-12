@@ -157,7 +157,7 @@ export default function BinderQuiz({
 
   // 듣기 문제가 나오면 들려준다
   useEffect(() => {
-    if (question?.kind === "listen" && voice === "ok") speakJa(question.item.ja);
+    if (question?.kind === "listen" && voice === "ok") speakJa(question.item.ja, question.item.ruby);
   }, [question, voice]);
 
   function restart() {
@@ -286,7 +286,7 @@ export default function BinderQuiz({
               <button
                 type="button"
                 disabled={voice !== "ok"}
-                onClick={() => speakJa(item.ja)}
+                onClick={() => speakJa(item.ja, item.ruby)}
                 className={`w-full ${CARD} px-4 py-3 text-left active:bg-brand-50 ${FOCUS_RING}`}
               >
                 <span lang="ja" className="block text-lg font-bold">
@@ -335,7 +335,7 @@ export default function BinderQuiz({
               <button
                 type="button"
                 disabled={voice !== "ok" || reading.state === "listening"}
-                onClick={() => speakJa(item.ja)}
+                onClick={() => speakJa(item.ja, item.ruby)}
                 className={`mt-3 w-full ${SECONDARY_BUTTON}`}
               >
                 듣기
@@ -417,7 +417,7 @@ export default function BinderQuiz({
         {voice === "none" && (
           <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-base text-amber-900">이 기기에는 일본어 음성이 없어요. 글자를 보고 풀어 주세요.</p>
         )}
-        <button type="button" disabled={voice !== "ok"} onClick={() => speakJa(item.ja)} className={`mt-3 w-full ${SECONDARY_BUTTON}`}>
+        <button type="button" disabled={voice !== "ok"} onClick={() => speakJa(item.ja, item.ruby)} className={`mt-3 w-full ${SECONDARY_BUTTON}`}>
           한 번 더 듣기
         </button>
       </section>

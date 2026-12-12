@@ -99,7 +99,20 @@ async function loadPrompt(name: PromptName): Promise<string> {
   return trimmed;
 }
 
-/** 튜터 입력 변수를 태그로 묶어 사용자 메시지로 보낸다. 프롬프트 글 자체는 바꾸지 않는다. */
+/**
+ * 튜터 입력 변수를 태그로 묶어 사용자 메시지로 보낸다. 프롬프트 글 자체는 바꾸지 않는다.
+ * 앞부분(상황·목표·대본·챕터 문장)은 한 대화 동안 그대로라 캐시하고, 뒷부분(최근 대화·내 말)만 매번 새로 읽게 둘로 나눈다 (2026-12-13).
+ */
+function buildTutorBlocks(input: TutorRequest): Anthropic.TextBlockParam[] {
+  const text = buildTutorMessage(input);
+  const cut = text.indexOf("<recent_messages>");
+  if (cut <= 0) return [{ type: "text", text }];
+  return [
+    { type: "text", text: text.slice(0, cut), cache_control: { type: "ephemeral" } },
+    { type: "text", text: text.slice(cut) },
+  ];
+}
+
 function buildTutorMessage(input: TutorRequest): string {
   const recent = input.recent_messages.length
     ? input.recent_messages
@@ -209,6 +222,8 @@ function getClient(): Anthropic {
 
 function toTutorError(error: unknown): TutorError {
   if (error instanceof TutorError) return error;
+  // 화면이 요청을 버려서 일부러 멈춘 것 (교정이 있어 미리 보낸 답을 버린 경우 등). 기록하지 않는다
+  if (error instanceof Anthropic.APIUserAbortError) return new TutorError("요청을 멈췄어요.", 499);
   if (error instanceof Anthropic.APIError) {
     // 원인을 찾을 수 있게 Claude가 돌려준 오류 문구를 서버 기록에 남긴다 (키 값은 들어 있지 않다).
     console.warn(`[tutor] Claude API 오류 (${error.status ?? "상태 없음"}): ${error.message}`);
@@ -247,7 +262,7 @@ function toTutorError(error: unknown): TutorError {
  */
 async function runStructured<T>(options: {
   prompt: PromptName;
-  content: string;
+  content: string | Anthropic.TextBlockParam[];
   effort: "low" | "medium";
   format: AutoParseableOutputFormat<T>;
   /** 정하지 않으면 대화용 모델(claude-haiku-5-5) */
@@ -273,7 +288,8 @@ async function runStructured<T>(options: {
         {
           model,
           max_tokens: limits[attempt - 1],
-          system,
+          // 시스템 프롬프트는 늘 같아서 캐시한다 (2026-12-13. 짧아서 캐시되지 않는 프롬프트는 그냥 보통 요금)
+          system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
           messages: [{ role: "user", content: options.content }],
           output_config: { effort: options.effort, format: options.format },
         },
@@ -283,7 +299,8 @@ async function runStructured<T>(options: {
       throw toTutorError(error);
     }
 
-    inputTokens += message.usage.input_tokens;
+    inputTokens +=
+      message.usage.input_tokens + (message.usage.cache_read_input_tokens ?? 0) + (message.usage.cache_creation_input_tokens ?? 0);
     outputTokens += message.usage.output_tokens;
 
     // 거절이면 형식이 맞지 않을 수 있으므로 형식 검사보다 먼저 확인한다.
@@ -332,10 +349,104 @@ async function runStructured<T>(options: {
 export async function runTutor(input: TutorRequest): Promise<TutorResponse> {
   return runStructured({
     prompt: "tutor.md",
-    content: buildTutorMessage(input),
+    content: buildTutorBlocks(input),
     effort: TUTOR_EFFORT,
     format: replyFormat,
   });
+}
+
+/**
+ * 튜터를 스트리밍으로 부른다 (2026-12-13 관리자: 답이 느리다).
+ * 답(JSON)이 써지는 동안 지금까지 받은 글 전체를 onText로 알려 준다. 화면은 상대 말(reply_ja)과
+ * 읽기(reading)가 다 오기 전에 첫 문장부터 읽기 시작한다. 마지막에는 runTutor와 같은 모양으로 돌려준다.
+ * 형식이 깨지면(길이 초과 등) 스트리밍 없이 한 번만 다시 요청한다.
+ */
+export async function runTutorStream(
+  input: TutorRequest,
+  onText: (snapshot: string) => void,
+  /** 화면이 요청을 버리면(연결을 끊으면) Claude 호출도 멈춘다 */
+  signal?: AbortSignal,
+): Promise<TutorResponse> {
+  const system = await loadPrompt("tutor.md");
+  const client = getClient();
+  const content = buildTutorBlocks(input);
+  const startedAt = Date.now();
+  let message: Anthropic.Message;
+  try {
+    const stream = client.messages.stream({
+      model: TUTOR_MODEL,
+      max_tokens: MAX_TOKENS[0],
+      // 시스템 프롬프트(tutor.md)는 늘 같아서 캐시한다 (5분, 캐시 읽기는 입력 요금의 1/10)
+      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content }],
+      output_config: { effort: TUTOR_EFFORT, format: replyFormat },
+    }, signal ? { signal } : undefined);
+    stream.on("text", (_delta, snapshot) => onText(snapshot));
+    message = await stream.finalMessage();
+  } catch (error) {
+    throw toTutorError(error);
+  }
+  if (message.stop_reason === "refusal") {
+    throw new TutorError("Claude가 이 요청에는 답하지 않았어요(안전 정책). 입력을 바꿔 다시 시도해 주세요.", 422);
+  }
+  const text = message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
+  let reply: TutorResponse["reply"] | null = null;
+  try {
+    reply = replyFormat.parse(text);
+  } catch {
+    console.warn(`[tutor.md] 스트리밍 답이 형식에 맞지 않음 (stop_reason: ${message.stop_reason}), 다시 요청`);
+  }
+  if (!reply) return runTutor(input);
+  const price = PRICE_PER_MTOK[TUTOR_MODEL];
+  const { output_tokens: outputTokens } = message.usage;
+  const cacheRead = message.usage.cache_read_input_tokens ?? 0;
+  const cacheWrite = message.usage.cache_creation_input_tokens ?? 0;
+  const inputTokens = message.usage.input_tokens + cacheRead + cacheWrite;
+  if (process.env.NODE_ENV !== "production") {
+    console.log(`[tutor.md] 캐시 읽기 ${cacheRead} · 캐시 쓰기 ${cacheWrite} · 새로 읽기 ${message.usage.input_tokens}`);
+  }
+  return {
+    reply,
+    meta: {
+      model: TUTOR_MODEL,
+      effort: TUTOR_EFFORT,
+      ms: Date.now() - startedAt,
+      inputTokens,
+      outputTokens,
+      estimatedCostUsd: (inputTokens * price.input + outputTokens * price.output) / 1_000_000,
+      attempts: 1,
+    },
+  };
+}
+
+/**
+ * 스트리밍 중인 JSON 글에서 key의 문자열 값을 읽는다 (아직 덜 왔으면 온 데까지).
+ * 처음 나오는 key만 본다. 튜터 답은 plan_ko → reply_ja → reading 순서라 맨 위 칸이 먼저 나온다.
+ */
+export function readPartialJsonString(snapshot: string, key: string): { value: string; complete: boolean } | null {
+  const match = new RegExp(`"${key}"\\s*:\\s*"`).exec(snapshot);
+  if (!match) return null;
+  let value = "";
+  for (let i = match.index + match[0].length; i < snapshot.length; i++) {
+    const ch = snapshot[i];
+    if (ch === '"') return { value, complete: true };
+    if (ch !== "\\") {
+      value += ch;
+      continue;
+    }
+    const next = snapshot[i + 1];
+    if (next === undefined) break; // 이스케이프가 덜 왔다
+    if (next === "u") {
+      const hex = snapshot.slice(i + 2, i + 6);
+      if (hex.length < 4) break;
+      value += String.fromCharCode(parseInt(hex, 16));
+      i += 5;
+      continue;
+    }
+    value += ({ n: "\n", t: "\t", r: "", b: "", f: "" } as Record<string, string>)[next] ?? next;
+    i += 1;
+  }
+  return { value, complete: false };
 }
 
 /** 보내기 전 확인(check.md): 내 말의 한국어 뜻과, 고칠 곳이 있으면 고친 문장 */

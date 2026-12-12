@@ -174,7 +174,7 @@ export default function BinderPages({
                     <button
                       type="button"
                       disabled={voice !== "ok"}
-                      onClick={() => speakJa(word.ja)}
+                      onClick={() => speakJa(word.ja, word.ruby)}
                       className={`flex min-h-14 min-w-0 flex-1 flex-col rounded-2xl px-4 py-2 text-left active:bg-brand-50 ${FOCUS_RING}`}
                     >
                       <span lang="ja" className="text-xl font-bold">

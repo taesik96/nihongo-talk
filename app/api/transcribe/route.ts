@@ -2,6 +2,9 @@ import type { NextRequest } from "next/server";
 import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { getItems, getTalkSetup } from "@/lib/content";
 
+// Vercel 함수 실행 시간 한도 (초, 2026-12-13)
+export const maxDuration = 60;
+
 // 말한 소리를 글자로 바꾸는 API (2026-11-29 관리자 결정: 한국어·일본어를 섞어 말해도 알아듣게).
 // OpenAI 음성 인식 gpt-transcribe를 쓴다. 공식 문서(2026-11-29 확인):
 //  - POST https://api.openai.com/v1/audio/transcriptions, multipart/form-data, file + model

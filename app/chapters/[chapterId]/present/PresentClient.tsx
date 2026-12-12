@@ -510,7 +510,7 @@ function ReviewCardView({
       <p className="text-base text-slate-800">{card.ko}</p>
       {card.note && <p className="mt-2 rounded-2xl bg-violet-50 px-3 py-2 text-base text-violet-900">{card.note}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => speakJa(card.ja)} disabled={!canListen} className={`flex-1 ${SECONDARY_BUTTON}`}>
+        <button type="button" onClick={() => speakJa(card.ja, card.view.ruby)} disabled={!canListen} className={`flex-1 ${SECONDARY_BUTTON}`}>
           듣기
         </button>
         <button

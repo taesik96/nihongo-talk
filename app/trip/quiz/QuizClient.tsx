@@ -44,7 +44,7 @@ export default function QuizClient({ lines }: { lines: Line[] }) {
 
   // 새 문제가 나오면 들려준다
   useEffect(() => {
-    if (question && voice === "ok") speakJa(question.line.ja);
+    if (question && voice === "ok") speakJa(question.line.ja, question.line.ruby);
   }, [question, voice]);
 
   function start() {
@@ -136,7 +136,7 @@ export default function QuizClient({ lines }: { lines: Line[] }) {
         <button
           type="button"
           disabled={voice !== "ok"}
-          onClick={() => speakJa(question.line.ja)}
+          onClick={() => speakJa(question.line.ja, question.line.ruby)}
           className={`mt-3 w-full gap-2 ${SECONDARY_BUTTON}`}
         >
           한 번 더 듣기
@@ -193,7 +193,7 @@ function LineList({ lines }: { lines: Line[] }) {
     <ul className="mt-3 flex flex-col gap-2">
       {lines.map((line) => (
         <li key={line.id}>
-          <button type="button" onClick={() => speakJa(line.ja)} className={`w-full ${CARD} px-4 py-3 text-left active:bg-brand-50 ${FOCUS_RING}`}>
+          <button type="button" onClick={() => speakJa(line.ja, line.ruby)} className={`w-full ${CARD} px-4 py-3 text-left active:bg-brand-50 ${FOCUS_RING}`}>
             <span lang="ja" className="block text-lg font-bold">
               <JaRuby segments={line.ruby} />
             </span>

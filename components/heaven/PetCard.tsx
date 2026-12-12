@@ -105,7 +105,7 @@ export default function PetCard({ state }: { state: HeavenState }) {
         {stage.next ? `간식 ${state.pet.growth} / ${stage.next}번이면 자라요` : "다 자랐어요!"}
       </p>
       <div className="mt-3 grid grid-cols-[auto_1fr] gap-2">
-        <button type="button" className={SECONDARY_BUTTON} disabled={voice !== "ok"} onClick={() => speakJa(line.ja)}>
+        <button type="button" className={SECONDARY_BUTTON} disabled={voice !== "ok"} onClick={() => speakJa(line.ja, line.ruby)}>
           듣기
         </button>
         {fed ? (

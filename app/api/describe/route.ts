@@ -3,6 +3,9 @@ import { z } from "zod";
 import { isRequestUnlocked, lockedMessage } from "@/lib/access";
 import { describeJa } from "@/lib/furigana";
 
+// Vercel 함수 실행 시간 한도 (초, 2026-12-13)
+export const maxDuration = 30;
+
 // 일본어 한 줄에 후리가나와 한글 발음을 붙여 돌려준다 (AI를 부르지 않는다).
 // AI 대화에서 "이렇게 들렸어요"를 보여 줄 때 쓴다. 글자는 저장하지 않는다.
 const DescribeSchema = z.object({ text: z.string().trim().min(1).max(200) });

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { readChoicePref } from "./prefs";
+import type { RubySegment } from "./ruby";
 
 // 일본어 읽어 주기 (브라우저 speechSynthesis). 화면(클라이언트 컴포넌트)에서만 쓴다.
 //
@@ -140,23 +141,51 @@ const SPEECH_FIXES: [RegExp, string][] = [
   [/避け/g, "さけ"],
 ];
 
-/** 소리로 읽을 글: 틀리게 읽는 낱말을 히라가나로 바꾼다 */
-export function toSpeechText(text: string): string {
+/**
+ * 소리로 읽을 글 (2026-12-13 관리자: 「何」를 엉뚱하게 읽었다).
+ * 후리가나(ruby)가 있으면 한자 대신 화면에 단 읽기(히라가나)를 넘긴다. 브라우저 음성이 한자 읽기를 스스로 고르지 않게 한다.
+ * 후리가나가 없을 때만 틀리게 읽는 낱말(SPEECH_FIXES)을 바꾼다.
+ */
+export function toSpeechText(text: string, ruby?: RubySegment[] | null): string {
+  if (ruby?.length) return ruby.map((segment) => segment.r || segment.t).join("");
   let out = text;
   for (const [pattern, reading] of SPEECH_FIXES) out = out.replace(pattern, reading);
   return out;
 }
 
-/** 일본어를 읽는다. 일본어 음성이 없으면 아무 소리도 내지 않고 false를 돌려준다. */
-export function speakJa(text: string): boolean {
+/**
+ * 일본어를 읽는다. 일본어 음성이 없으면 아무 소리도 내지 않고 false를 돌려준다.
+ * ruby(후리가나)를 주면 한자 대신 읽기로 읽는다. 언어는 늘 ja-JP, 음성은 고른 일본어 음성으로 고정한다.
+ */
+export function speakJa(text: string, ruby?: RubySegment[] | null): boolean {
   if (!canSpeak() || !text || !jaVoice) return false;
   window.speechSynthesis.cancel(); // 앞의 소리와 겹치지 않게
-  const utterance = new SpeechSynthesisUtterance(toSpeechText(text));
+  const utterance = new SpeechSynthesisUtterance(toSpeechText(text, ruby));
   utterance.voice = jaVoice;
-  utterance.lang = jaVoice.lang || "ja-JP";
+  utterance.lang = "ja-JP";
   utterance.rate = Number(readChoicePref(SPEECH_RATE_KEY, SPEECH_RATES, DEFAULT_RATE));
   utterance.onstart = () => setSpeaking(true);
   utterance.onend = () => setSpeaking(false);
+  utterance.onerror = () => setSpeaking(false);
+  window.speechSynthesis.speak(utterance);
+  return true;
+}
+
+/**
+ * 스트리밍으로 받은 문장을 이어서 읽는다 (2026-12-13). first면 앞의 소리를 끊고 읽기 시작한다.
+ * 서버가 보내는 것은 읽기(히라가나)라 한자 읽기를 브라우저가 고르지 않는다.
+ */
+export function speakJaQueued(text: string, first: boolean): boolean {
+  if (!canSpeak() || !text || !jaVoice) return false;
+  if (first) window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(toSpeechText(text));
+  utterance.voice = jaVoice;
+  utterance.lang = "ja-JP";
+  utterance.rate = Number(readChoicePref(SPEECH_RATE_KEY, SPEECH_RATES, DEFAULT_RATE));
+  utterance.onstart = () => setSpeaking(true);
+  utterance.onend = () => {
+    if (!window.speechSynthesis.pending) setSpeaking(false);
+  };
   utterance.onerror = () => setSpeaking(false);
   window.speechSynthesis.speak(utterance);
   return true;

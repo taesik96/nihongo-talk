@@ -50,7 +50,9 @@ export function buildGoalText(scenario: Scenario, reaction: TalkReaction | null,
     return `${why}정해진 반응은 설득에 따라 정해진다: ${scenario.reactions.persuade} ${scenario.goal}`.slice(0, 700);
   }
   const label = reaction === "accept" ? "수락" : "거절";
-  return `${why}정해진 반응은 ${label}이다: ${reactionText(scenario, reaction)} ${scenario.goal}`.slice(0, 700);
+  // 거절은 이 부탁·초대의 결과일 뿐이다. 학습자가 다른 날이나 다른 방법을 물으면 그 물음에 맞게 답하게 한다 (2026-12-13 관리자)
+  const flexible = reaction === "refuse" ? " (거절은 이번 부탁·초대의 결과다. 학습자가 다른 날·나중·다른 방법을 물으면 그 물음에 맞게 답한다.)" : "";
+  return `${why}정해진 반응은 ${label}이다${flexible}: ${reactionText(scenario, reaction)} ${scenario.goal}`.slice(0, 700);
 }
 
 /** 튜터 chapter_items 변수: 문장과 단어를 "일본어 [읽기] (뜻)"으로. 읽기를 같이 보내 고유명사를 바르게 읽게 한다. */
@@ -100,7 +102,7 @@ const READING_LINE_FIXES: { word: string; wrong: RegExp; right: string }[] = [
   { word: "過越祭", wrong: /かいえつさい|かえつさい|かこまつり|すぎこしまつり/g, right: "すぎこしさい" },
 ];
 
-function fixReadingLine(ja: string, reading: string): string {
+export function fixReadingLine(ja: string, reading: string): string {
   let out = reading;
   for (const fix of READING_LINE_FIXES) {
     if (ja.includes(fix.word)) out = out.replace(fix.wrong, fix.right);

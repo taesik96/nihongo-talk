@@ -147,7 +147,7 @@ function WordRow({ word, showPron, canListen }: { word: WordEntry; showPron: boo
         <button
           type="button"
           disabled={!canListen}
-          onClick={() => speakJa(word.ja)}
+          onClick={() => speakJa(word.ja, word.display?.ruby)}
           className={`!px-2 ${SECONDARY_BUTTON}`}
         >
           듣기

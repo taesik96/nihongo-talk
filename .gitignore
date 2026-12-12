@@ -41,3 +41,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 발음 검수 받아쓰기 저장 (scripts/pron-audit)
+/scripts/pron-audit/.cache/

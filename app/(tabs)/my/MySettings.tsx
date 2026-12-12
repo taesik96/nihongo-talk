@@ -81,7 +81,7 @@ export default function MySettings() {
         <button
           type="button"
           disabled={voice !== "ok"}
-          onClick={() => speakJa("こんにちは。よろしくお願いします。")}
+          onClick={() => speakJa("こんにちは。よろしくおねがいします。")}
           className={`mt-3 w-full ${SECONDARY_BUTTON}`}
         >
           이 속도로 들어 보기

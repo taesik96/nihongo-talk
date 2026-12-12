@@ -375,7 +375,7 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
         )}
         <p className="mt-1 text-base text-slate-600">{item.meaning_ko}</p>
 
-        <ListenControl state={voice} onListen={() => speakJa(item.ja)} disabled={busy} />
+        <ListenControl state={voice} onListen={() => speakJa(item.ja, item.ruby)} disabled={busy} />
         </div>
 
         {phase === "listening" && (

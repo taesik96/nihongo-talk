@@ -10,9 +10,9 @@ import { gain, josa, readHeaven, recordTripContact, recordTripInvite, recordTrip
 import { useBooleanPref, useChoicePref } from "@/lib/prefs";
 import { recordActivity, saveProgress } from "@/lib/progress";
 import { getMyUserId } from "@/lib/supabase/browser";
-import type { JaDisplay } from "@/lib/ruby";
+import type { JaDisplay, RubySegment } from "@/lib/ruby";
 import { SPEAK_PASS_RATIO, TALK_RECENT_MESSAGES, TALK_TURNS_BEFORE_FINISH } from "@/lib/settings";
-import { SPEECH_RATE_KEY, SPEECH_RATES, speakJa, stopSpeaking, useJapaneseVoice, useSpeaking, type SpeechRate } from "@/lib/speech";
+import { SPEECH_RATE_KEY, SPEECH_RATES, speakJa, speakJaQueued, stopSpeaking, useJapaneseVoice, useSpeaking, type SpeechRate } from "@/lib/speech";
 import { HELP_LINES } from "@/lib/survival";
 import { addRetry } from "@/lib/retry";
 import { canRecord, fileNameFor, RecordError, startRecording, type RecordFailure } from "@/lib/recorder";
@@ -218,22 +218,118 @@ function saveMateMemory(mateId: string, messages: Message[], savedTurns: { curre
   }).catch(() => {});
 }
 
-async function postJson(url: string, body: unknown): Promise<unknown> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const message =
-      data && typeof data === "object" && "error" in data && typeof data.error === "string"
-        ? data.error
-        : "잠시 문제가 생겼어요. 다시 시도해 주세요.";
-    throw new Error(message);
-  }
-  return data;
+/** 연결이 끊기거나 서버가 잠시 실패했을 때 (한 번 다시 해 볼 만한 실패) */
+class RetryableError extends Error {}
+
+const NETWORK_MESSAGE = "인터넷 연결이 잠깐 끊겼어요. 다시 보내 주세요.";
+
+function wait(ms: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
+
+/** 오류 응답의 한국어 문구 */
+function errorMessageOf(data: unknown): string {
+  return data && typeof data === "object" && "error" in data && typeof data.error === "string"
+    ? data.error
+    : "잠시 문제가 생겼어요. 다시 시도해 주세요.";
+}
+
+/**
+ * JSON을 보내고 받는다. 연결이 끊기거나(Failed to fetch) 서버가 잠시 실패(502~504)하면 한 번만 자동으로 다시 한다 (2026-12-13).
+ */
+async function postJson(url: string, body: unknown): Promise<unknown> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data: unknown = await res.json().catch(() => null);
+      if (res.ok) return data;
+      if (res.status >= 502 && res.status <= 504) throw new RetryableError(errorMessageOf(data));
+      throw new Error(errorMessageOf(data));
+    } catch (error) {
+      const retryable = error instanceof TypeError || error instanceof RetryableError;
+      if (!retryable) throw error;
+      if (attempt >= 2) throw new Error(error instanceof TypeError ? NETWORK_MESSAGE : error.message);
+      await wait(700);
+    }
+  }
+}
+
+type TalkEvent =
+  | { type: "text"; reply_ja: string }
+  | { type: "speak"; text: string }
+  | { type: "reset" }
+  | { type: "done"; reply: AiReply; display: AiDisplay; ms: number }
+  | { type: "error"; error: string; status?: number };
+
+/**
+ * 상대 답(/api/talk)을 스트리밍으로 받는다 (2026-12-13). 줄마다 온 소식(text·speak·reset)을 onEvent로 알리고 마지막 답을 돌려준다.
+ * 연결이 끊기거나 서버가 잠시 실패하면 한 번만 자동으로 다시 한다 (먼저 보여 준 것은 reset으로 지운다).
+ */
+async function streamTalk(
+  body: unknown,
+  onEvent: (event: TalkEvent) => void,
+  signal: AbortSignal,
+): Promise<{ reply: AiReply; display: AiDisplay }> {
+  for (let attempt = 1; ; attempt++) {
+    let shown = false;
+    try {
+      const res = await fetch("/api/talk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal,
+      });
+      if (!res.ok || !res.body || !(res.headers.get("content-type") ?? "").includes("ndjson")) {
+        const data: unknown = await res.json().catch(() => null);
+        if (res.status >= 502 && res.status <= 504) throw new RetryableError(errorMessageOf(data));
+        throw new Error(errorMessageOf(data));
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (value) buffer += decoder.decode(value, { stream: true });
+        let newline: number;
+        while ((newline = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, newline).trim();
+          buffer = buffer.slice(newline + 1);
+          if (!line) continue;
+          const event = JSON.parse(line) as TalkEvent;
+          if (event.type === "done") return { reply: event.reply, display: event.display };
+          if (event.type === "error") {
+            if (event.status && event.status >= 502) throw new RetryableError(event.error);
+            throw new Error(event.error);
+          }
+          shown = true;
+          onEvent(event);
+        }
+        if (done) break;
+      }
+      throw new RetryableError(NETWORK_MESSAGE); // 끝(done)을 받기 전에 끊겼다
+    } catch (error) {
+      if (signal.aborted) throw error;
+      const retryable = error instanceof TypeError || error instanceof RetryableError;
+      if (!retryable) throw error;
+      if (shown) onEvent({ type: "reset" });
+      if (attempt >= 2) throw new Error(error instanceof TypeError ? NETWORK_MESSAGE : error.message);
+      await wait(700);
+    }
+  }
+}
+
+/** 시작해 둔 상대 답 요청. 열기(open) 전에 온 소식은 모아 두었다가 열 때 한꺼번에 보여 준다 */
+type TalkHandle = {
+  promise: Promise<{ reply: AiReply; display: AiDisplay }>;
+  open: () => void;
+  abort: () => void;
+  /** 받은 문장을 읽어 주기 시작했는지 */
+  spoke: boolean;
+};
 
 /* ---------------- 작은 그림(아이콘) ---------------- */
 
@@ -452,6 +548,8 @@ function TalkSession({
   const [messages, setMessages] = useState<Message[]>([]);
   const [waiting, setWaiting] = useState(false);
   /** AI 호출이 실패했을 때 다시 보낼 내용 */
+  // 스트리밍으로 먼저 받은 상대 말 (다 받기 전에 보여 준다, 2026-12-13)
+  const [streamText, setStreamText] = useState<string | null>(null);
   const [failedSend, setFailedSend] = useState<{ text: string; history: Message[]; original?: string } | null>(null);
   const [speechRate, setSpeechRate] = useChoicePref<SpeechRate>(SPEECH_RATE_KEY, SPEECH_RATES, "0.9");
   const speaking = useSpeaking();
@@ -558,28 +656,71 @@ function TalkSession({
     setTyped("");
   }
 
-  /** AI에게 보낸다. history는 이번 말을 넣기 전까지의 대화다. */
-  async function requestReply(text: string, history: Message[], chosen: Reaction | null, original?: string) {
+  /** /api/talk에 보낼 내용. history는 이번 말을 넣기 전까지의 대화다. */
+  function talkBody(text: string, history: Message[], chosen: Reaction | null, original?: string) {
+    // 한국어 질문(선생님 카드)은 상대와 나눈 말이 아니라서 대화 기록에서 뺀다.
+    const dialogue = history.filter((m) => m.role === "ai" || (m.kind === "say" && m.delivery === "sent"));
+    const recent = dialogue.slice(-TALK_RECENT_MESSAGES).map((m) => ({
+      role: m.role,
+      text: (m.role === "ai" ? m.reply.reply_ja : m.aiText).slice(0, 300),
+    }));
+    return {
+      chapter_id: chapterId,
+      reaction: chosen,
+      ...(tripReason ? { reason: tripReason.slice(0, 30) } : {}),
+      recent_messages: recent,
+      user_text: text,
+      // 내가 실제로 한 말 (고친 문장을 보낼 때만). 자연스러울 때만 상대가 메아리처럼 바르게 되받아 말한다.
+      ...(original && original !== text ? { user_original: original.slice(0, 200) } : {}),
+    };
+  }
+
+  /**
+   * 상대 답 요청을 시작한다. live가 아니면 열(open) 때까지 화면에 보이지 않는다.
+   * (내 말 확인과 상대 답을 함께 보내 두었다가, 고칠 곳이 없을 때만 연다. 2026-12-13)
+   */
+  function startTalk(body: unknown, live: boolean): TalkHandle {
+    const controller = new AbortController();
+    const queue: TalkEvent[] = [];
+    let isOpen = live;
+    const speak = autoListen;
+    const handle: TalkHandle = {
+      promise: Promise.resolve(null as never),
+      open: () => {
+        isOpen = true;
+        for (const event of queue.splice(0)) apply(event);
+      },
+      abort: () => controller.abort(),
+      spoke: false,
+    };
+    function apply(event: TalkEvent) {
+      if (event.type === "text") {
+        setStreamText(event.reply_ja);
+      } else if (event.type === "speak") {
+        // 문장이 끝날 때마다 읽는다. 첫 문장은 앞의 소리를 끊고, 다음 문장은 이어서 읽는다.
+        if (speak) speakJaQueued(event.text, !handle.spoke);
+        if (speak) handle.spoke = true;
+      } else if (event.type === "reset") {
+        if (handle.spoke) stopSpeaking();
+        handle.spoke = false;
+        setStreamText(null);
+      }
+    }
+    handle.promise = streamTalk(body, (event) => (isOpen ? apply(event) : queue.push(event)), controller.signal);
+    handle.promise.catch(() => {}); // 버린 요청의 실패는 화면에 알리지 않는다
+    return handle;
+  }
+
+  /** AI에게 보낸다. history는 이번 말을 넣기 전까지의 대화다. pre는 미리 시작해 둔 같은 요청. */
+  async function requestReply(text: string, history: Message[], chosen: Reaction | null, original?: string, pre?: TalkHandle) {
     setWaiting(true);
     setFailedSend(null);
     setNotice(null);
+    const handle = pre ?? startTalk(talkBody(text, history, chosen, original), true);
+    handle.open();
     try {
-      // 한국어 질문(선생님 카드)은 상대와 나눈 말이 아니라서 대화 기록에서 뺀다.
-      const dialogue = history.filter((m) => m.role === "ai" || (m.kind === "say" && m.delivery === "sent"));
-      const recent = dialogue.slice(-TALK_RECENT_MESSAGES).map((m) => ({
-        role: m.role,
-        text: (m.role === "ai" ? m.reply.reply_ja : m.aiText).slice(0, 300),
-      }));
-      const data = (await postJson("/api/talk", {
-        chapter_id: chapterId,
-        reaction: chosen,
-        ...(tripReason ? { reason: tripReason.slice(0, 30) } : {}),
-        recent_messages: recent,
-        user_text: text,
-        // 내가 실제로 한 말 (고친 문장을 보낼 때만). 자연스러울 때만 상대가 메아리처럼 바르게 되받아 말한다.
-        ...(original && original !== text ? { user_original: original.slice(0, 200) } : {}),
-      })) as { reply: AiReply; display: AiDisplay };
-      const { reply, display } = data;
+      const { reply, display } = await handle.promise;
+      setStreamText(null);
       setMessages((current) => [...current, { id: newId(), role: "ai", reply, display }]);
       // 오늘 대화에서 보낸 말 수, 챕터 대화 목표를 이뤘는지 저장한다 (Step 5).
       if (text) recordActivity("talk");
@@ -600,8 +741,10 @@ function TalkSession({
       // 힌트 카드는 접어 둔다 (2026-11-30 관리자: 펼쳐 두면 화면 절반을 차지해 상대 말이 밀려 올라갔다).
       // 마이크 위 [힌트 보기] 띠를 누르면 펼친다.
       setHintsOpen(false);
-      if (autoListen) speakJa(reply.reply_ja);
+      // 스트리밍으로 이미 읽기 시작했으면 다시 읽지 않는다
+      if (autoListen && !handle.spoke) speakJa(reply.reply_ja, display.reply.ruby);
     } catch (error) {
+      setStreamText(null);
       setFailedSend({ text, history, original });
       setNotice(error instanceof Error ? error.message : "잠시 문제가 생겼어요. 다시 시도해 주세요.");
     } finally {
@@ -678,6 +821,10 @@ function TalkSession({
     resetInput();
     setNotice(null);
 
+    // 일본어로 말했으면 내 말 확인과 상대 답을 함께 보낸다 (2026-12-13 관리자: 답이 느리다).
+    // 고칠 곳이 없으면 미리 받은 답을 그대로 쓰고, 고칠 곳이 있으면 버린다.
+    const early = korean ? null : startTalk(talkBody(clean, history, reaction), false);
+
     const [described, checked] = await Promise.allSettled([
       korean ? Promise.resolve(null) : postJson("/api/describe", { text: clean }),
       postJson("/api/talk/check", { chapter_id: chapterId, previous_ai: previousAi, user_text: clean }),
@@ -714,6 +861,8 @@ function TalkSession({
       ]);
     }
     setMessages((current) => current.map((m) => (m.id === id ? finished : m)));
+    const useEarly = early && finished.kind === "say" && finished.delivery === "sent" && finished.aiText === clean;
+    if (!useEarly) early?.abort();
     if (finished.kind === "ask" && finished.correction) {
       // 선생님 카드: 알려 준 말을 바로 따라 말하게 한다. 맞게 말하면 상대에게 보낸다.
       setHintsOpen(false);
@@ -730,7 +879,7 @@ function TalkSession({
       setHintsOpen(false);
       return;
     }
-    await requestReply(finished.aiText, history, reaction, finished.correction ? clean : undefined);
+    await requestReply(finished.aiText, history, reaction, finished.correction ? clean : undefined, useEarly ? early : undefined);
   }
 
   /** 고칠 곳이 있어 기다리던 말을 그대로 보낸다 (AI에게는 고친 뜻을 보내고, 메아리용으로 원래 말도 보낸다). */
@@ -878,12 +1027,12 @@ function TalkSession({
         setTyping(true);
         setHintsOpen(false);
       } else {
-        speakJa(target.ja);
+        speakJa(target.ja, target.display?.ruby);
       }
       return;
     }
     setFollow(target);
-    speakJa(target.ja);
+    speakJa(target.ja, target.display?.ruby);
   }
 
   /** 따라 말하기: 목표 문장과 일치하면 보내거나(힌트) 연습 성공으로 표시한다(고친 문장). */
@@ -1331,9 +1480,17 @@ function TalkSession({
         )}
 
         {waiting && (
-          <li role="status" className="flex items-center gap-2">
-            <LetterCircle badge={aiBadge} />
-            <StateBadge state="thinking" />
+          <li role="status" className="mr-4">
+            <div className="flex items-center gap-2">
+              <LetterCircle badge={aiBadge} />
+              <StateBadge state={streamText ? "speaking" : "thinking"} />
+            </div>
+            {/* 다 받기 전에 먼저 온 상대 말 (후리가나는 다 받으면 붙는다) */}
+            {streamText && !listenMode && (
+              <p lang="ja" className="mt-1.5 rounded-2xl rounded-tl-md bg-white px-4 py-3 text-base break-words text-slate-900 shadow-card">
+                {streamText}
+              </p>
+            )}
           </li>
         )}
       </ol>
@@ -1417,7 +1574,7 @@ function TalkSession({
           <button
             type="button"
             disabled={mic !== "idle" || voice !== "ok"}
-            onClick={() => speakJa(follow.ja)}
+            onClick={() => speakJa(follow.ja, follow.display?.ruby)}
             className={`mt-3 w-full gap-2 ${SECONDARY_BUTTON}`}
           >
             <SpeakerIcon />한 번 더 듣기
@@ -1690,7 +1847,7 @@ function AiBubble(props: {
             icon={<SpeakerIcon />}
             label="듣기"
             disabled={!props.canListen}
-            onClick={() => speakJa(reply.reply_ja)}
+            onClick={() => speakJa(reply.reply_ja, display.reply.ruby)}
           />
           {/* ★ 상대가 한 말을 단어장에 담기 (2026-11-29) */}
           <SaveWordButton
@@ -1816,7 +1973,7 @@ function UserBubble(props: {
             <button
               type="button"
               disabled={!props.canListen}
-              onClick={() => speakJa(correction.corrected)}
+              onClick={() => speakJa(correction.corrected, correctionDisplay?.ruby)}
               className={`flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-brand-200 bg-white px-4 text-base font-semibold whitespace-nowrap active:bg-brand-50 disabled:text-slate-400 ${FOCUS_RING}`}
             >
               <SpeakerIcon />
@@ -1935,11 +2092,11 @@ function FinishReport(props: {
   if (!report && reviews.length === 0) return null;
 
   const good = report?.status === "done" ? said.filter((m) => report.goodIds.includes(m.id) && !m.correction) : [];
-  const listenButton = (ja: string) => (
+  const listenButton = (ja: string, ruby?: RubySegment[] | null) => (
     <button
       type="button"
       disabled={!props.canListen}
-      onClick={() => speakJa(ja)}
+      onClick={() => speakJa(ja, ruby)}
       className={`mt-2 flex min-h-12 items-center gap-1.5 rounded-xl border border-brand-200 bg-white px-4 text-base font-semibold active:bg-brand-50 disabled:text-slate-400 ${FOCUS_RING}`}
     >
       <SpeakerIcon />
@@ -1982,7 +2139,7 @@ function FinishReport(props: {
             {good.map((m) => (
               <li key={m.id}>
                 <JaBlock display={m.display} fallback={m.text} ko={m.ko} showPron={props.showPron} size="text-lg" />
-                {listenButton(m.text)}
+                {listenButton(m.text, m.display?.ruby)}
               </li>
             ))}
           </ul>
@@ -2007,7 +2164,7 @@ function FinishReport(props: {
                   />
                 </div>
                 <p className="mt-1 text-base">{m.correction!.reason_ko}</p>
-                {listenButton(m.correction!.corrected)}
+                {listenButton(m.correction!.corrected, m.correctionDisplay?.ruby)}
               </li>
             ))}
           </ul>

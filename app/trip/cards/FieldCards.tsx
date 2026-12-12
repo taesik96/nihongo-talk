@@ -28,7 +28,7 @@ export default function FieldCards({ sections }: { sections: FieldSection[] }) {
                 <button
                   type="button"
                   disabled={voice !== "ok"}
-                  onClick={() => speakJa(line.ja)}
+                  onClick={() => speakJa(line.ja, line.ruby)}
                   className={`flex w-full items-start gap-3 ${CARD} px-5 py-4 text-left ${PRESS} active:bg-brand-50 disabled:active:scale-100 ${FOCUS_RING}`}
                 >
                   <span className="min-w-0 flex-1">

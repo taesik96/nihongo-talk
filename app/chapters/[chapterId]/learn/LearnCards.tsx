@@ -128,7 +128,7 @@ export default function LearnCards({ chapterId, items, speakHref, chapterTitle }
           </div>
         </dl>
 
-        <ListenControl state={voice} onListen={() => speakJa(item.ja)} />
+        <ListenControl state={voice} onListen={() => speakJa(item.ja, item.ruby)} />
       </section>
 
       {/* 긴 문장 카드에서도 스크롤 없이 누를 수 있게 화면 아래에 붙여 둔다. */}

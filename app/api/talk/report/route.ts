@@ -5,6 +5,9 @@ import { getTalkSetup } from "@/lib/content";
 import { runReport, TutorError } from "@/lib/tutor";
 import { ReportRequestSchema } from "@/lib/tutor-schema";
 
+// Vercel 함수 실행 시간 한도 (초, 2026-12-13)
+export const maxDuration = 30;
+
 // 마무리 학습 리포트 API (2026-11-29 관리자 결정: 저장 없이 Step 8보다 먼저 보여 준다).
 // 화면은 챕터 id, 목표를 이뤘는지, 대화 기록만 보낸다. 상황 설명은 서버가 채운다. 아무것도 저장하지 않는다.
 const ReportBodySchema = z.object({

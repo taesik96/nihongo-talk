@@ -249,3 +249,14 @@
 - 로그인·가입 화면 맨 위에 글자 크기(components/settings/FontSizePicker.tsx compact, MY와 같은 부품)와 앱 안 브라우저 안내(components/InAppBrowserNotice.tsx: 카톡은 kakaotalk://web/openExternal?url=, 다른 안드로이드 앱은 intent://…;package=com.android.chrome, 아이폰 다른 앱은 ⋯ → Safari로 열기 안내 + 주소 복사). 로그인 화면은 "처음이세요? [가입하기]"를 폼 위로 올렸다.
 - 듣기 속도 버튼은 components/settings/SpeechRatePicker.tsx (MY와 처음 안내).
 
+
+## 음성 읽기·대화 속도 (2026-12-13) 메모
+- 관리자 요청: 何를 엉뚱하게 읽음, 발음 검수, 대화 중 Failed to fetch, 문맥에 안 맞는 답, 느린 답.
+- 음성 읽기: lib/speech.ts speakJa(text, ruby). 후리가나(ruby)가 있으면 한자 대신 화면에 단 읽기(히라가나)를 넘긴다 (모든 듣기 버튼에 카드·단어장·AI 말의 ruby를 넘김). lang은 늘 ja-JP, 음성은 고른 일본어 음성. ruby가 없을 때만 SPEECH_FIXES를 쓴다.
+- 발음 검수: `node scripts/pron-audit/run.mjs` (사전 비교, 무료) / `--audio --yes` (윈도 일본어 음성 Haruka로 WAV를 만들고 gpt-transcribe로 받아써서 비교, 436개 약 21분 ≈ $0.1). jiti로 lib/ 코드를 그대로 쓴다 (server-only는 empty.mjs로 바꿔 연다). 결과는 scripts/pron-audit/report.md, 받아쓰기는 .cache(git 제외)에 남아 다시 돌려도 돈이 들지 않는다. 2026-12-13 결과: 넘기는 글과 바른 읽기가 다른 것 0개, 소리 비교 11개가 90% 미만이었으나 받아쓰기 쪽(杉越祭, 十分, 낱말 하나의 끝소리)으로 보인다. 한자 그대로 넘기면 틀릴 수 있던 것은 80개(何です·過越祭·箱舟 등).
+- Failed to fetch: Vercel 기록(무료는 1시간만 남음)에 7일 동안 함수 오류·시간 초과가 없었다. 서버 시간 초과는 504 응답이라 fetch가 던지지 않으므로, 휴대폰 연결이 기다리는 동안 끊긴 것으로 본다. 그래서 TalkClient의 postJson·streamTalk가 연결 끊김(TypeError)이나 502~504면 0.7초 뒤 한 번만 다시 하고, 그래도 안 되면 "인터넷 연결이 잠깐 끊겼어요" 안내. AI API에 maxDuration(talk 60, check·report·describe 30, transcribe 60, speech/review 120초)을 적었다.
+- 답 스트리밍: /api/talk는 NDJSON(text → speak … → done, 다시 요청하면 reset, 실패는 error). lib/tutor.ts runTutorStream이 JSON을 받는 대로 readPartialJsonString으로 reply_ja·reading을 꺼내고, 서버는 문장이 끝날 때마다(。！？) 읽기를 speak로 보낸다. 화면은 speakJaQueued로 첫 문장부터 이어 읽고, 다 받기 전 상대 말을 말풍선에 먼저 보여 준다. 상대가 학습자 카드 문장을 말하면 보여 주기 전에 막고 다시 요청한다.
+- 교정과 답을 함께: 일본어로 말하면 /api/talk/check와 /api/talk를 동시에 보낸다(TalkClient startTalk, 열기 전 소식은 모아 둠). 고칠 곳이 없으면 미리 받은 답을 열고, 고칠 곳이 있거나 선생님 카드면 abort(서버도 request.signal로 Claude 호출을 멈춘다). 교정은 원래도 가장 가벼운 claude-haiku-5-5 + effort low.
+- 프롬프트 캐시: 시스템 프롬프트와 튜터 입력 앞부분(상황·목표·대본·챕터 문장, <recent_messages> 앞까지)에 cache_control ephemeral. 튜터 입력은 약 1만 토큰이고 둘째 말부터 거의 다 캐시 읽기($0.01/MTok)다.
+- 응답 시간 (개발 서버, 카페·유월절 거절 대화 6번 평균, 화면에서 상대 말을 읽기 시작할 때까지): 고치기 전 7.5초(교정 1.5초 뒤 답 6초) → 동시 호출·스트리밍 5.8초 → 캐시까지 4.8초.
+- 문맥: 튜터에게 보내는 대화를 10 → 40개(TALK_RECENT_MESSAGES). tutor.md 처리 단계 3에 "학습자의 마지막 말(user_text)에 먼저 자연스럽게 답한 뒤 장면 목표로 이끈다", 9에 "정해진 반응은 부탁·초대의 결과일 뿐, 같은 거절 말을 되풀이하지 않고 다른 날·나중·라인을 물으면 그 물음에 맞게 답한다". buildGoalText도 거절이면 같은 뜻을 붙인다. 시험: 「後でなら大丈夫ですか？」 → 「あとでなら、考えてみます」, 「来週の土曜日はどうですか？」 → 「来週の土曜日ですね。いいですよ」.

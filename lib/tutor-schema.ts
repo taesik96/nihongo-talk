@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TALK_RECENT_MESSAGES } from "./settings";
 
 /** 튜터 레벨. 입문이 기본이고, N3·N2는 심화 모드(Step 9)용이다. */
 export const TUTOR_LEVELS = ["입문", "N3", "N2"] as const;
@@ -34,7 +35,7 @@ export const TutorRequestSchema = z.object({
         text: z.string().trim().min(1).max(300),
       }),
     )
-    .max(20),
+    .max(TALK_RECENT_MESSAGES),
   user_text: z.string().trim().max(200),
 });
 

@@ -167,7 +167,7 @@ export default function RetryClient() {
 
       <div className="flex-1" />
       <div className={BOTTOM_BAR}>
-        <button type="button" disabled={voice !== "ok" || practice.state === "listening"} onClick={() => speakJa(row.ja)} className={SECONDARY_BUTTON}>
+        <button type="button" disabled={voice !== "ok" || practice.state === "listening"} onClick={() => speakJa(row.ja, row.display?.ruby)} className={SECONDARY_BUTTON}>
           듣기
         </button>
         {practice.state === "done" && practice.pass ? (

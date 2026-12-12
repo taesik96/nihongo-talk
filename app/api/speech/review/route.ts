@@ -7,6 +7,9 @@ import type { JaDisplay } from "@/lib/ruby";
 import { isSpeechChapter } from "@/lib/trip";
 import { runReview, TutorError } from "@/lib/tutor";
 
+// Vercel 함수 실행 시간 한도 (초, 2026-12-13)
+export const maxDuration = 120;
+
 // 발표 검수 API (2026-11-30 관리자 요청). 녹음 발표를 받아쓴 글을 원고(5분 스피치 챕터 문장)와 맞춰 보고,
 // 뜻이 통하면 통과, 일본어가 틀린 문장은 학습자 표현을 살려 고치고, 뜻이 달라진 문장은 원고 문장을 보여 준다.
 // 점수는 없다. 받아쓴 글과 결과는 저장하지 않는다. 원고는 서버가 챕터에서 채운다 (화면이 보낸 원고를 믿지 않는다).

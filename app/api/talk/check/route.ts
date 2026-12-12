@@ -7,6 +7,9 @@ import { buildCheckRequest, dropPunctuationOnlyCorrection, dropSameSoundCorrecti
 import { runCheck, TutorError } from "@/lib/tutor";
 import { CheckRequestSchema } from "@/lib/tutor-schema";
 
+// Vercel 함수 실행 시간 한도 (초, 2026-12-13)
+export const maxDuration = 30;
+
 // 보내기 전 확인 API (2026-11-23). 내가 한 말의 한국어 뜻과, 고칠 곳이 있으면 고친 문장을 돌려준다.
 // 화면은 챕터 id, 바로 앞 상대 말, 내 말만 보낸다. 상황과 챕터 문장은 서버가 채운다.
 // 말한 글자는 저장하지 않는다.

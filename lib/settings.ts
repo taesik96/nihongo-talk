@@ -9,5 +9,8 @@ export const SPEAK_FAILS_BEFORE_SKIP = 3;
 /** AI 대화: 내 말이 이만큼 지나면 [마무리] 버튼을 보여 준다 */
 export const TALK_TURNS_BEFORE_FINISH = 8;
 
-/** AI 대화: 튜터에게 보내는 최근 대화 수 (내 말과 AI 말을 합쳐서, 튜터 입력은 20개까지) */
-export const TALK_RECENT_MESSAGES = 10;
+/**
+ * AI 대화: 튜터에게 보내는 최근 대화 수 (내 말과 AI 말을 합쳐서).
+ * 2026-12-13 관리자: 앞 대화를 잊은 듯한 답이 있어 10 → 40 (한 대화는 보통 이 안에 끝나서 사실상 전부 보낸다).
+ */
+export const TALK_RECENT_MESSAGES = 40;

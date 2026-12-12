@@ -254,7 +254,7 @@ export default function ReviewClient() {
           <button
             type="button"
             disabled={voice !== "ok"}
-            onClick={() => speakJa(word.ja)}
+            onClick={() => speakJa(word.ja, word.display?.ruby)}
             className={SECONDARY_BUTTON}
           >
             듣기
