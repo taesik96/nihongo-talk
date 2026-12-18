@@ -81,6 +81,13 @@ const FIXED_WORDS: { pattern: RegExp; reading: (match: string) => string }[] = [
   { pattern: /日本/g, reading: () => "にほん" },
   { pattern: /何(?=です|でしょう)/g, reading: () => "なん" },
   { pattern: /七日目/g, reading: () => "なのかめ" },
+  // 성경 말투 (2026-12-18 영생의 길 유월절 발표): 사전은 ごことば·ごこころ·おも·かえつ·せぜ로 읽는다
+  { pattern: /過越(?!祭)/g, reading: () => "すぎこし" },
+  { pattern: /御言葉/g, reading: () => "みことば" },
+  { pattern: /御心/g, reading: () => "みこころ" },
+  { pattern: /主(?=の過越|の祭り|よ)/g, reading: () => "しゅ" },
+  { pattern: /世々/g, reading: () => "よよ" },
+  { pattern: /あなた方/g, reading: () => "あなたがた" },
   { pattern: /投壺/g, reading: () => "とうこ" }, // 사전에 없는 낱말 (2026-11-30)
   { pattern: /\d+分/g, reading: (m) => minutesReading(Number(m.slice(0, -1))) ?? "" },
   // 사전은 通った를 늘 とおった(지나갔다)로 읽는다. 장소에 "다니다"면 かよう (2026-11-29, 「教会に通ったことある？」).

@@ -5,7 +5,8 @@ import { Suspense } from "react";
 import { hasBinder } from "@/lib/binder";
 import { getAllChapters, getChapter, getItems, getTheme } from "@/lib/content";
 import { withRuby } from "@/lib/furigana";
-import { BACK_LINK } from "@/lib/ui";
+import { recordingFor } from "@/lib/recordings";
+import { BACK_LINK, CARD_LINK } from "@/lib/ui";
 import BinderPractice from "../speak/BinderPractice";
 import LearnCards from "./LearnCards";
 
@@ -63,6 +64,13 @@ async function LearnContent({ params }: Pick<PageProps<"/chapters/[chapterId]/le
         ← {theme?.title ?? "챕터 목록"}
       </Link>
       <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
+      {/* 사람 발표 녹음이 있는 챕터: 따라 하기 화면 바로가기 (2026-12-18) */}
+      {recordingFor(chapter.id) && (
+        <Link href={`/chapters/${chapter.id}/shadow`} prefetch className={`mt-4 ${CARD_LINK} border-2 border-violet-200`}>
+          <span className="text-xl font-bold text-violet-800">발표 녹음 따라 하기</span>
+          <span className="mt-1 text-base text-slate-600">실제 발표 목소리를 문장마다 듣고, 따라 말하고, 내 목소리와 비교해요</span>
+        </Link>
+      )}
 
       {items.length > 0 ? (
         <LearnCards chapterId={chapter.id} items={items} speakHref={`/chapters/${chapter.id}/speak`} chapterTitle={chapter.title} />

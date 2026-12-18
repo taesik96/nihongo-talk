@@ -142,6 +142,8 @@ export function inside(poly: Point[], [x, y]: Point): boolean {
 export const SPEECH_TOPICS: { id: string; label: string }[] = [
   // 전도바인더 기본판 (2026-12-05 관리자: 처음 발표하는 분은 이것으로. 전도 거리 발표의 기본 주제)
   { id: "mission-speech-basic", label: "1편 기본 (바인더)" },
+  // 영생의 길 유월절 (2026-12-18, 실제 발표 녹음이 있는 원고)
+  { id: "mission-speech-eternal", label: "영생의 길 유월절" },
   { id: "mission-speech-1", label: "1편 재앙과 유월절" },
   { id: "mission-speech-2", label: "2편 하나님의 존재" },
   { id: "mission-speech-3", label: "3편 침례" },

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { hasBinder } from "@/lib/binder";
 import { getAllChapters, getChapter, getItems, getScenario, getTheme } from "@/lib/content";
 import { withRuby } from "@/lib/furigana";
+import { recordingFor } from "@/lib/recordings";
 import { isSpeechChapter } from "@/lib/trip";
 import { BACK_LINK, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 import BinderPractice from "./BinderPractice";
@@ -81,8 +82,8 @@ async function SpeakContent({ params }: Pick<PageProps<"/chapters/[chapterId]/sp
           finishedActions={
             isSpeechChapter(chapter.id) ? (
               <>
-                <Link href={backHref} prefetch className={SECONDARY_BUTTON}>
-                  챕터 목록
+                <Link href={recordingFor(chapter.id) ? `/chapters/${chapter.id}/shadow` : backHref} prefetch className={SECONDARY_BUTTON}>
+                  {recordingFor(chapter.id) ? "녹음 따라 하기" : "챕터 목록"}
                 </Link>
                 <Link href={`/chapters/${chapter.id}/present`} prefetch className={PRIMARY_BUTTON}>
                   발표 연습하기

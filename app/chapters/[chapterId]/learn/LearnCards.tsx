@@ -1,5 +1,7 @@
 "use client";
 
+import { listenItem, stopClip } from "@/lib/human-audio";
+import { clipOf } from "@/lib/recordings";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import JaRuby from "@/components/JaRuby";
@@ -7,8 +9,14 @@ import ListenControl from "@/components/ListenControl";
 import SaveWordButton from "@/components/SaveWordButton";
 import { loadProgress, recordActivity, saveProgress } from "@/lib/progress";
 import type { ItemView } from "@/lib/ruby";
-import { speakJa, stopSpeaking, useJapaneseVoice } from "@/lib/speech";
+import { stopSpeaking as stopVoice, useJapaneseVoice } from "@/lib/speech";
 import { BOTTOM_BAR, CARD, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
+
+/** 읽어 주던 소리(브라우저 음성·발표 녹음)를 멈춘다 */
+function stopSpeaking() {
+  stopVoice();
+  stopClip();
+}
 
 type Props = {
   /** 진도 저장용 챕터 id */
@@ -128,7 +136,7 @@ export default function LearnCards({ chapterId, items, speakHref, chapterTitle }
           </div>
         </dl>
 
-        <ListenControl state={voice} onListen={() => speakJa(item.ja, item.ruby)} />
+        <ListenControl state={voice} onListen={() => listenItem(item)} human={Boolean(clipOf(item.id))} />
       </section>
 
       {/* 긴 문장 카드에서도 스크롤 없이 누를 수 있게 화면 아래에 붙여 둔다. */}

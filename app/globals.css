@@ -129,3 +129,15 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .stage-grow { animation: none; }
 }
+
+/* 발표 녹음 따라 하기: 따라 말할 틈 막대 (2026-12-18) */
+@keyframes shadow-gap {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes shadow-gap {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(1); }
+  }
+}

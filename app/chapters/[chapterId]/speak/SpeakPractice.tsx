@@ -1,5 +1,7 @@
 "use client";
 
+import { listenItem, stopClip } from "@/lib/human-audio";
+import { clipOf } from "@/lib/recordings";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import BinderFigure from "@/components/BinderFigure";
@@ -10,9 +12,15 @@ import JaRuby from "@/components/JaRuby";
 import ListenControl from "@/components/ListenControl";
 import type { ItemView } from "@/lib/ruby";
 import { SPEAK_FAILS_BEFORE_SKIP, SPEAK_PASS_RATIO } from "@/lib/settings";
-import { speakJa, stopSpeaking, useJapaneseVoice } from "@/lib/speech";
+import { stopSpeaking as stopVoice, useJapaneseVoice } from "@/lib/speech";
 import { canRecognize, listenUntilStopped, type ListenFailure } from "@/lib/speech-recognition";
 import { BOTTOM_BAR, FOCUS_RING, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
+
+/** 읽어 주던 소리(브라우저 음성·발표 녹음)를 멈춘다 */
+function stopSpeaking() {
+  stopVoice();
+  stopClip();
+}
 
 type Judgement = {
   heard: string;
@@ -375,7 +383,7 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
         )}
         <p className="mt-1 text-base text-slate-600">{item.meaning_ko}</p>
 
-        <ListenControl state={voice} onListen={() => speakJa(item.ja, item.ruby)} disabled={busy} />
+        <ListenControl state={voice} onListen={() => listenItem(item)} human={Boolean(clipOf(item.id))} disabled={busy} />
         </div>
 
         {phase === "listening" && (
