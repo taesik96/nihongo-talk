@@ -51,8 +51,8 @@ export default async function BinderPractice({ chapter, items, backHref }: { cha
 
   const intro = (
     <p className="mb-3 rounded-2xl bg-brand-50 px-4 py-3 text-base text-brand-900">
-      바인더 한 쪽씩 연습해요. 그 쪽 낱말과 전체 그림을 먼저 보고, 확대한 부분을 보며 ① 한글 발음을 보고 따라 읽고 ② 한글 발음 없이 한
-      번 더 읽어요. 쪽을 마치면 그 쪽 퀴즈를 풀어요.
+      바인더 한 쪽씩 연습해요. 쪽마다 낱말부터 하나씩 볼지, 문장을 바로 읽을지 고를 수 있어요. 문장은 확대한 부분을 보며 ① 한글 발음을
+      보고 따라 읽고 ② 한글 발음 없이 한 번 더 읽어요. 쪽을 마치면 그 쪽 퀴즈를 풀어요.
     </p>
   );
 

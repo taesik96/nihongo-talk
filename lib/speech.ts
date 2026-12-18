@@ -191,6 +191,17 @@ export function speakJaQueued(text: string, first: boolean): boolean {
   return true;
 }
 
+/**
+ * 버튼을 누른 순간에 부른다: 조금 뒤(확대가 끝난 뒤 등) 저절로 읽을 소리를 휴대폰이 막지 않게,
+ * 누른 순간 안에서 소리 없는 읽기를 한 번 해 둔다 (아이폰 사파리는 처음 읽기를 누른 순간 안에서만 허락한다).
+ */
+export function primeSpeech() {
+  if (!canSpeak()) return;
+  const utterance = new SpeechSynthesisUtterance(" ");
+  utterance.volume = 0;
+  window.speechSynthesis.speak(utterance);
+}
+
 /** 읽던 소리를 멈춘다 */
 export function stopSpeaking() {
   if (canSpeak()) window.speechSynthesis.cancel();

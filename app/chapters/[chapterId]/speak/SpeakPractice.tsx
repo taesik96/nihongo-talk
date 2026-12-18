@@ -75,6 +75,8 @@ type Props = {
     figures: (BinderFigureData | null)[];
     /** 마지막 문장의 [끝내기] 글자 (예: "이 쪽 끝내기") */
     lastLabel?: string;
+    /** 문장이 나타나면 ① 단계에서 저절로 한 번 들려준다 (2026-12-18 관리자: "처음 듣기 안 눌러도 소리 나오게") */
+    autoplay?: boolean;
   };
 };
 
@@ -170,6 +172,17 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
     }
     cardRef.current?.scrollIntoView({ block: "start" });
   }, [binder, index, round]);
+
+  // 바인더 연습: 확대가 끝나 문장이 나타나면 ① 단계에서 한 번 저절로 들려준다 (② 한글 발음 없이 읽기에서는 들려주지 않는다).
+  const autoplayedRef = useRef<string | null>(null);
+  const autoplay = Boolean(binder?.autoplay);
+  useEffect(() => {
+    if (!autoplay || round !== 0 || textHidden || busy) return;
+    if (autoplayedRef.current === item.id) return;
+    if (voice !== "ok" && !clipOf(item.id)) return; // 음성이 준비되면 다시 본다
+    autoplayedRef.current = item.id;
+    void listenItem(item);
+  }, [autoplay, round, textHidden, busy, item, voice]);
 
   // 판정 결과나 안내가 나오면, 아래 버튼 띠에 가리지 않게 그 자리로 화면을 옮긴다.
   useEffect(() => {
