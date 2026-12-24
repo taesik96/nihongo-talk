@@ -9,7 +9,8 @@ import ListenControl from "@/components/ListenControl";
 import SaveWordButton from "@/components/SaveWordButton";
 import { loadProgress, recordActivity, saveProgress } from "@/lib/progress";
 import type { ItemView } from "@/lib/ruby";
-import { stopSpeaking as stopVoice, useJapaneseVoice } from "@/lib/speech";
+import AutoplaySwitch, { useCardAutoplay } from "@/components/AutoplaySwitch";
+import { primeSpeech, stopSpeaking as stopVoice, useJapaneseVoice } from "@/lib/speech";
 import { BOTTOM_BAR, CARD, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 
 /** 읽어 주던 소리(브라우저 음성·발표 녹음)를 멈춘다 */
@@ -34,6 +35,8 @@ export default function LearnCards({ chapterId, items, speakHref, chapterTitle }
   /** 지난번 본 곳에서 이어 보여 줄 때 안내 (Step 5) */
   const [resumedAt, setResumedAt] = useState<number | null>(null);
   const voice = useJapaneseVoice();
+  /** 카드가 나오면 저절로 한 번 들려주기 (2026-12-24 관리자: "일반 배우기 카드도 저절로 듣기") */
+  const [autoplay, setAutoplay] = useCardAutoplay();
   /** 진도를 읽기 전에는 저장하지 않는다 (처음 0번 카드로 덮어쓰지 않게) */
   const loaded = useRef(false);
   /** 이번 방문에 이미 센 카드 (하루 기록에 같은 카드를 두 번 세지 않게) */
@@ -47,6 +50,22 @@ export default function LearnCards({ chapterId, items, speakHref, chapterTitle }
   // 카드를 넘기거나 화면을 떠나면 읽던 소리를 멈춘다.
   useEffect(() => stopSpeaking, [index]);
 
+  // 카드가 나오면 한 번 들려준다. 지난번 본 곳을 읽은 뒤에(ready) 시작해서, 처음 0번 카드를 잘못 읽어 주지 않게 한다.
+  const [ready, setReady] = useState(false);
+  const playedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!autoplay || !ready || playedRef.current === item.id) return;
+    if (voice !== "ok" && !clipOf(item.id)) return; // 음성이 준비되면 다시 본다
+    playedRef.current = item.id;
+    void listenItem(item);
+  }, [autoplay, ready, item, voice]);
+
+  /** 카드를 넘긴다 (누른 순간에 소리를 허락받아 둔다: 휴대폰이 저절로 나는 소리를 막지 않게) */
+  function goTo(to: number) {
+    primeSpeech();
+    setIndex(to);
+  }
+
   // 지난번 끝까지 보지 않았으면 본 곳에서 이어 보여 준다 (Step 5, 새로고침해도 진도 유지).
   useEffect(() => {
     let alive = true;
@@ -58,6 +77,7 @@ export default function LearnCards({ chapterId, items, speakHref, chapterTitle }
         setResumedAt(saved.learn_index);
       }
       loaded.current = true;
+      setReady(true);
     });
     return () => {
       alive = false;
@@ -76,7 +96,7 @@ export default function LearnCards({ chapterId, items, speakHref, chapterTitle }
 
   function restart() {
     setResumedAt(null);
-    setIndex(0);
+    goTo(0);
   }
 
   return (
@@ -139,11 +159,13 @@ export default function LearnCards({ chapterId, items, speakHref, chapterTitle }
         <ListenControl state={voice} onListen={() => listenItem(item)} human={Boolean(clipOf(item.id))} />
       </section>
 
+      <AutoplaySwitch on={autoplay} onChange={setAutoplay} label="카드가 나오면 바로 들려주기" className="mt-3" />
+
       {/* 긴 문장 카드에서도 스크롤 없이 누를 수 있게 화면 아래에 붙여 둔다. */}
       <div className={BOTTOM_BAR}>
         <button
           type="button"
-          onClick={() => setIndex(index - 1)}
+          onClick={() => goTo(index - 1)}
           disabled={isFirst}
           className={SECONDARY_BUTTON}
         >
@@ -154,7 +176,7 @@ export default function LearnCards({ chapterId, items, speakHref, chapterTitle }
             말하기 시작
           </Link>
         ) : (
-          <button type="button" onClick={() => setIndex(index + 1)} className={PRIMARY_BUTTON}>
+          <button type="button" onClick={() => goTo(index + 1)} className={PRIMARY_BUTTON}>
             다음
           </button>
         )}

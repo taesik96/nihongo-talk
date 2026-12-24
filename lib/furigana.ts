@@ -88,6 +88,10 @@ const FIXED_WORDS: { pattern: RegExp; reading: (match: string) => string }[] = [
   { pattern: /主(?=の過越|の祭り|よ)/g, reading: () => "しゅ" },
   { pattern: /世々/g, reading: () => "よよ" },
   { pattern: /あなた方/g, reading: () => "あなたがた" },
+  // 천국 가족과 지상 가족 발표 (2026-12-24): 사전은 ひじりしょ·そうぞくじん·あるじ로 읽는다
+  { pattern: /聖所/g, reading: () => "せいじょ" },
+  { pattern: /相続人/g, reading: () => "そうぞくにん" },
+  { pattern: /(?<=全能の)主/g, reading: () => "しゅ" },
   { pattern: /投壺/g, reading: () => "とうこ" }, // 사전에 없는 낱말 (2026-11-30)
   { pattern: /\d+分/g, reading: (m) => minutesReading(Number(m.slice(0, -1))) ?? "" },
   // 사전은 通った를 늘 とおった(지나갔다)로 읽는다. 장소에 "다니다"면 かよう (2026-11-29, 「教会に通ったことある？」).

@@ -120,8 +120,9 @@ export default function BinderFigure({
         onClick={() => setOpen(true)}
         aria-label={`바인더 ${figure.pageName} 전체 보기`}
         // 쪽 전체처럼 세로로 긴 부분도 화면 높이의 maxVh%를 넘지 않게 폭을 줄인다
+        // 테두리는 ring(그림자)으로 그린다: border는 안쪽 크기를 줄여 % 위치가 어긋나, 얇은 띠(한 줄짜리 부분)에서 윗줄이 보이고 아랫부분이 잘렸다 (2026-12-24).
         style={{ ...boxStyle, width: `min(100%, calc(${maxVh}dvh * ${(w / h).toFixed(4)}))` }}
-        className="relative mx-auto block overflow-hidden rounded-2xl border border-brand-100 bg-white"
+        className="relative mx-auto block overflow-hidden rounded-2xl bg-white ring-1 ring-brand-100"
       >
         <img
           ref={imgRef}

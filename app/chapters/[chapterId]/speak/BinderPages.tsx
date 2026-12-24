@@ -6,7 +6,8 @@ import BinderFigure from "@/components/BinderFigure";
 import { BINDER_H, BINDER_W, type BinderFigureData } from "@/lib/binder";
 import { loadProgress, saveProgress } from "@/lib/progress";
 import type { ItemView } from "@/lib/ruby";
-import { useBooleanPref, useChoicePref } from "@/lib/prefs";
+import { useChoicePref } from "@/lib/prefs";
+import AutoplaySwitch, { useCardAutoplay } from "@/components/AutoplaySwitch";
 import { primeSpeech } from "@/lib/speech";
 import { BOTTOM_BAR, CARD, PRESS, PRIMARY_BUTTON, SECONDARY_BUTTON, FOCUS_RING } from "@/lib/ui";
 import BinderQuiz, { QUIZ_SIZE, readQuizBest } from "./BinderQuiz";
@@ -18,7 +19,7 @@ import SpeakPractice from "./SpeakPractice";
 // 끝낸 쪽은 이 기기에 기억하고(nt_binder_pages_v1), 모든 쪽을 끝내면 배우기·말하기 끝으로 저장한다.
 // 쪽마다 주요 낱말과 퀴즈 (2026-12-06 관리자): 쪽 연습을 마치면 [이 쪽 퀴즈], 쪽 목록에도 [퀴즈].
 // 공부 방법 고르기 (2026-12-18 관리자): 쪽 전체 화면에서 [낱말부터 하나씩](BinderWords) 또는 [문장 바로 읽기]를 고른다.
-// 고른 방법은 이 기기에 기억해 다음 쪽에서 먼저 보여 준다(nt_binder_mode). 낱말·문장이 나오면 저절로 들려준다(nt_binder_autoplay).
+// 고른 방법은 이 기기에 기억해 다음 쪽에서 먼저 보여 준다(nt_binder_mode). 낱말·문장이 나오면 저절로 들려준다(nt_card_autoplay, 일반 배우기 카드와 같은 설정).
 
 export type BinderPage = {
   /** 쪽 번호 (그림이 없는 마무리 인사는 "end") */
@@ -93,7 +94,7 @@ export default function BinderPages({
   /** 지난번에 고른 공부 방법 (낱말부터 / 문장 바로) */
   const [mode, setMode] = useChoicePref("nt_binder_mode", MODES, "words");
   /** 낱말·문장이 나오면 저절로 들려주기 */
-  const [autoplay, setAutoplay] = useBooleanPref("nt_binder_autoplay", true);
+  const [autoplay, setAutoplay] = useCardAutoplay();
 
   useEffect(() => {
     // 이 기기에 기억한 끝낸 쪽 (화면을 그린 뒤에 읽는다: 서버에는 localStorage가 없다)
@@ -466,24 +467,6 @@ function ModeButton({ title, detail, last, onClick }: { title: string; detail: s
       </span>
       <span aria-hidden="true" className="text-2xl text-brand-700">
         ›
-      </span>
-    </button>
-  );
-}
-
-/** 낱말·문장이 나오면 저절로 들려주기 켜고 끄기 */
-function AutoplaySwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={() => onChange(!on)}
-      className={`mt-4 flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl bg-brand-50 px-4 py-2 text-left text-base text-brand-900 ${FOCUS_RING}`}
-    >
-      <span>낱말·문장이 나오면 바로 들려주기</span>
-      <span className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${on ? "bg-brand-600" : "bg-slate-300"}`}>
-        <span className={`absolute top-1 size-5 rounded-full bg-white shadow transition-transform ${on ? "translate-x-6" : "translate-x-1"}`} />
       </span>
     </button>
   );
