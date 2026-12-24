@@ -17,7 +17,7 @@ const SECTIONS: { title: string; note: string; ids: string[]; callOut?: string }
   {
     title: "① 말 걸기",
     note: "처음에는 늘 「あの、すみません」으로",
-    ids: ["mission-evangelism-s1", "mission-evangelism-s2", "mission-evangelism-s3", "mission-evangelism-s4"],
+    ids: ["mission-evangelism-s1", "mission-evangelism-s2", "mission-evangelism-s3", "mission-evangelism-s4", "mission-evangelism-s6"],
     callOut: "mission-evangelism-s1",
   },
   { title: "바쁘다고 하면", note: "웃으며 인사하고 다음 사람에게", ids: ["mission-evangelism-s5"] },

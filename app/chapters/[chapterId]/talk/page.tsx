@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getAllChapters, getChapter, getItem, getItems, getScenario, getTheme } from "@/lib/content";
 import { rubyFromReading } from "@/lib/furigana";
+import { SPLIT_NEXT } from "@/lib/sample-data";
 import { BACK_LINK } from "@/lib/ui";
 import TalkClient from "./TalkClient";
 
@@ -48,7 +49,19 @@ async function TalkContent({ params }: Pick<PageProps<"/chapters/[chapterId]/tal
     getScenario(chapter.id),
     getItems(chapter.id),
   ]);
-  const card = scenario?.opening_item_id ? await getItem(scenario.opening_item_id) : null;
+  const first = scenario?.opening_item_id ? await getItem(scenario.opening_item_id) : null;
+  // 한 문장씩 나눈 카드(lib/sample-data.ts CARD_SPLITS)가 첫 문장이면 대화를 시작할 때는 뒤 문장까지 이어 말한다
+  const next = first && SPLIT_NEXT[first.id] ? await getItem(SPLIT_NEXT[first.id]) : null;
+  const card =
+    first && next
+      ? {
+          ...first,
+          ja: first.ja + next.ja,
+          reading: first.reading + next.reading,
+          pron_ko: `${first.pron_ko} ${next.pron_ko}`,
+          meaning_ko: `${first.meaning_ko} ${next.meaning_ko}`,
+        }
+      : first;
   // 길에서 처음 보는 사람에게 말을 걸 때는 늘 「あの、すみません。」으로 시작한다 (2026-11-30 관리자)
   const openingItem =
     card && CALL_OUT_CHAPTERS.includes(chapter.id) && !card.ja.startsWith(CALL_OUT.ja)

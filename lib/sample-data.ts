@@ -721,6 +721,205 @@ const SPEECH1_ORDER = ["s33","s34","s1","s2","s35","s4","s5","s6","s7","s8","s12
   });
 }
 
+// 두 문장이던 카드를 한 문장씩 나눈 것 (2026-12-24 관리자: "2문장이라 초보한테 힘들어 1문장씩 나눠줘").
+// 앞 문장은 원래 카드(id 그대로)에 남기고, 뒤 문장은 새 번호 카드로 바로 뒤에 둔다.
+// 바인더(mission-speech-basic)와 천국 가족 챕터는 카드 정의에서 직접 나눴다.
+//
+// 상황극 첫 문장(opening_item_id)인 카드는 대화를 시작할 때 뒤 카드와 이어서 말한다 (talk/page.tsx SPLIT_NEXT),
+// 「もしもし、こんにちは。」만 말하고 누구인지 밝히지 않으면 대화가 어색해서.
+
+export type SplitPart = { ja: string; reading: string; pron_ko: string; meaning_ko: string };
+export type CardSplit = { from: string; to: string; first: SplitPart; second: SplitPart };
+
+const part = (ja: string, reading: string, pron_ko: string, meaning_ko: string): SplitPart => ({
+  ja,
+  reading,
+  pron_ko,
+  meaning_ko,
+});
+
+/** 유월절은 아주 중요합니다 / 오늘 꼭 지켜 보세요 (세 챕터에 같은 문장) */
+const PASSOVER_IMPORTANT = part(
+  "過越祭はとっても重要です。",
+  "すぎこしさいはとってもじゅうようです。",
+  "스기코시사이와 톳떼모 주우요오데스.",
+  "유월절은 아주 중요합니다.",
+);
+const PASSOVER_TODAY = part(
+  "今日ぜひ守ってみてください。",
+  "きょうぜひまもってみてください。",
+  "쿄오 제히 마못테 미테쿠다사이.",
+  "오늘 꼭 지켜 보세요.",
+);
+
+export const CARD_SPLITS: CardSplit[] = [
+  {
+    from: "mission-evangelism-s4",
+    to: "mission-evangelism-s6",
+    first: part("五分ぐらいかかります。", "ごふんぐらいかかります。", "고훈 구라이 카카리마스.", "5분 정도 걸립니다."),
+    second: part("大丈夫ですか?", "だいじょうぶですか?", "다이죠오부 데스카?", "괜찮으세요?"),
+  },
+  { from: "mission-passover-s4", to: "mission-passover-s16", first: PASSOVER_IMPORTANT, second: PASSOVER_TODAY },
+  { from: "mission-baptism-s8", to: "mission-baptism-s15", first: PASSOVER_IMPORTANT, second: PASSOVER_TODAY },
+  {
+    from: "mission-followup-s1",
+    to: "mission-followup-s12",
+    first: part("もしもし、こんにちは。", "もしもし、こんにちは。", "모시모시, 곤니치와.", "여보세요, 안녕하세요."),
+    second: part(
+      "わたしは何日か前にお会いしたキムと申します。",
+      "わたしはなんにちかまえにおあいしたキムともうします。",
+      "와타시와 난니치카 마에니 오아이시타 키무토 모오시마스.",
+      "저는 며칠 전에 만났던 김이라고 합니다.",
+    ),
+  },
+  {
+    from: "mission-followup-s10",
+    to: "mission-followup-s13",
+    first: part("分かりました。", "わかりました。", "와카리마시타.", "알겠어요."),
+    second: part("ではその時に会いましょう。", "ではそのときにあいましょう。", "데와 소노 토키니 아이마쇼오.", "그럼 그때 만나요."),
+  },
+  {
+    from: "mission-meetup-s9",
+    to: "mission-meetup-s13",
+    first: part(
+      "教会を紹介するビデオがあります。",
+      "きょうかいをしょうかいするビデオがあります。",
+      "쿄카이오 쇼오카이스루 비데오가 아리마스.",
+      "교회를 소개하는 영상이 있어요.",
+    ),
+    second: part("一緒に見てみませんか?", "いっしょにみてみませんか?", "잇쇼니 미테 미마셍카?", "함께 보실래요?"),
+  },
+  {
+    from: "mission-meetup-s12",
+    to: "mission-meetup-s14",
+    first: part("大丈夫です。", "だいじょうぶです。", "다이죠오부데스.", "괜찮아요."),
+    second: part("また連絡しますね。", "またれんらくしますね。", "마타 렌라쿠시마스네.", "또 연락할게요."),
+  },
+  {
+    from: "mission-speech-1-s16",
+    to: "mission-speech-1-s38",
+    first: part("シオンがどこなのかご存じですか?", "シオンがどこなのかごぞんじですか?", "시온가 도코나노카 고존지데스카?", "시온이 어딘지 아세요?"),
+    second: part(
+      "シオンを知らなければ災いから免れることはできませんよね?",
+      "シオンをしらなければわざわいからまぬかれることはできませんよね?",
+      "시옹오 시라나케레바 와자와이카라 마누카레루 코토와 데키마셍요네?",
+      "시온을 모른다면 재앙을 피할 수가 없겠죠?",
+    ),
+  },
+  {
+    from: "mission-speech-1-s18",
+    to: "mission-speech-1-s39",
+    first: part(
+      "日本にも有名な祭りがあるように、神様の祭りがあります。",
+      "にほんにもゆうめいなまつりがあるように、かみさまのまつりがあります。",
+      "니혼니모 유우메에나 마츠리가 아루요오니, 카미사마노 마츠리가 아리마스.",
+      "일본에도 유명한 축제가 있는 것처럼, 하나님의 축제가 있습니다.",
+    ),
+    second: part("それがまさに過越祭です。", "それがまさにすぎこしさいです。", "소레가 마사니 스기코시사이데스.", "그것이 바로 유월절입니다."),
+  },
+  { from: "mission-speech-1-s32", to: "mission-speech-1-s40", first: PASSOVER_IMPORTANT, second: PASSOVER_TODAY },
+  {
+    from: "mission-speech-2-s15",
+    to: "mission-speech-2-s27",
+    first: part("蒸発、凝結、降水。", "じょうはつ、ぎょうけつ、こうすい。", "죠오하츠, 교오케츠, 코오스이.", "증발, 응결, 강수."),
+    second: part("水はこのように循環します。", "みずはこのようにじゅんかんします。", "미즈와 코노요오니 쥰칸시마스.", "물은 이와 같이 순환합니다."),
+  },
+  {
+    from: "mission-speech-closing-s17",
+    to: "mission-speech-closing-s24",
+    first: part(
+      "教会に日本語が上手な友達がいます。",
+      "きょうかいににほんごがじょうずなともだちがいます。",
+      "쿄오카이니 니혼고가 죠오즈나 토모다치가 이마스.",
+      "교회에 일본어를 잘 하는 친구가 있습니다.",
+    ),
+    second: part("一緒に行ってみませんか?", "いっしょにいってみませんか?", "잇쇼니 잇테미마셍카?", "같이 가보실래요?"),
+  },
+  {
+    from: "mission-speech-closing-s23",
+    to: "mission-speech-closing-s25",
+    first: part("また会いましょう。", "またあいましょう。", "마타 아이마쇼오.", "또 만납시다."),
+    second: part("ありがとうございました。", "ありがとうございました。", "아리가토오 고자이마시타.", "감사했습니다."),
+  },
+  {
+    from: "mission-speech-eternal-s15",
+    to: "mission-speech-eternal-s36",
+    first: part(
+      "ヨハネによる福音書6章54節。",
+      "ヨハネによるふくいんしょろくしょうごじゅうよんせつ。",
+      "요하네니 요루 후쿠인쇼 로쿠쇼오 고주우욘세츠.",
+      "요한복음 6장 54절.",
+    ),
+    second: part(
+      "私の肉を食べ、私の血を飲む者は永遠の命を得、私はその人を終わりの日に復活させる。",
+      "わたしのにくをたべ、わたしのちをのむものはえいえんのいのちをえ、わたしはそのひとをおわりのひにふっかつさせる。",
+      "와타시노 니쿠오 타베, 와타시노 치오 노무 모노와 에이엔노 이노치오 에, 와타시와 소노 히토오 오와리노 히니 훅카츠 사세루.",
+      "내 살을 먹고 내 피를 마시는 자는 영생을 얻고, 마지막 날에 내가 그를 다시 살리리라.",
+    ),
+  },
+  {
+    from: "mission-speech-eternal-s18",
+    to: "mission-speech-eternal-s37",
+    first: part(
+      "ルカによる福音書22章7節。",
+      "ルカによるふくいんしょにじゅうにしょうななせつ。",
+      "루카니 요루 후쿠인쇼 니주우니쇼오 나나세츠.",
+      "누가복음 22장 7절.",
+    ),
+    second: part(
+      "行って、過越の食事ができるように準備しなさい。",
+      "いって、すぎこしのしょくじができるようにじゅんびしなさい。",
+      "잇테, 스기코시노 쇼쿠지가 데키루 요오니 준비 시나사이.",
+      "가서 유월절 음식을 먹을 수 있도록 준비하라.",
+    ),
+  },
+  {
+    from: "mission-speech-eternal-s20",
+    to: "mission-speech-eternal-s38",
+    first: part(
+      "イエスはパンを取り、私の体である。",
+      "イエスはパンをとり、わたしのからだである。",
+      "이에스와 팡오 토리, 와타시노 카라다데 아루.",
+      "예수께서 떡을 가지사, 이것은 내 몸이다.",
+    ),
+    second: part(
+      "この杯は、あなた方のために流される私の血による新しい契約である。",
+      "このさかずきは、あなたがたのためにながされるわたしのちによるあたらしいけいやくである。",
+      "코노 사카즈키와, 아나타가타노 타메니 나가사레루 와타시노 치니 요루 아타라시이 케이야쿠데 아루.",
+      "이 잔은 너희를 위하여 흘리는 내 피로 세우는 새 언약이다.",
+    ),
+  },
+  {
+    from: "mission-speech-eternal-s35",
+    to: "mission-speech-eternal-s39",
+    first: part("以上で発表を終わります。", "いじょうではっぴょうをおわります。", "이조오데 핫표오오 오와리마스.", "이상으로 발표를 마치겠습니다."),
+    second: part("ありがとうございました。", "ありがとうございました。", "아리가토오 고자이마시타.", "감사합니다."),
+  },
+];
+
+/** 나눈 카드 id → 뒤 문장 카드 id (상황극 첫 문장을 이어 말할 때 쓴다) */
+export const SPLIT_NEXT: Record<string, string> = Object.fromEntries(CARD_SPLITS.map((s) => [s.from, s.to]));
+
+/**
+ * 두 문장 카드를 한 문장씩 (2026-12-24 관리자): 앞 문장은 원래 카드에 남기고,
+ * 뒤 문장 카드는 원래 카드 바로 뒤 번호에 두고 그 뒤 카드들은 한 칸씩 민다.
+ */
+for (const split of CARD_SPLITS) {
+  const at = ITEMS.findIndex((x) => x.id === split.from);
+  if (at < 0) continue;
+  const orig = ITEMS[at];
+  for (const it of ITEMS) if (it.chapter_id === orig.chapter_id && it.sort_order > orig.sort_order) it.sort_order += 1;
+  const source = `${orig.source ?? ""} · 두 문장을 한 문장씩 나눔(관리자 2026-12-24)`.replace(/^ · /, "");
+  Object.assign(orig, split.first, { source });
+  ITEMS.splice(at + 1, 0, {
+    ...orig,
+    ...split.second,
+    id: split.to,
+    sort_order: orig.sort_order + 1,
+    source,
+  });
+}
+
 /* ---------------- 상황극 (scenarios 표) ----------------
    setting은 AI에게 보내는 설명이라 짧게 쓴다 (튜터 입력은 300자까지).
    선교 상황극은 관리자가 정한 7가지다 (2026-11-22). 생활·비즈니스는 Claude 초안이다. */
