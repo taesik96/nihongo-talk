@@ -146,10 +146,7 @@ export const SPEECH_TOPICS: { id: string; label: string }[] = [
   { id: "mission-speech-eternal", label: "영생의 길 유월절" },
   // 천국 가족과 지상 가족 (2026-12-24 관리자가 준 발표 원고)
   { id: "mission-heaven-family", label: "천국 가족과 지상 가족" },
-  { id: "mission-speech-1", label: "1편 재앙과 유월절" },
-  { id: "mission-speech-2", label: "2편 하나님의 존재" },
-  { id: "mission-speech-3", label: "3편 침례" },
-  { id: "mission-speech-closing", label: "마무리 멘트" },
+  // 5분 스피치 1·2·3편·마무리 멘트는 PT에서 숨겨서 발표 주제에서도 뺐다 (2026-12-25 관리자 정리, lib/pt-sections.ts)
 ];
 
 export function isSpeechChapter(id: string): boolean {

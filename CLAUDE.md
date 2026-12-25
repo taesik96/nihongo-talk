@@ -202,6 +202,7 @@
 - Supabase는 아이디 로그인이 없어서 lib/login-id.ts가 아이디를 `아이디@nihongo-talk.local`(받을 수 없는 주소)로 바꿔 signUp·signInWithPassword에 넘긴다. 대시보드에서 Confirm email을 끄고(가입하자마자 로그인), 익명 로그인도 끈다. 도메인을 바꾸면 004_members.sql 트리거도 바꾼다. 이 주소로 가입되는 것을 진짜 Supabase에서 확인했다 (2026-12-01).
 - 가입 코드: docs/sql/004_members.sql. auth.users BEFORE INSERT 트리거(nt_check_new_user)가 user_metadata의 invite_code를 invite_code 표의 sha256과 비교하고, 아이디 모양·닉네임 길이·익명 여부를 본 뒤 invite_code를 지워 저장한다. AFTER INSERT 트리거가 members에 아이디·닉네임을 넣는다. 코드가 틀리면 Supabase는 "Database error saving new user"만 주므로 화면은 "가입 코드가 맞지 않아요"로 안내한다 (lib/auth-messages.ts). 앱을 거치지 않은 가입도 코드 없이는 안 된다. 그래서 proxy·API는 "익명이 아닌 로그인"만 확인한다 (DB를 다시 읽지 않는다).
 - 처음 코드는 SQL Editor에서 set_invite_code_from_dashboard, 그 뒤로는 관리자 화면(admin_set_invite_code). 코드는 해시만 저장해 다시 볼 수 없다.
+- 초대 링크 (2026-12-25 관리자: 같이 가는 6명이 코드를 넣지 않고 바로 가입하게. 코드를 없애면 주소를 아는 누구나 AI를 써서 링크로 정함): `/signup#code=…` (lib/invite-link.ts). # 뒤는 서버로 가지 않아 기록에 남지 않는다. 가입 화면은 코드 칸을 숨기고 "초대 링크로 들어왔어요"를 보여 주며, 코드가 틀리면 칸을 다시 보여 준다. 확인은 그대로 DB 트리거. 관리자 화면 가입 코드 카드: 새 코드를 정하면 바로 링크, 아니면 "초대 링크 만들기"에 지금 코드를 넣어 만든다([링크 복사][카톡 등으로 보내기]). 안드로이드 앱 안 브라우저에서 크롬으로 넘길 때는 intent에 #을 실을 수 없어 ?code=로 넘긴다(InAppBrowserNotice). 다 가입하면 코드를 바꿔 링크를 끝낸다.
 - 비밀번호를 잊으면 관리자 화면 회원 목록의 [비밀번호 새로 정하기] (admin_set_member_password: is_admin 확인, extensions.crypt bf로 auth.users.encrypted_password를 바꾸고 그 회원의 auth.sessions를 지운다). 비밀 키 없이 하는 방법이라 공식 Admin API가 아니다. 진짜 Supabase에서 처음 쓸 때 그 회원이 새 비밀번호로 로그인되는지 확인한다.
 - 화면: /login, /signup (components/auth/AuthFields.tsx), MY의 내 계정(app/(tabs)/my/MyAccount.tsx: 아이디·닉네임, 비밀번호 바꾸기 updateUser, 로그아웃), 관리자 화면 아래 MembersPanel(가입 코드, 회원 목록).
 - 로그아웃하면 이 기기의 단어장 사본(nt_wordbook_v1)을 지운다 (lib/wordbook.ts forgetLocalWords: 다음 사람 계정으로 옮겨지지 않게). 로그인 전에 이 기기에 쌓인 단어장은 처음 로그인한 계정으로 옮겨진다 (원래 있던 syncOnce). 천국의 집·전도 데모(nt_heaven_demo_v1)는 기기에 그대로 남는다.
@@ -278,3 +279,8 @@
 - 순서: app/(tabs)/page.tsx dailyPool (전도 순서 챕터 lib/mission-path.ts의 문장, 챕터 순서·카드 순서, 낱말 제외, 샘플 기준 124개). 후리가나 사전을 읽어서 "use cache"(콘텐츠와 같은 cacheTag)로 감쌌다 (안 감싸면 HOME 미리 만들기가 빌드에서 막힌다). next.config.ts에 "/"·"/today" 사전 포함.
 - 화면: app/(tabs)/HomeDaily.tsx ("오늘은 이것만" 아래, 주요 버튼은 위 하나라 이 카드 버튼은 보조 모양). 연습은 /today?id= (app/today/DailyPractice.tsx: SpeakPractice binder 모드, 그림 없음, 저절로 듣기, [② 건너뛰고]는 숨김 binder.skipSecond false). ①·②를 모두 통과해야 마스터 (SpeakPractice onFinished가 통과한 "id#0"·"id#1"을 넘긴다).
 - 저장: lib/daily-sentence.ts (이 기기 localStorage nt_daily_sentence_v1: done·lastDay·lastId). 아직 마스터하지 않은 첫 문장이 오늘 문장, 마스터한 날은 그 문장을 ✓로 계속 보여 주고 다음 날 다음 문장. 쉬어도 건너뛰지 않고, 다 마치면 처음부터 다시. 처음 마스터한 문장만 +50 (heaven daily).
+
+## PT 정리 (2026-12-25) 메모
+- 관리자: "초단기 선교에 필요한 것과 본격적인 성경 공부 발표를 나누고, 비즈니스 일본어나 이전 부분은 일단 없애 줘". PT 첫 화면은 lib/pt-sections.ts의 두 묶음만: "선교 일본어"(0 왕초보 첫걸음 → 1 첫 만남·발표 부탁 → 2 바인더 발표 → 3 유월절 이야기(초대) → 4 교회 가는 길 → 5 라인 교환·약속 → 6 다시 연락 → 7 약속 날 만남 → 8 유월절과 침례, 목록 순서대로 위에서 아래로)와 "발표"(천국 가족과 지상 가족, 영생의 길 유월절). 왕초보 첫걸음을 0번으로 둔 것과 아래 탭 5개를 그대로 둔 것은 관리자가 골랐다.
+- 숨긴 것: 생활(왕초보 첫걸음 빼고)·비즈니스 테마, 카페에서, 예배와 기도 설명, 5분 스피치 1·2·3편·마무리 멘트(발표 주제 SPEECH_TOPICS에서도 뺌), 우리 교회 성경진리. 화면에서만 숨겼고 Supabase 문장은 그대로다. 다시 꺼내려면 pt-sections.ts에 챕터 id를 넣는다. 관리자 화면에는 모두 그대로 보인다.
+- 주소는 전과 같은 /themes/<묶음 id> (mission, speech). /themes/life·business는 /pt로 보낸다. 레슨 화면의 [← 뒤로]는 ptBackHref·ptBackLabel(그 챕터의 묶음). HOME "오늘은 이것만" 추천 순서와 내 기록의 챕터별 진도도 이 묶음 순서다. 묶음 순서는 chapters.sort_order가 아니라 이 목록이 정한다.

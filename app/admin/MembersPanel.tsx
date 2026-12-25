@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Field, FormError } from "@/components/auth/AuthFields";
 import { INVITE_CODE_MIN, PASSWORD_MAX, PASSWORD_MIN } from "@/lib/login-id";
+import { inviteLink } from "@/lib/invite-link";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { CARD, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
 
@@ -79,9 +80,10 @@ function InviteCode() {
         </p>
         {saved && (
           <p role="status" className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-base font-semibold text-emerald-800">
-            새 가입 코드: {saved} (모임에 알려 주세요)
+            새 가입 코드: {saved}
           </p>
         )}
+        {saved && <InviteLinkBox code={saved} />}
         <form onSubmit={submit} className="mt-4 flex flex-col gap-3" noValidate>
           <Field label="새 가입 코드" help={`${INVITE_CODE_MIN}~40자. 대문자·소문자는 가리지 않아요.`}>
             {({ id, describedBy }) => (
@@ -105,8 +107,86 @@ function InviteCode() {
             {busy ? "바꾸는 중…" : "가입 코드 바꾸기"}
           </button>
         </form>
+        {!saved && <MakeInviteLink />}
       </div>
     </section>
+  );
+}
+
+/** 지금 가입 코드로 초대 링크 만들기 (코드는 해시만 저장해 화면이 다시 읽을 수 없어서 관리자가 넣는다) */
+function MakeInviteLink() {
+  const [code, setCode] = useState("");
+  const ready = code.trim().length >= INVITE_CODE_MIN;
+  return (
+    <div className="mt-6 border-t border-slate-200 pt-5">
+      <h3 className="text-lg font-bold">초대 링크 만들기</h3>
+      <p className="mt-1 text-base text-slate-600">
+        지금 가입 코드를 넣으면, 누르기만 하면 코드 없이 가입되는 링크를 만들어 줘요. 위에서 새 코드를 정해도 링크가 바로 나와요.
+      </p>
+      <Field label="지금 가입 코드">
+        {({ id, describedBy }) => (
+          <input
+            id={id}
+            aria-describedby={describedBy}
+            type="text"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            autoComplete="off"
+            maxLength={40}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            className={`mt-2 ${TEXT_INPUT}`}
+          />
+        )}
+      </Field>
+      {ready && <InviteLinkBox code={code} />}
+    </div>
+  );
+}
+
+/** 초대 링크와 [링크 복사]·[보내기] (카톡 등) */
+function InviteLinkBox({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  const link = inviteLink(window.location.origin, code);
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      window.prompt("아래 링크를 길게 눌러 복사해 주세요.", link);
+    }
+  }
+
+  async function share() {
+    try {
+      await navigator.share({ title: "니혼고 토크 초대", text: "니혼고 토크 가입 링크예요. 누르고 아이디·닉네임·비밀번호만 정하면 돼요.", url: link });
+    } catch {
+      // 보내기 창을 닫은 것
+    }
+  }
+
+  return (
+    <div className="mt-4 rounded-2xl bg-brand-50 px-4 py-4">
+      <p className="text-base font-semibold text-brand-900">초대 링크</p>
+      <p className="mt-1 break-all font-mono text-base text-slate-800">{link}</p>
+      <div className="mt-3 flex flex-col gap-2">
+        <button type="button" onClick={copy} className={SECONDARY_BUTTON}>
+          {copied ? "복사했어요 ✓" : "링크 복사"}
+        </button>
+        {canShare && (
+          <button type="button" onClick={share} className={SECONDARY_BUTTON}>
+            카톡 등으로 보내기
+          </button>
+        )}
+      </div>
+      <p className="mt-3 text-base text-slate-600">
+        링크를 받은 사람은 누구나 가입할 수 있어요. 다 가입한 뒤나 링크가 퍼졌을 때는 위에서 가입 코드를 바꾸면 이 링크는 더 쓸 수 없어요. 코드를 틀리게 넣으면 링크로 가입이 안 되니, 새 코드를 정해서 나온 링크를 쓰는 게 가장 확실해요.
+      </p>
+    </div>
   );
 }
 

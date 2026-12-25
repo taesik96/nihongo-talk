@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { ptBackHref, ptBackLabel } from "@/lib/pt-sections";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { hasBinder } from "@/lib/binder";
-import { getAllChapters, getChapter, getItems, getTheme } from "@/lib/content";
+import { getAllChapters, getChapter, getItems } from "@/lib/content";
 import { withRuby } from "@/lib/furigana";
 import { recordingFor } from "@/lib/recordings";
 import { BACK_LINK, CARD_LINK } from "@/lib/ui";
@@ -42,14 +43,14 @@ async function LearnContent({ params }: Pick<PageProps<"/chapters/[chapterId]/le
   const chapter = await getChapter(chapterId);
   if (!chapter) notFound();
 
-  const [theme, rawItems] = await Promise.all([getTheme(chapter.theme_id), getItems(chapter.id)]);
-  const backHref = `/themes/${chapter.theme_id}`;
+  const rawItems = await getItems(chapter.id);
+  const backHref = ptBackHref(chapter.id);
   // 바인더 그림이 있는 챕터는 배우기+말하기를 한 화면으로 (2026-12-05, 말하기 주소와 같은 화면)
   if (hasBinder(chapter.id)) {
     return (
       <>
         <Link href={backHref} prefetch className={BACK_LINK}>
-          ← {theme?.title ?? "챕터 목록"}
+          ← {ptBackLabel(chapter.id)}
         </Link>
         <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
         <BinderPractice chapter={chapter} items={rawItems} backHref={backHref} />
@@ -61,7 +62,7 @@ async function LearnContent({ params }: Pick<PageProps<"/chapters/[chapterId]/le
   return (
     <>
       <Link href={backHref} prefetch className={BACK_LINK}>
-        ← {theme?.title ?? "챕터 목록"}
+        ← {ptBackLabel(chapter.id)}
       </Link>
       <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
       {/* 사람 발표 녹음이 있는 챕터: 따라 하기 화면 바로가기 (2026-12-18) */}

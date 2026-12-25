@@ -1,22 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import ChapterProgressBadges from "@/components/ChapterProgressBadges";
-import { getChapters, getItems, getTheme, getThemes, type Chapter } from "@/lib/content";
-import { MISSION_PATH } from "@/lib/mission-path";
+import { getChapter, getItems, type Chapter } from "@/lib/content";
+import { getPtSection, PT_SECTIONS } from "@/lib/pt-sections";
 import { BACK_LINK, CARD_LINK, SECONDARY_BUTTON } from "@/lib/ui";
 
-// 샘플 데이터의 테마는 모두 빌드 때 미리 만들어 둔다.
+// PT 묶음 화면 (2026-12-25 관리자): 주소는 전과 같은 /themes/<id>이지만, 테마 대신 lib/pt-sections.ts의 묶음
+// ("mission" 선교 일본어, "speech" 발표)을 보여 준다. 챕터는 묶음 목록 순서대로 위에서 아래로.
+// 숨긴 테마(/themes/life, /themes/business)로 들어오면 PT 첫 화면으로 보낸다.
+
 export async function generateStaticParams() {
-  const themes = await getThemes();
-  return themes.map((theme) => ({ themeId: theme.id }));
+  return PT_SECTIONS.map((section) => ({ themeId: section.id }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/themes/[themeId]">): Promise<Metadata> {
   const { themeId } = await params;
-  const theme = await getTheme(themeId);
-  return { title: theme ? `${theme.title} | 니혼고 토크` : "니혼고 토크" };
+  const section = getPtSection(themeId);
+  return { title: section ? `${section.title} | 니혼고 토크` : "니혼고 토크" };
 }
 
 export default function ThemePage({ params }: PageProps<"/themes/[themeId]">) {
@@ -25,7 +27,7 @@ export default function ThemePage({ params }: PageProps<"/themes/[themeId]">) {
       <Link href="/pt" prefetch className={BACK_LINK}>
         ← PT 정규 학습
       </Link>
-      {/* 주소(테마)에 따라 바뀌는 부분은 Suspense 안에 둔다. 화면 틀이 먼저 바로 뜨고 내용이 이어서 채워진다. */}
+      {/* 주소(묶음)에 따라 바뀌는 부분은 Suspense 안에 둔다. 화면 틀이 먼저 바로 뜨고 내용이 이어서 채워진다. */}
       <Suspense
         fallback={<p className="mt-16 text-center text-base text-slate-600">불러오는 중…</p>}
       >
@@ -37,62 +39,49 @@ export default function ThemePage({ params }: PageProps<"/themes/[themeId]">) {
 
 async function ThemeContent({ params }: Pick<PageProps<"/themes/[themeId]">, "params">) {
   const { themeId } = await params;
-  const theme = await getTheme(themeId);
-  if (!theme) notFound();
+  const section = getPtSection(themeId);
+  if (!section) redirect("/pt");
 
-  const chapters = await getChapters(theme.id);
-  const rows = await Promise.all(
-    chapters.map(async (chapter) => {
-      const items = await getItems(chapter.id);
-      return {
-        chapter,
-        words: items.filter((item) => item.kind === "word").length,
-        sentences: items.filter((item) => item.kind === "sentence").length,
-      };
-    }),
-  );
+  const rows: Row[] = [];
+  for (const { id, step } of section.chapters) {
+    const chapter = await getChapter(id);
+    if (!chapter) continue;
+    const items = await getItems(chapter.id);
+    rows.push({
+      chapter,
+      step,
+      words: items.filter((item) => item.kind === "word").length,
+      sentences: items.filter((item) => item.kind === "sentence").length,
+    });
+  }
 
   return (
     <>
-      <h1 className="mt-1 text-3xl font-bold">{theme.title}</h1>
-      <p className="mt-2 text-base text-slate-600">챕터를 골라 주세요.</p>
-      {/* 선교 테마: 전도 현장 카드 바로가기 (2026-12-01) */}
-      {theme.id === "mission" && (
+      <h1 className="mt-1 text-3xl font-bold">{section.title}</h1>
+      <p className="mt-2 text-base text-slate-600">{section.description}</p>
+      {/* 선교 일본어: 전도 현장 카드 바로가기 (2026-12-01) */}
+      {section.id === "mission" && (
         <Link href="/trip/cards" prefetch className={`mt-4 ${SECONDARY_BUTTON}`}>
           현장 카드 보기 (전도 문장 모음)
         </Link>
       )}
-
-      {theme.id === "mission" ? (
-        // 선교 테마: 전도 순서대로 먼저, 나머지는 더 배우기 (lib/mission-path.ts)
-        <>
-          <h2 className="mt-8 text-xl font-bold">전도 순서대로</h2>
-          <p className="mt-1 text-base text-slate-600">발표 부탁 → 발표 → 교회 안내·연락·약속 → 유월절과 침례</p>
-          <ChapterList rows={rows.filter((row) => row.chapter.id in MISSION_PATH)} className="mt-4" />
-          <h2 className="mt-10 text-xl font-bold">더 배우기</h2>
-          <ChapterList rows={rows.filter((row) => !(row.chapter.id in MISSION_PATH))} className="mt-4" />
-        </>
-      ) : (
-        <ChapterList rows={rows} className="mt-8" />
-      )}
+      <ChapterList rows={rows} className="mt-8" />
     </>
   );
 }
 
-type Row = { chapter: Chapter; words: number; sentences: number };
+type Row = { chapter: Chapter; step: string; words: number; sentences: number };
 
 function ChapterList({ rows, className }: { rows: Row[]; className: string }) {
   return (
       <ul className={`${className} flex flex-col gap-4`}>
-        {rows.map(({ chapter, words, sentences }) => (
+        {rows.map(({ chapter, step, words, sentences }) => (
           <li key={chapter.id}>
             {words + sentences > 0 ? (
               <Link href={`/chapters/${chapter.id}/learn`} prefetch className={CARD_LINK}>
-                {MISSION_PATH[chapter.id] && (
-                  <span className="mb-1 w-fit rounded-full bg-brand-100 px-2.5 py-0.5 text-base font-semibold text-brand-900">
-                    {MISSION_PATH[chapter.id]}
-                  </span>
-                )}
+                <span className="mb-1 w-fit rounded-full bg-brand-100 px-2.5 py-0.5 text-base font-semibold text-brand-900">
+                  {step}
+                </span>
                 <span className="flex items-center gap-2 text-xl font-bold">
                   {chapter.title}
                   {chapter.ai_locked && (

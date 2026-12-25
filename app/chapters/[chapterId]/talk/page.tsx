@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { ptBackHref, ptBackLabel } from "@/lib/pt-sections";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getAllChapters, getChapter, getItem, getItems, getScenario, getTheme } from "@/lib/content";
+import { getAllChapters, getChapter, getItem, getItems, getScenario } from "@/lib/content";
 import { rubyFromReading } from "@/lib/furigana";
 import { SPLIT_NEXT } from "@/lib/sample-data";
 import { BACK_LINK } from "@/lib/ui";
@@ -44,8 +45,7 @@ async function TalkContent({ params }: Pick<PageProps<"/chapters/[chapterId]/tal
   const chapter = await getChapter(chapterId);
   if (!chapter) notFound();
 
-  const [theme, scenario, items] = await Promise.all([
-    getTheme(chapter.theme_id),
+  const [scenario, items] = await Promise.all([
     getScenario(chapter.id),
     getItems(chapter.id),
   ]);
@@ -73,7 +73,7 @@ async function TalkContent({ params }: Pick<PageProps<"/chapters/[chapterId]/tal
           meaning_ko: `${CALL_OUT.ko} ${card.meaning_ko}`,
         }
       : card;
-  const backHref = `/themes/${chapter.theme_id}`;
+  const backHref = ptBackHref(chapter.id);
 
   return (
     <>
@@ -84,7 +84,7 @@ async function TalkContent({ params }: Pick<PageProps<"/chapters/[chapterId]/tal
           serverStt={Boolean(process.env.OPENAI_API_KEY)}
           chapterTitle={chapter.title}
           backHref={backHref}
-          backLabel={theme?.title ?? "챕터 목록"}
+          backLabel={ptBackLabel(chapter.id)}
           // 화면에 필요한 것만 넘긴다 (AI에게 보내는 상황 설명은 서버에만 둔다).
           scenario={{
             description_ko: scenario.description_ko,
@@ -111,7 +111,7 @@ async function TalkContent({ params }: Pick<PageProps<"/chapters/[chapterId]/tal
       ) : (
         <>
           <Link href={backHref} prefetch className={`mt-4 ${BACK_LINK}`}>
-            ← {theme?.title ?? "챕터 목록"}
+            ← {ptBackLabel(chapter.id)}
           </Link>
           <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
           <p className="mt-8 rounded-2xl bg-brand-50 px-5 py-4 text-base text-slate-700">

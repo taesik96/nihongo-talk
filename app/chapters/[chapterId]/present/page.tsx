@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { ptBackHref, ptBackLabel } from "@/lib/pt-sections";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getChapter, getItems, getTheme } from "@/lib/content";
+import { getChapter, getItems } from "@/lib/content";
 import { withRuby } from "@/lib/furigana";
 import { isSpeechChapter, SPEECH_TOPICS } from "@/lib/trip";
 import PresentClient from "./PresentClient";
@@ -33,7 +34,7 @@ async function PresentContent({ params }: Pick<PageProps<"/chapters/[chapterId]/
   const { chapterId } = await params;
   const chapter = isSpeechChapter(chapterId) ? await getChapter(chapterId) : null;
   if (!chapter) notFound();
-  const [theme, items] = await Promise.all([getTheme(chapter.theme_id), getItems(chapter.id)]);
+  const items = await getItems(chapter.id);
   const sentences = await withRuby(items.filter((item) => item.kind === "sentence"));
   const topic = SPEECH_TOPICS.find((t) => t.id === chapter.id);
 
@@ -44,8 +45,8 @@ async function PresentContent({ params }: Pick<PageProps<"/chapters/[chapterId]/
       items={sentences}
       // .env.local에 OPENAI_API_KEY가 있어야 녹음 발표(서버 음성 인식)를 할 수 있다. 키 값은 넘기지 않는다.
       serverStt={Boolean(process.env.OPENAI_API_KEY)}
-      backHref={`/themes/${chapter.theme_id}`}
-      backLabel={theme?.title ?? "챕터 목록"}
+      backHref={ptBackHref(chapter.id)}
+      backLabel={ptBackLabel(chapter.id)}
     />
   );
 }

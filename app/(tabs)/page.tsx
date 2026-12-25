@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { cacheLife, cacheTag } from "next/cache";
-import { getChapters, getItems, getScenario, getThemes } from "@/lib/content";
+import { getChapter, getChapters, getItems, getScenario } from "@/lib/content";
 import { withRuby } from "@/lib/furigana";
 import { MISSION_PATH } from "@/lib/mission-path";
+import { PT_SECTIONS } from "@/lib/pt-sections";
 import { CARD, PRESS, FOCUS_RING } from "@/lib/ui";
 import HeavenHome from "./HeavenHome";
 import HomeDaily, { type DailySentence } from "./HomeDaily";
@@ -15,28 +16,18 @@ import HomeWords from "./HomeWords";
 // 하루 학습량·출석·연속 학습일은 저장이 생긴 뒤 (Step 5, 7) 채운다.
 
 /**
- * "오늘은 이것만" 추천 순서 (2026-12-01): 왕초보 첫걸음 → 선교 일본어(이 앱의 목적) → 생활 → 비즈니스.
- * 카드가 있는 챕터만. 내 진도로 하나를 고르는 것은 화면(HomeToday)이 한다.
+ * "오늘은 이것만" 추천 순서: PT에 보이는 챕터를 PT 순서대로 (2026-12-25 관리자: PT를 선교 일본어·발표 두 묶음으로 정리.
+ * 왕초보 첫걸음 → 전도 순서 → 발표). 카드가 있는 챕터만. 내 진도로 하나를 고르는 것은 화면(HomeToday)이 한다.
  */
-const THEME_ORDER = ["mission", "life", "business"];
-const FIRST = "life-survival";
-
 async function readyChapters(): Promise<TodayChapter[]> {
-  const themes = await getThemes();
-  const ordered = [...themes].sort((a, b) => {
-    const ia = THEME_ORDER.indexOf(a.id);
-    const ib = THEME_ORDER.indexOf(b.id);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-  });
   const ready: TodayChapter[] = [];
-  for (const theme of ordered) {
-    for (const chapter of await getChapters(theme.id)) {
-      if ((await getItems(chapter.id)).length === 0) continue;
-      ready.push({ id: chapter.id, title: chapter.title, themeTitle: theme.title, hasTalk: (await getScenario(chapter.id)) !== null });
+  for (const section of PT_SECTIONS) {
+    for (const { id } of section.chapters) {
+      const chapter = await getChapter(id);
+      if (!chapter || (await getItems(chapter.id)).length === 0) continue;
+      ready.push({ id: chapter.id, title: chapter.title, themeTitle: section.title, hasTalk: (await getScenario(chapter.id)) !== null });
     }
   }
-  const first = ready.findIndex((c) => c.id === FIRST);
-  if (first > 0) ready.unshift(...ready.splice(first, 1));
   return ready;
 }
 

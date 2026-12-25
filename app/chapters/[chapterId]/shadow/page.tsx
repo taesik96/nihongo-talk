@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { ptBackLabel } from "@/lib/pt-sections";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getChapter, getItems, getTheme } from "@/lib/content";
+import { getChapter, getItems } from "@/lib/content";
 import { withRuby } from "@/lib/furigana";
 import { RECORDINGS, recordingFor } from "@/lib/recordings";
 import { BACK_LINK } from "@/lib/ui";
@@ -35,7 +36,7 @@ async function ShadowContent({ params }: Pick<PageProps<"/chapters/[chapterId]/s
   const recording = recordingFor(chapterId);
   const chapter = recording ? await getChapter(chapterId) : null;
   if (!chapter || !recording) notFound();
-  const [theme, items] = await Promise.all([getTheme(chapter.theme_id), getItems(chapter.id)]);
+  const items = await getItems(chapter.id);
   const sentences = await withRuby(items.filter((item) => item.kind === "sentence"));
 
   return (
@@ -44,7 +45,7 @@ async function ShadowContent({ params }: Pick<PageProps<"/chapters/[chapterId]/s
         ← {chapter.title}
       </Link>
       <h1 className="mt-1 text-3xl font-bold">발표 녹음 따라 하기</h1>
-      <p className="mt-1 text-base text-slate-600">{theme?.title} · 실제 발표 목소리로 문장마다 듣고 따라 해요</p>
+      <p className="mt-1 text-base text-slate-600">{ptBackLabel(chapter.id)} · 실제 발표 목소리로 문장마다 듣고 따라 해요</p>
       <ShadowClient chapterId={chapter.id} items={sentences} />
     </>
   );

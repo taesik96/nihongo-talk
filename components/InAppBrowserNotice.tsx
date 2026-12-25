@@ -22,8 +22,10 @@ function externalHref(kind: Browser): string | null {
   const here = window.location.href;
   if (kind === "kakao") return `kakaotalk://web/openExternal?url=${encodeURIComponent(here)}`;
   if (kind === "android") {
-    const { host, pathname, search } = window.location;
-    return `intent://${host}${pathname}${search}#Intent;scheme=https;package=com.android.chrome;end`;
+    const { host, pathname, search, hash } = window.location;
+    // intent 주소에는 # 뒤를 실을 수 없어서, 초대 링크의 #code=…는 ?code=…로 넘긴다 (lib/invite-link.ts가 둘 다 읽는다)
+    const invite = hash.startsWith("#code=") ? `${search ? "&" : "?"}${hash.slice(1)}` : "";
+    return `intent://${host}${pathname}${search}${invite}#Intent;scheme=https;package=com.android.chrome;end`;
   }
   return null;
 }

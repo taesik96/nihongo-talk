@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { Field, FormError, LoginIdInput, PasswordInput, ShowPassword } from "@/components/auth/AuthFields";
 import { signupErrorMessage } from "@/lib/auth-messages";
 import {
@@ -15,6 +15,7 @@ import {
   normalizeLoginId,
   safeNextPath,
 } from "@/lib/login-id";
+import { readInviteCode, subscribeInviteCode } from "@/lib/invite-link";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { BACK_LINK, PRIMARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
 
@@ -33,6 +34,11 @@ function checkForm(f: { code: string; loginId: string; nickname: string; passwor
 export default function SignupForm() {
   const next = safeNextPath(useSearchParams().get("next"));
   const [code, setCode] = useState("");
+  // 초대 링크(#code=…)로 들어오면 가입 코드 칸을 숨기고 링크의 코드를 쓴다. 코드가 틀리면 칸을 다시 보여 준다.
+  const linkCode = useSyncExternalStore(subscribeInviteCode, readInviteCode, () => "");
+  const [linkFailed, setLinkFailed] = useState(false);
+  const fromLink = linkCode !== "" && !linkFailed;
+  const inviteCode = fromLink ? linkCode : code;
   const [loginId, setLoginId] = useState("");
   const [nickname, setNickname] = useState("");
   const [password, setPassword] = useState("");
@@ -45,7 +51,7 @@ export default function SignupForm() {
     event.preventDefault();
     const supabase = getBrowserClient();
     if (!supabase) return;
-    const problem = checkForm({ code, loginId, nickname, password, again });
+    const problem = checkForm({ code: inviteCode, loginId, nickname, password, again });
     if (problem) {
       setError(problem);
       return;
@@ -56,11 +62,17 @@ export default function SignupForm() {
       email: loginEmail(loginId),
       password,
       // 가입 코드는 DB가 확인하고 저장하지 않는다. 닉네임은 회원 표에 들어간다.
-      options: { data: { invite_code: code.trim(), nickname: nickname.trim() } },
+      options: { data: { invite_code: inviteCode.trim(), nickname: nickname.trim() } },
     });
     if (signUpError) {
       setBusy(false);
-      setError(signupErrorMessage(signUpError));
+      const message = signupErrorMessage(signUpError);
+      if (fromLink && message.startsWith("가입 코드")) {
+        setLinkFailed(true);
+        setError("초대 링크의 가입 코드가 맞지 않아요. 관리자에게 새 링크를 받거나 가입 코드를 넣어 주세요.");
+        return;
+      }
+      setError(message);
       return;
     }
     if (!data.session) {
@@ -80,6 +92,11 @@ export default function SignupForm() {
       </Link>
       <p className="mt-2 text-base text-slate-600">이름·이메일·전화번호는 받지 않아요. 아이디와 비밀번호를 잊지 않게 적어 두세요.</p>
       <form onSubmit={submit} className="mt-6 flex flex-col gap-5" noValidate>
+        {fromLink ? (
+          <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-base font-semibold text-emerald-800">
+            초대 링크로 들어왔어요. 가입 코드는 넣지 않아도 돼요.
+          </p>
+        ) : (
         <Field label="가입 코드" help="관리자(교회 모임)에게 받은 코드예요.">
           {({ id, describedBy }) => (
             <input
@@ -98,6 +115,7 @@ export default function SignupForm() {
             />
           )}
         </Field>
+        )}
         <Field label="아이디" help="영어 소문자와 숫자로 4~20자 (예: hana2026)">
           {({ id, describedBy }) => (
             <LoginIdInput id={id} describedBy={describedBy} value={loginId} onChange={setLoginId} autoComplete="username" />

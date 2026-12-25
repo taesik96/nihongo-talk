@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { ptBackHref, ptBackLabel } from "@/lib/pt-sections";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { hasBinder } from "@/lib/binder";
-import { getAllChapters, getChapter, getItems, getScenario, getTheme } from "@/lib/content";
+import { getAllChapters, getChapter, getItems, getScenario } from "@/lib/content";
 import { withRuby } from "@/lib/furigana";
 import { recordingFor } from "@/lib/recordings";
 import { isSpeechChapter } from "@/lib/trip";
@@ -43,18 +44,17 @@ async function SpeakContent({ params }: Pick<PageProps<"/chapters/[chapterId]/sp
   const chapter = await getChapter(chapterId);
   if (!chapter) notFound();
 
-  const [theme, items, scenario] = await Promise.all([
-    getTheme(chapter.theme_id),
+  const [items, scenario] = await Promise.all([
     getItems(chapter.id),
     getScenario(chapter.id),
   ]);
-  const backHref = `/themes/${chapter.theme_id}`;
+  const backHref = ptBackHref(chapter.id);
   // 바인더 그림이 있는 챕터는 배우기+말하기를 한 화면으로 (2026-12-05)
   if (hasBinder(chapter.id)) {
     return (
       <>
         <Link href={backHref} prefetch className={BACK_LINK}>
-          ← {theme?.title ?? "챕터 목록"}
+          ← {ptBackLabel(chapter.id)}
         </Link>
         <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
         <BinderPractice chapter={chapter} items={items} backHref={backHref} />
@@ -67,7 +67,7 @@ async function SpeakContent({ params }: Pick<PageProps<"/chapters/[chapterId]/sp
   return (
     <>
       <Link href={backHref} prefetch className={BACK_LINK}>
-        ← {theme?.title ?? "챕터 목록"}
+        ← {ptBackLabel(chapter.id)}
       </Link>
       <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
 
