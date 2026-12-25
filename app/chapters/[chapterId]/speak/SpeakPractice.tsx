@@ -59,8 +59,11 @@ type Props = {
   backHref: string;
   /** 끝난 뒤 이어 갈 AI 대화 주소. 상황극이 없는 챕터(5분 스피치)는 없다. */
   talkHref?: string;
-  /** 발표 화면의 "한 문장씩 따라 읽기"(2026-11-30): 끝까지 하면 부른다 (보상 기록) */
-  onFinished?: () => void;
+  /**
+   * 발표 화면의 "한 문장씩 따라 읽기"(2026-11-30): 끝까지 하면 부른다 (보상 기록).
+   * passed는 통과한 문장 id (바인더처럼 두 번 읽으면 "id#0"·"id#1"). HOME 오늘의 한 문장이 마스터인지 본다.
+   */
+  onFinished?: (passed: string[]) => void;
   /** 끝난 화면의 버튼 띠를 바꾼다 (발표 화면에서 다음 단계로) */
   finishedActions?: ReactNode;
   /** 끝난 화면 제목 */
@@ -77,6 +80,8 @@ type Props = {
     lastLabel?: string;
     /** 문장이 나타나면 ① 단계에서 저절로 한 번 들려준다 (2026-12-18 관리자: "처음 듣기 안 눌러도 소리 나오게") */
     autoplay?: boolean;
+    /** false면 [② 건너뛰고 …]를 숨긴다 (HOME 오늘의 한 문장: ②까지 통과해야 마스터) */
+    skipSecond?: boolean;
   };
 };
 
@@ -137,7 +142,7 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
   const busy = phase === "listening" || phase === "checking";
   /** 바인더 연습: ② 한글 발음 없이 읽기를 건너뛰는 버튼 (①을 통과한 뒤, 또는 ②를 아직 통과하지 않았을 때) */
   const canSkipSecond =
-    twoRounds && !busy && ((round === 0 && passedThis) || (round === 1 && !passedThis && !canSkip));
+    twoRounds && binder?.skipSecond !== false && !busy && ((round === 0 && passedThis) || (round === 1 && !passedThis && !canSkip));
   const skipSecondLabel =
     index === items.length - 1
       ? `② 건너뛰고 ${binder?.lastLabel ?? "끝내기"}`
@@ -277,7 +282,7 @@ export default function SpeakPractice({ chapterId, items, backHref, talkHref, on
       setFinished(true);
       // 끝까지 하면 말하기 끝 (Step 5). 바인더 연습은 쪽마다 BinderPages가 저장한다.
       if (!binder) void saveProgress(chapterId, { speak_done: true });
-      onFinished?.();
+      onFinished?.(passedIds);
       return;
     }
     if (twoRounds && round === 0 && !skipSecond) {

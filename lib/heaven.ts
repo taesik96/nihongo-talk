@@ -339,6 +339,7 @@ export const REWARDS = {
   tripRefused: { xp: 15, points: 100, label: "전도: 거절당해도 끝까지 인사" },
   quiz: { xp: 10, points: 50, label: "거절 표현 듣기 퀴즈" },
   binderQuiz: { xp: 10, points: 50, label: "바인더 쪽 퀴즈" },
+  daily: { xp: 10, points: 50, label: "오늘의 한 문장 마스터" },
   tripIgnored: { xp: 15, points: 100, label: "전도: 지나가 버려도 말을 걸었어요" },
   tripPresent: { xp: 40, points: 500, label: "전도: 발표" },
   tripRead: { xp: 30, points: 300, label: "전도: 따라 읽기 발표" },

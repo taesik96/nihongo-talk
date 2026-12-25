@@ -1,7 +1,11 @@
 import Link from "next/link";
+import { cacheLife, cacheTag } from "next/cache";
 import { getChapters, getItems, getScenario, getThemes } from "@/lib/content";
+import { withRuby } from "@/lib/furigana";
+import { MISSION_PATH } from "@/lib/mission-path";
 import { CARD, PRESS, FOCUS_RING } from "@/lib/ui";
 import HeavenHome from "./HeavenHome";
+import HomeDaily, { type DailySentence } from "./HomeDaily";
 import HomeToday, { type TodayChapter } from "./HomeToday";
 import HomeWords from "./HomeWords";
 
@@ -36,13 +40,37 @@ async function readyChapters(): Promise<TodayChapter[]> {
   return ready;
 }
 
+/**
+ * "오늘의 한 문장" 순서 (2026-12-25 관리자): 전도 순서 챕터(lib/mission-path.ts)의 문장을 챕터 순서·카드 순서대로.
+ * 바인더 "재앙과 유월절"(mission-speech-basic) 문장도 넣는다 (관리자 요청). 낱말 카드는 뺀다.
+ * 누가 어디까지 했는지는 화면(HomeDaily, 이 기기 저장)이 정한다.
+ */
+async function dailyPool(): Promise<DailySentence[]> {
+  // 후리가나 사전을 읽는 일이라 콘텐츠와 같이 캐시한다 (캐시하지 않으면 HOME을 미리 만들 수 없다)
+  "use cache";
+  cacheLife("hours");
+  cacheTag("content");
+  const pool: DailySentence[] = [];
+  for (const chapter of await getChapters("mission")) {
+    if (!(chapter.id in MISSION_PATH)) continue;
+    const sentences = (await getItems(chapter.id)).filter((item) => item.kind === "sentence");
+    for (const item of await withRuby(sentences)) {
+      pool.push({ id: item.id, ja: item.ja, ruby: item.ruby, pron_ko: item.pron_ko, meaning_ko: item.meaning_ko, chapter: chapter.title });
+    }
+  }
+  return pool;
+}
+
 export default async function Home() {
-  const chapters = await readyChapters();
+  const [chapters, daily] = await Promise.all([readyChapters(), dailyPool()]);
 
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 pt-6 pb-8">
       {/* 오늘은 이것만 (2026-12-01): 왕초보가 할 일 하나를 맨 위에서 바로 */}
       <HomeToday chapters={chapters} />
+
+      {/* 오늘의 한 문장 (2026-12-25): 하루 한 문장을 마스터할 때까지 늘 보여 준다 */}
+      <HomeDaily pool={daily} />
 
       {/* 내 천국 공간 (Step 10 데모, 2026-11-30): 집·펫·레벨, 그림 속 표지판으로 PT·MATE·전도에 간다 */}
       <HeavenHome />
