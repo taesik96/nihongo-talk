@@ -4,6 +4,8 @@
 // 여기 없는 챕터(생활·비즈니스, 카페, 예배와 기도, 5분 스피치 1·2·3편·마무리 멘트, 성경진리)는 화면에서만 숨긴다.
 // 저장된 문장(Supabase)은 지우지 않았다. 다시 꺼내려면 이 목록에 챕터 id를 넣는다.
 
+import { hasBinder } from "./binder";
+
 export type PtSection = {
   id: string;
   title: string;
@@ -72,7 +74,10 @@ export function ptBackLabel(chapterId: string): string {
 /**
  * 챕터 첫 화면 (2026-12-26 관리자: "챕터를 누르면 공부·시험 화면이 먼저 뜨게"). 여기서 단어/문장, 공부/시험을 고르고,
  * 순서대로 배우기·AI 대화·녹음 따라 하기 같은 다른 공부도 연다. 레슨 화면 맨 위 [←]도 이리로 온다.
+ * 바인더 챕터는 이 화면 없이 바로 쪽 목록(배우기 주소)으로 간다 (2026-12-26 관리자: "첫 화면 없애고, 쪽에 들어가면 그 위에서
+ * 단어·문장, 공부·시험을 고르게"). 고르는 칸은 쪽 화면(speak/BinderPages.tsx) 맨 위에 있다.
  */
 export function chapterHomeHref(chapterId: string): string {
+  if (hasBinder(chapterId)) return `/chapters/${chapterId}/learn`;
   return `/chapters/${chapterId}/drill`;
 }

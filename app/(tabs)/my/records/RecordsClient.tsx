@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import ChapterProgressBadges from "@/components/ChapterProgressBadges";
+import { chapterHomeHref } from "@/lib/pt-sections";
 import { deleteTalkSession, loadRecords, type DayActivity, type Records, type SavedTalkSession } from "@/lib/records";
 import { CARD, FOCUS_RING, SECONDARY_BUTTON } from "@/lib/ui";
 
@@ -204,7 +205,7 @@ export default function RecordsClient({ groups, initial }: { groups: Group[]; in
             <ul className="mt-2 flex flex-col gap-2">
               {g.chapters.map((c) => (
                 <li key={c.id} className={`${CARD} px-5 py-3`}>
-                  <Link href={`/chapters/${c.id}/drill`} prefetch className={`block rounded-xl text-lg font-semibold ${FOCUS_RING}`}>
+                  <Link href={chapterHomeHref(c.id)} prefetch className={`block rounded-xl text-lg font-semibold ${FOCUS_RING}`}>
                     {c.title}
                   </Link>
                   <ChapterProgressBadges chapterId={c.id} />

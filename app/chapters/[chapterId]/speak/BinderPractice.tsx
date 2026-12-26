@@ -51,14 +51,15 @@ export default async function BinderPractice({ chapter, items, backHref }: { cha
 
   const intro = (
     <p className="mb-3 rounded-2xl bg-brand-50 px-4 py-3 text-base text-brand-900">
-      바인더 한 쪽씩 연습해요. 쪽마다 낱말부터 하나씩 볼지, 문장을 바로 읽을지 고를 수 있어요. 문장은 확대한 부분을 보며 ① 한글 발음을
-      보고 따라 읽고 ② 한글 발음 없이 한 번 더 읽어요. 쪽을 마치면 그 쪽 퀴즈를 풀어요.
+      바인더 한 쪽씩 공부해요. 쪽을 누르면 맨 위에서 [단어/문장]과 [공부/시험]을 골라요. 문장 공부는 확대한 부분을 보며 ① 한글
+      발음을 보고 따라 읽고 ② 한글 발음 없이 한 번 더 읽어요. 시험은 한국어 뜻을 보고 일본어로 말해요.
     </p>
   );
 
   return (
     <BinderPages
       chapterId={chapter.id}
+      chapterTitle={chapter.title}
       pages={pages}
       allWords={words}
       allSentences={sentences}

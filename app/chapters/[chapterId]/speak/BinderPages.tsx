@@ -2,24 +2,28 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import BinderFigure from "@/components/BinderFigure";
 import { BINDER_H, BINDER_W, type BinderFigureData } from "@/lib/binder";
 import { loadProgress, saveProgress } from "@/lib/progress";
 import type { ItemView } from "@/lib/ruby";
 import { useChoicePref } from "@/lib/prefs";
 import AutoplaySwitch, { useCardAutoplay } from "@/components/AutoplaySwitch";
-import { primeSpeech } from "@/lib/speech";
-import { BOTTOM_BAR, CARD, PRESS, PRIMARY_BUTTON, SECONDARY_BUTTON, FOCUS_RING } from "@/lib/ui";
+import { primeSpeech, stopSpeaking } from "@/lib/speech";
+import { stopClip } from "@/lib/human-audio";
+import { CARD, CARD_LINK, PRESS, PRIMARY_BUTTON, SECONDARY_BUTTON, FOCUS_RING } from "@/lib/ui";
+import { Test, type Card } from "../drill/DrillClient";
 import BinderQuiz, { QUIZ_SIZE, readQuizBest } from "./BinderQuiz";
 import BinderWords from "./BinderWords";
 import SpeakPractice from "./SpeakPractice";
 
 // 바인더 쪽별 연습 (2026-12-05 관리자: "54문장이 한꺼번에 있으니까 힘들어. 페이지별로 공부할 수 있게").
-// 쪽 목록 → 그 쪽 전체 그림 보기 → 확대한 부분을 보며 한 문장씩 ① 한글 발음 보며 따라 읽기 ② 한글 발음 없이 읽기 → 쪽 끝.
+// 쪽 목록 → 쪽을 누르면 그 쪽 공부. 확대한 부분을 보며 한 문장씩 ① 한글 발음 보며 따라 읽기 ② 한글 발음 없이 읽기 → 쪽 끝.
 // 끝낸 쪽은 이 기기에 기억하고(nt_binder_pages_v1), 모든 쪽을 끝내면 배우기·말하기 끝으로 저장한다.
 // 쪽마다 주요 낱말과 퀴즈 (2026-12-06 관리자): 쪽 연습을 마치면 [이 쪽 퀴즈], 쪽 목록에도 [퀴즈].
-// 공부 방법 고르기 (2026-12-18 관리자): 쪽 전체 화면에서 [낱말부터 하나씩](BinderWords) 또는 [문장 바로 읽기]를 고른다.
-// 고른 방법은 이 기기에 기억해 다음 쪽에서 먼저 보여 준다(nt_binder_mode). 낱말·문장이 나오면 저절로 들려준다(nt_card_autoplay, 일반 배우기 카드와 같은 설정).
+// 쪽 화면 맨 위에서 고르기 (2026-12-26 관리자: "챕터 첫 화면 없애고, 쪽에 들어가면 그 위에 단어·문장, 공부·시험을 눌러서"):
+// [단어 | 문장] × [공부 | 시험]. 단어 공부는 낱말 하나씩(BinderWords), 문장 공부는 그림을 보며 ①② 읽기(SpeakPractice),
+// 시험은 챕터 첫 화면에 있던 것과 같다(drill/DrillClient Test: 한국어 뜻을 보고 일본어로 말하기, 그 쪽 카드에서 10문제까지).
+// 고른 단어/문장은 이 기기에 기억해 다음 쪽에서도 먼저 보여 준다(nt_binder_mode). 낱말·문장이 나오면 저절로 들려준다
+// (nt_card_autoplay, 일반 배우기 카드와 같은 설정, 쪽 목록 위 스위치).
 
 export type BinderPage = {
   /** 쪽 번호 (그림이 없는 마무리 인사는 "end") */
@@ -56,15 +60,17 @@ function writeDone(chapterId: string, done: string[]) {
   }
 }
 
+type Part = "word" | "sentence";
+type Act = "study" | "test";
+
 type View =
   | { kind: "list" }
-  | { kind: "overview"; page: number }
-  | { kind: "words"; page: number }
-  | { kind: "practice"; page: number }
+  | { kind: "page"; page: number; part: Part; act: Act }
   | { kind: "quiz"; page: number };
 
 export default function BinderPages({
   chapterId,
+  chapterTitle,
   pages,
   allWords,
   allSentences,
@@ -73,14 +79,16 @@ export default function BinderPages({
   presentHref,
 }: {
   chapterId: string;
+  /** 단어장에 "어디서 담았는지"로 적는 챕터 이름 */
+  chapterTitle: string;
   pages: BinderPage[];
   /** 퀴즈 보기(틀린 뜻)를 고를 챕터 전체 낱말·문장 */
   allWords: ItemView[];
   allSentences: ItemView[];
-  /** 쪽 목록 위에 보여 줄 것 (안내, 낱말) */
+  /** 쪽 목록 위에 보여 줄 것 (안내) */
   intro?: ReactNode;
   backHref: string;
-  /** 모든 쪽을 끝낸 뒤 [발표 연습하기] 주소 */
+  /** 발표 연습 주소 (쪽 목록 아래, 모든 쪽을 끝낸 뒤) */
   presentHref?: string;
 }) {
   const [view, setView] = useState<View>({ kind: "list" });
@@ -91,7 +99,7 @@ export default function BinderPages({
   const [run, setRun] = useState(0);
   /** 쪽마다 퀴즈 최고 점수 (이 기기) */
   const [quizBest, setQuizBest] = useState<Record<string, number>>({});
-  /** 지난번에 고른 공부 방법 (낱말부터 / 문장 바로) */
+  /** 지난번에 고른 것 (단어 / 문장) */
   const [mode, setMode] = useChoicePref("nt_binder_mode", MODES, "words");
   /** 낱말·문장이 나오면 저절로 들려주기 */
   const [autoplay, setAutoplay] = useCardAutoplay();
@@ -117,11 +125,27 @@ export default function BinderPages({
     if (view.kind === "list") setQuizBest(readQuizBest(chapterId));
   }, [view, chapterId]);
 
-  /** 이 쪽 다음에 갈 곳 (퀴즈 결과 화면의 큰 버튼) */
+  /** 쪽 화면 열기. 단어가 없는 쪽(마무리 인사 등)은 문장으로 */
+  function openPage(k: number, part?: Part, act: Act = "study") {
+    primeSpeech();
+    stopSpeaking();
+    stopClip();
+    const wanted: Part = part ?? (mode === "words" ? "word" : "sentence");
+    const usable: Part = wanted === "word" && pages[k].words.length === 0 ? "sentence" : wanted;
+    setRun((n) => n + 1);
+    setView({ kind: "page", page: k, part: usable, act });
+  }
+
+  function openQuiz(k: number) {
+    setRun((n) => n + 1);
+    setView({ kind: "quiz", page: k });
+  }
+
+  /** 이 쪽 다음에 갈 곳 (문장 연습·퀴즈를 마친 뒤 큰 버튼) */
   function nextAction(k: number) {
     if (k < pages.length - 1) {
       return (
-        <button type="button" onClick={() => setView({ kind: "overview", page: k + 1 })} className={PRIMARY_BUTTON}>
+        <button type="button" onClick={() => openPage(k + 1)} className={PRIMARY_BUTTON}>
           다음 쪽
         </button>
       );
@@ -150,149 +174,88 @@ export default function BinderPages({
 
   const nextTodo = pages.findIndex((p) => !done.includes(p.key));
 
-  /** 이 쪽 문장 읽기 시작 (누른 순간에 소리를 허락받아 둔다: 확대가 끝난 뒤 저절로 들려주려고) */
-  function startSentences(k: number) {
-    primeSpeech();
-    setRun((n) => n + 1);
-    setView({ kind: "practice", page: k });
-  }
-
-  function startWords(k: number) {
-    primeSpeech();
-    setRun((n) => n + 1);
-    setView({ kind: "words", page: k });
-  }
-
-  if (view.kind === "overview") {
-    const page = pages[view.page];
-    return (
-      <div className="mt-4">
-        <PageNav
-          pageIndex={view.page}
-          pages={pages}
-          onList={() => setView({ kind: "list" })}
-          onPage={(to) => setView({ kind: "overview", page: to })}
-        />
-        <section className={`${CARD} mt-3 px-4 py-4`}>
-          <p className="text-xl font-bold">{page.name}</p>
-          {page.full ? (
-            <>
-              <p className="mt-1 text-base text-slate-700">먼저 이 쪽 전체를 봐요. 그림을 누르면 크게 보여요.</p>
-              <div className="mt-3">
-                <BinderFigure figure={page.full} maxVh={58} />
-              </div>
-            </>
-          ) : (
-            <p className="mt-1 text-base text-slate-700">발표를 마치며 하는 인사예요. 그림 없이 글자만 보며 읽어요.</p>
-          )}
-          <p className="mt-5 text-lg font-bold">어떻게 공부할까요?</p>
-          <div className="mt-2 flex flex-col gap-3">
-            {page.words.length > 0 && (
-              <ModeButton
-                title="낱말부터 하나씩"
-                detail={`낱말 ${page.words.length}개를 하나씩 보고 들은 뒤, 문장을 읽어요`}
-                last={mode === "words"}
-                onClick={() => {
-                  setMode("words");
-                  startWords(view.page);
-                }}
-              />
-            )}
-            <ModeButton
-              title="문장 바로 읽기"
-              detail={`문장 ${page.items.length}개를 그림을 보며 ① 한글 발음 보고 ② 발음 없이 읽어요`}
-              last={mode === "sentences" || page.words.length === 0}
-              onClick={() => {
-                if (page.words.length > 0) setMode("sentences");
-                startSentences(view.page);
-              }}
-            />
-          </div>
-          <AutoplaySwitch on={autoplay} onChange={setAutoplay} />
-          <p className="mt-3 text-base text-slate-600">다 읽으면 이 쪽 퀴즈 {QUIZ_SIZE}문제를 풀 수 있어요.</p>
-        </section>
-        <div className={BOTTOM_BAR}>
-          <button type="button" onClick={() => setView({ kind: "list" })} className={SECONDARY_BUTTON}>
-            쪽 목록
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (view.kind === "words") {
-    const k = view.page;
-    const page = pages[k];
-    return (
-      <div className="mt-4">
-        <PageNav
-          pageIndex={k}
-          pages={pages}
-          onList={() => setView({ kind: "list" })}
-          onPage={(to) => (pages[to].words.length > 0 ? startWords(to) : setView({ kind: "overview", page: to }))}
-        />
-        <BinderWords
-          key={`${k}-${run}`}
-          words={page.words}
-          sentences={page.items}
-          pageName={page.name}
-          autoplay={autoplay}
-          doneActions={
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setRun((n) => n + 1);
-                  setView({ kind: "quiz", page: k });
-                }}
-                className={SECONDARY_BUTTON}
-              >
-                이 쪽 퀴즈
-              </button>
-              <button type="button" onClick={() => startSentences(k)} className={PRIMARY_BUTTON}>
-                문장 읽기
-              </button>
-            </>
-          }
-        />
-      </div>
-    );
-  }
-
-  if (view.kind === "practice") {
-    const k = view.page;
+  if (view.kind === "page") {
+    const { page: k, part, act } = view;
     const page = pages[k];
     const allDone = pages.every((p, i) => i === k || done.includes(p.key));
+    const testCards: Card[] = (part === "word" ? page.words : page.items).map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      ja: item.ja,
+      ruby: item.ruby,
+      pron_ko: item.pron_ko,
+      meaning_ko: item.meaning_ko,
+      step: "",
+      chapterTitle,
+    }));
     return (
       <div className="mt-4">
-        <PageNav
-          pageIndex={k}
-          pages={pages}
-          onList={() => setView({ kind: "list" })}
-          onPage={(to) => {
-            setRun((n) => n + 1);
-            setView({ kind: "practice", page: to });
+        <PageNav pageIndex={k} pages={pages} onList={() => setView({ kind: "list" })} onPage={(to) => openPage(to, part, act)} />
+        <p className="mt-1 text-xl font-bold">{page.name}</p>
+        <PageModes
+          part={part}
+          act={act}
+          wordCount={page.words.length}
+          sentenceCount={page.items.length}
+          onPart={(p) => {
+            setMode(p === "word" ? "words" : "sentences");
+            openPage(k, p, act);
           }}
+          onAct={(a) => openPage(k, part, a)}
         />
-        <SpeakPractice
-          key={`${k}-${run}`}
-          chapterId={chapterId}
-          items={page.items}
-          backHref={backHref}
-          binder={{ figures: page.figures, lastLabel: "이 쪽 끝내기", autoplay }}
-          finishedTitle={allDone ? "모든 쪽을 마쳤어요" : `${page.name} 연습을 마쳤어요`}
-          onFinished={() => finishPage(k)}
-          finishedActions={
-            <>
-              <button type="button" onClick={() => setView({ kind: "list" })} className={SECONDARY_BUTTON}>
-                쪽 목록
-              </button>
-              <button type="button" onClick={() => setView({ kind: "quiz", page: k })} className={PRIMARY_BUTTON}>
-                이 쪽 퀴즈
-              </button>
-            </>
-          }
-        />
+
+        {act === "test" ? (
+          <Test
+            key={`${k}-${part}-${run}`}
+            cards={testCards}
+            title={`${part === "word" ? "단어" : "문장"} 시험`}
+            onExit={() => openPage(k, part, "study")}
+            exitLabel={`${part === "word" ? "단어" : "문장"} 공부`}
+          />
+        ) : part === "word" ? (
+          <BinderWords
+            key={`${k}-${run}`}
+            words={page.words}
+            sentences={page.items}
+            pageName={page.name}
+            autoplay={autoplay}
+            doneActions={
+              <>
+                <button type="button" onClick={() => openPage(k, "word", "test")} className={SECONDARY_BUTTON}>
+                  단어 시험
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("sentences");
+                    openPage(k, "sentence", "study");
+                  }}
+                  className={PRIMARY_BUTTON}
+                >
+                  문장 공부
+                </button>
+              </>
+            }
+          />
+        ) : (
+          <SpeakPractice
+            key={`${k}-${run}`}
+            chapterId={chapterId}
+            items={page.items}
+            backHref={backHref}
+            binder={{ figures: page.figures, lastLabel: "이 쪽 끝내기", autoplay }}
+            finishedTitle={allDone ? "모든 쪽을 마쳤어요" : `${page.name} 연습을 마쳤어요`}
+            onFinished={() => finishPage(k)}
+            finishedActions={
+              <>
+                <button type="button" onClick={() => openPage(k, "sentence", "test")} className={SECONDARY_BUTTON}>
+                  문장 시험
+                </button>
+                {nextAction(k)}
+              </>
+            }
+          />
+        )}
       </div>
     );
   }
@@ -302,15 +265,7 @@ export default function BinderPages({
     const page = pages[k];
     return (
       <div className="mt-4">
-        <PageNav
-          pageIndex={k}
-          pages={pages}
-          onList={() => setView({ kind: "list" })}
-          onPage={(to) => {
-            setRun((n) => n + 1);
-            setView({ kind: "quiz", page: to });
-          }}
-        />
+        <PageNav pageIndex={k} pages={pages} onList={() => setView({ kind: "list" })} onPage={openQuiz} />
         <p className="mt-2 text-xl font-bold">{page.name} 퀴즈</p>
         <BinderQuiz
           key={`${k}-${run}`}
@@ -354,14 +309,14 @@ export default function BinderPages({
             <li key={page.key} className={`flex items-stretch ${CARD} ${isNext ? "ring-2 ring-gold-400" : ""}`}>
               <button
                 type="button"
-                onClick={() => setView({ kind: "overview", page: k })}
+                onClick={() => openPage(k)}
                 className={`flex min-w-0 flex-1 items-center gap-4 rounded-3xl px-4 py-3 text-left ${PRESS} active:bg-brand-50 ${FOCUS_RING}`}
               >
                 <PageThumb page={page} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-lg font-bold">{page.name}</span>
                   <span className="text-base text-slate-600">
-                    문장 {page.items.length}개{page.words.length > 0 ? ` · 낱말 ${page.words.length}개` : ""}
+                    {page.words.length > 0 ? `단어 ${page.words.length}개 · ` : ""}문장 {page.items.length}개
                   </span>
                   {isDone ? (
                     <span className="mt-1 w-fit rounded-full bg-gold-100 px-2.5 py-0.5 text-base font-semibold text-gold-800">끝냄</span>
@@ -372,10 +327,7 @@ export default function BinderPages({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setRun((n) => n + 1);
-                  setView({ kind: "quiz", page: k });
-                }}
+                onClick={() => openQuiz(k)}
                 aria-label={`${page.name} 퀴즈`}
                 className={`flex w-20 shrink-0 flex-col items-center justify-center gap-0.5 rounded-r-3xl border-l border-brand-100 px-2 text-base font-semibold text-brand-800 active:bg-brand-50 ${FOCUS_RING}`}
               >
@@ -390,6 +342,79 @@ export default function BinderPages({
           );
         })}
       </ul>
+      <AutoplaySwitch on={autoplay} onChange={setAutoplay} />
+      {presentHref && (
+        <Link href={presentHref} prefetch className={`mt-6 ${CARD_LINK}`}>
+          <span className="text-lg font-bold">발표 연습</span>
+          <span className="mt-1 text-base text-slate-600">원고를 보며 처음부터 끝까지 발표해 보고 고칠 곳을 받아요</span>
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/** 쪽 화면 맨 위: [단어 | 문장] × [공부 | 시험] (2026-12-26 관리자) */
+function PageModes({
+  part,
+  act,
+  wordCount,
+  sentenceCount,
+  onPart,
+  onAct,
+}: {
+  part: Part;
+  act: Act;
+  wordCount: number;
+  sentenceCount: number;
+  onPart: (part: Part) => void;
+  onAct: (act: Act) => void;
+}) {
+  const parts: { id: Part; label: string; count: number }[] = [
+    { id: "word", label: "단어", count: wordCount },
+    { id: "sentence", label: "문장", count: sentenceCount },
+  ];
+  const acts: { id: Act; label: string }[] = [
+    { id: "study", label: "공부" },
+    { id: "test", label: "시험" },
+  ];
+  const segment = (on: boolean) =>
+    `flex min-h-12 flex-1 items-center justify-center gap-1 rounded-xl px-1 text-base font-bold whitespace-nowrap disabled:opacity-40 ${FOCUS_RING} ${
+      on ? "bg-brand-700 text-white shadow-card" : "text-brand-900 active:bg-white"
+    }`;
+  return (
+    <div className="mt-2 grid grid-cols-2 gap-2">
+      <div role="radiogroup" aria-label="단어 또는 문장" className="flex gap-1 rounded-2xl bg-brand-100 p-1">
+        {parts.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role="radio"
+            aria-checked={p.id === part}
+            disabled={p.count === 0}
+            onClick={() => p.id !== part && onPart(p.id)}
+            className={segment(p.id === part)}
+          >
+            {p.label}
+            <span className={`text-sm font-semibold ${p.id === part ? "text-brand-100" : "text-slate-600"}`}>{p.count}</span>
+          </button>
+        ))}
+      </div>
+      <div role="radiogroup" aria-label="공부 또는 시험" className="flex gap-1 rounded-2xl bg-gold-100 p-1">
+        {acts.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            role="radio"
+            aria-checked={a.id === act}
+            onClick={() => a.id !== act && onAct(a.id)}
+            className={`flex min-h-12 flex-1 items-center justify-center rounded-xl px-1 text-base font-bold whitespace-nowrap ${FOCUS_RING} ${
+              a.id === act ? "bg-gold-600 text-white shadow-card" : "text-gold-800 active:bg-white"
+            }`}
+          >
+            {a.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -415,7 +440,7 @@ function PageThumb({ page }: { page: BinderPage }) {
   );
 }
 
-/** 연습 화면 위: 쪽 목록으로 가기, 이전·다음 쪽으로 바로 옮기기 (2026-12-11 관리자: 순서를 마음대로 오가게) */
+/** 쪽 화면 위: 쪽 목록으로 가기, 이전·다음 쪽으로 바로 옮기기 (2026-12-11 관리자: 순서를 마음대로 오가게) */
 function PageNav({
   pageIndex,
   pages,
@@ -431,7 +456,7 @@ function PageNav({
   return (
     <div className="flex items-center justify-between gap-2">
       <button type="button" onClick={onList} className={`min-h-12 text-base font-semibold whitespace-nowrap text-brand-800 ${FOCUS_RING}`}>
-        ← 목록
+        ← 쪽 목록
       </button>
       <div className="flex items-center gap-1">
         <button type="button" onClick={() => onPage(pageIndex - 1)} disabled={pageIndex === 0} className={arrow}>
@@ -445,29 +470,5 @@ function PageNav({
         </button>
       </div>
     </div>
-  );
-}
-
-/** 쪽 전체 화면의 공부 방법 버튼. last면 지난번에 고른 방법이라 금빛 테두리 */
-function ModeButton({ title, detail, last, onClick }: { title: string; detail: string; last: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex min-h-20 w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left ${
-        last ? "border-gold-400 bg-gold-50" : "border-brand-200 bg-white"
-      } ${PRESS} active:bg-brand-50 ${FOCUS_RING}`}
-    >
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-lg font-bold text-brand-900">
-          {title}
-          {last && <span className="ml-2 rounded-full bg-gold-100 px-2 py-0.5 text-sm font-semibold text-gold-800">지난번 방법</span>}
-        </span>
-        <span className="text-base text-slate-700">{detail}</span>
-      </span>
-      <span aria-hidden="true" className="text-2xl text-brand-700">
-        ›
-      </span>
-    </button>
   );
 }

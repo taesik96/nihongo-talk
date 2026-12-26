@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { chapterHomeHref, ptBackHref } from "@/lib/pt-sections";
+import { chapterHomeHref, ptBackHref, ptBackLabel } from "@/lib/pt-sections";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -47,10 +47,11 @@ async function LearnContent({ params }: Pick<PageProps<"/chapters/[chapterId]/le
   const backHref = ptBackHref(chapter.id);
   // 바인더 그림이 있는 챕터는 배우기+말하기를 한 화면으로 (2026-12-05, 말하기 주소와 같은 화면)
   if (hasBinder(chapter.id)) {
+    // 바인더 챕터는 이 화면이 챕터 첫 화면이라 [←]는 챕터 목록으로 (2026-12-26)
     return (
       <>
-        <Link href={chapterHomeHref(chapter.id)} prefetch className={BACK_LINK}>
-          ← 챕터 처음으로
+        <Link href={backHref} prefetch className={BACK_LINK}>
+          ← {ptBackLabel(chapter.id)}
         </Link>
         <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
         <BinderPractice chapter={chapter} items={rawItems} backHref={backHref} />

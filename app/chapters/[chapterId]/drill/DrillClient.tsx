@@ -36,7 +36,7 @@ export type DrillGroup = { id: string; label: string; cards: DrillCard[] };
 export type DrillChooser = { heading: string; all: string };
 
 /** 화면에서 쓰는 카드: 바인더면 어느 쪽 카드인지(step), 단어장에 적을 챕터 이름을 붙인다 */
-type Card = DrillCard & { step: string; chapterTitle: string };
+export type Card = DrillCard & { step: string; chapterTitle: string };
 
 type Part = "word" | "sentence";
 const PARTS: readonly Part[] = ["word", "sentence"];
@@ -280,7 +280,18 @@ type Reading =
   | { state: "done"; pass: boolean; ratio: number; heard: string }
   | { state: "error"; message: string };
 
-function Test({ cards, title, onExit }: { cards: Card[]; title: string; onExit: () => void }) {
+/** 시험 화면. 바인더 쪽 화면(BinderPages)에서도 쓴다: exitLabel은 결과 화면에서 돌아가는 버튼 이름 */
+export function Test({
+  cards,
+  title,
+  onExit,
+  exitLabel = "다시 고르기",
+}: {
+  cards: Card[];
+  title: string;
+  onExit: () => void;
+  exitLabel?: string;
+}) {
   const voice = useJapaneseVoice();
   const [autoplay] = useCardAutoplay();
   const recognition = useSyncExternalStore(subscribeNothing, canRecognize, () => null);
@@ -394,7 +405,7 @@ function Test({ cards, title, onExit }: { cards: Card[]; title: string; onExit: 
       <div className="mt-4">
         <p className={`${CARD} px-5 py-5 text-base text-slate-700`}>이 범위에는 시험에 낼 카드가 없어요.</p>
         <button type="button" onClick={onExit} className={`mt-4 w-full ${PRIMARY_BUTTON}`}>
-          다시 고르기
+          {exitLabel}
         </button>
       </div>
     );
@@ -431,7 +442,7 @@ function Test({ cards, title, onExit }: { cards: Card[]; title: string; onExit: 
 
         <div className={BOTTOM_BAR}>
           <button type="button" onClick={onExit} className={SECONDARY_BUTTON}>
-            다시 고르기
+            {exitLabel}
           </button>
           {missed.length > 0 ? (
             <button type="button" onClick={() => restart(missed)} className={PRIMARY_BUTTON}>
