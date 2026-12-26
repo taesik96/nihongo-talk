@@ -55,15 +55,26 @@ async function ThemeContent({ params }: Pick<PageProps<"/themes/[themeId]">, "pa
     });
   }
 
+  const totalWords = rows.reduce((sum, row) => sum + row.words, 0);
+  const totalSentences = rows.reduce((sum, row) => sum + row.sentences, 0);
+
   return (
     <>
       <h1 className="mt-1 text-3xl font-bold">{section.title}</h1>
       <p className="mt-2 text-base text-slate-600">{section.description}</p>
-      {/* 선교 일본어: 전도 현장 카드 바로가기 (2026-12-01) */}
+      {/* 선교 일본어: 단어·문장 따로 공부와 시험 (2026-12-26), 전도 현장 카드 바로가기 (2026-12-01) */}
       {section.id === "mission" && (
-        <Link href="/trip/cards" prefetch className={`mt-4 ${SECONDARY_BUTTON}`}>
-          현장 카드 보기 (전도 문장 모음)
-        </Link>
+        <>
+          <Link href="/pt/drill" prefetch className={`mt-4 ${CARD_LINK} border-2 border-gold-300`}>
+            <span className="text-xl font-bold">단어·문장 공부와 시험</span>
+            <span className="mt-1 text-base text-slate-600">
+              단어 {totalWords}개 · 문장 {totalSentences}개를 따로 모아 공부하고, 한국어 뜻을 보고 일본어로 말하는 시험
+            </span>
+          </Link>
+          <Link href="/trip/cards" prefetch className={`mt-3 ${SECONDARY_BUTTON}`}>
+            현장 카드 보기 (전도 문장 모음)
+          </Link>
+        </>
       )}
       <ChapterList rows={rows} className="mt-8" />
     </>
