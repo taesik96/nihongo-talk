@@ -68,3 +68,11 @@ export const PT_CHAPTER_IDS: string[] = PT_SECTIONS.flatMap((section) => section
 export function ptBackLabel(chapterId: string): string {
   return ptSectionOf(chapterId)?.title ?? "PT 정규 학습";
 }
+
+/**
+ * 챕터 첫 화면 (2026-12-26 관리자: "챕터를 누르면 공부·시험 화면이 먼저 뜨게"). 여기서 단어/문장, 공부/시험을 고르고,
+ * 순서대로 배우기·AI 대화·녹음 따라 하기 같은 다른 공부도 연다. 레슨 화면 맨 위 [←]도 이리로 온다.
+ */
+export function chapterHomeHref(chapterId: string): string {
+  return `/chapters/${chapterId}/drill`;
+}

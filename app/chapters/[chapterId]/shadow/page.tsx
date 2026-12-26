@@ -41,8 +41,8 @@ async function ShadowContent({ params }: Pick<PageProps<"/chapters/[chapterId]/s
 
   return (
     <>
-      <Link href={`/chapters/${chapter.id}/learn`} prefetch className={BACK_LINK}>
-        ← {chapter.title}
+      <Link href={`/chapters/${chapter.id}/drill`} prefetch className={BACK_LINK}>
+        ← 챕터 처음으로
       </Link>
       <h1 className="mt-1 text-3xl font-bold">발표 녹음 따라 하기</h1>
       <p className="mt-1 text-base text-slate-600">{ptBackLabel(chapter.id)} · 실제 발표 목소리로 문장마다 듣고 따라 해요</p>

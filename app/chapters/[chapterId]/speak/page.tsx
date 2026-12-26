@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ptBackHref, ptBackLabel } from "@/lib/pt-sections";
+import { chapterHomeHref, ptBackHref } from "@/lib/pt-sections";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -53,8 +53,8 @@ async function SpeakContent({ params }: Pick<PageProps<"/chapters/[chapterId]/sp
   if (hasBinder(chapter.id)) {
     return (
       <>
-        <Link href={backHref} prefetch className={BACK_LINK}>
-          ← {ptBackLabel(chapter.id)}
+        <Link href={chapterHomeHref(chapter.id)} prefetch className={BACK_LINK}>
+          ← 챕터 처음으로
         </Link>
         <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
         <BinderPractice chapter={chapter} items={items} backHref={backHref} />
@@ -66,8 +66,8 @@ async function SpeakContent({ params }: Pick<PageProps<"/chapters/[chapterId]/sp
 
   return (
     <>
-      <Link href={backHref} prefetch className={BACK_LINK}>
-        ← {ptBackLabel(chapter.id)}
+      <Link href={chapterHomeHref(chapter.id)} prefetch className={BACK_LINK}>
+        ← 챕터 처음으로
       </Link>
       <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
 

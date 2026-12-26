@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import ChapterProgressBadges from "@/components/ChapterProgressBadges";
 import { getChapter, getItems, type Chapter } from "@/lib/content";
-import { getPtSection, PT_SECTIONS } from "@/lib/pt-sections";
+import { chapterHomeHref, getPtSection, PT_SECTIONS } from "@/lib/pt-sections";
 import { BACK_LINK, CARD_LINK, SECONDARY_BUTTON } from "@/lib/ui";
 
 // PT 묶음 화면 (2026-12-25 관리자): 주소는 전과 같은 /themes/<id>이지만, 테마 대신 lib/pt-sections.ts의 묶음
@@ -78,7 +78,7 @@ function ChapterList({ rows, className }: { rows: Row[]; className: string }) {
         {rows.map(({ chapter, step, words, sentences }) => (
           <li key={chapter.id}>
             {words + sentences > 0 ? (
-              <Link href={`/chapters/${chapter.id}/learn`} prefetch className={CARD_LINK}>
+              <Link href={chapterHomeHref(chapter.id)} prefetch className={CARD_LINK}>
                 <span className="mb-1 w-fit rounded-full bg-brand-100 px-2.5 py-0.5 text-base font-semibold text-brand-900">
                   {step}
                 </span>
