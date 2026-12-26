@@ -5,13 +5,13 @@ import { getAdminState, isPreviewMode, readAdminContent } from "@/lib/admin";
 import { loginIdFromEmail } from "@/lib/login-id";
 import { BACK_LINK, CARD, CARD_LINK, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 import AdminGate from "./AdminGate";
-import MembersPanel from "./MembersPanel";
+import MembersPanel, { InvitePanel } from "./MembersPanel";
 import SignOutButton from "./SignOutButton";
 
 export const metadata: Metadata = { title: "관리자 | 니혼고 토크" };
 
 // 관리자 화면 첫 페이지 (Step 6, 2026-11-30): 테마별 챕터 목록. 챕터를 눌러 고치고, [새 챕터]로 만든다.
-// Step 7 (2026-12-01): 아래에 가입 코드와 회원 목록(비밀번호 새로 정하기).
+// Step 7 (2026-12-01): 가입 코드와 회원 목록(비밀번호 새로 정하기). 2026-12-26부터 초대 링크는 맨 위, 회원 목록은 맨 아래.
 export default function AdminPage() {
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-4 pb-12">
@@ -43,7 +43,10 @@ async function AdminHome() {
         <PreviewNotice />
       )}
 
-      <p className="mt-4 rounded-2xl bg-brand-50 px-5 py-4 text-base text-slate-700">
+      {/* 초대 링크는 맨 위 (2026-12-26 관리자: 맨 아래에 있어서 안 보였다). MY의 관리자 카드가 #invite로 바로 온다 */}
+      {state.kind === "admin" && <InvitePanel />}
+
+      <p className="mt-8 rounded-2xl bg-brand-50 px-5 py-4 text-base text-slate-700">
         챕터를 눌러 카드와 상황극을 고쳐요. <b>[저장]을 누르기 전에는 사용자 화면이 바뀌지 않아요.</b>
       </p>
 
@@ -85,7 +88,7 @@ async function AdminHome() {
           </section>
         );
       })}
-      {/* 가입 코드와 회원 (Step 7). 저장소가 연결되어 있을 때만 */}
+      {/* 회원 목록 (Step 7). 저장소가 연결되어 있을 때만 */}
       {state.kind === "admin" && <MembersPanel />}
 
       <Link href="/lab" className={`${PRIMARY_BUTTON} mt-12`}>

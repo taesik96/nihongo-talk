@@ -12,16 +12,16 @@ type Member = { user_id: string; login_id: string; nickname: string; joined_at: 
 const DAY = new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Seoul" });
 
 /**
- * 관리자: 가입 코드 바꾸기, 회원 목록, 비밀번호 새로 정해 주기 (Step 7, 2026-12-01).
+ * 관리자: 초대 링크·가입 코드 바꾸기, 회원 목록, 비밀번호 새로 정해 주기 (Step 7, 2026-12-01).
  * 모두 DB 함수(docs/sql/004_members.sql)가 관리자인지 다시 확인한다. 비밀 키는 쓰지 않는다.
+ * 2026-12-26 관리자("초대코드 보내는게 안 보여"): 초대 링크는 관리자 화면 맨 위(InvitePanel, #invite), 회원 목록은 맨 아래(MembersPanel).
  */
 export default function MembersPanel() {
-  return (
-    <>
-      <InviteCode />
-      <Members />
-    </>
-  );
+  return <Members />;
+}
+
+export function InvitePanel() {
+  return <InviteCode />;
 }
 
 function InviteCode() {
@@ -30,6 +30,11 @@ function InviteCode() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+
+  // MY의 관리자 카드(/admin#invite)로 오면 이 칸으로 내린다 (화면이 늦게 그려져 브라우저가 스스로 못 내릴 수 있다)
+  useEffect(() => {
+    if (window.location.hash === "#invite") document.getElementById("invite")?.scrollIntoView({ block: "start" });
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -68,46 +73,54 @@ function InviteCode() {
   }
 
   return (
-    <section className="mt-12">
-      <h2 className="text-2xl font-bold">가입 코드</h2>
-      <div className={`mt-3 ${CARD} px-5 py-4`}>
-        <p className="text-base text-slate-700">
-          {updatedAt === undefined
-            ? "불러오는 중…"
-            : updatedAt
-              ? `지금 코드는 ${DAY.format(new Date(updatedAt))}에 정했어요. 코드는 안전하게 바꿔서 저장해서 다시 볼 수 없어요. 잊었으면 새로 정해 주세요.`
-              : "아직 가입 코드가 없어요. 코드를 정해야 회원이 가입할 수 있어요."}
-        </p>
-        {saved && (
-          <p role="status" className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-base font-semibold text-emerald-800">
-            새 가입 코드: {saved}
-          </p>
+    <section id="invite" className="mt-8 scroll-mt-4">
+      <h2 className="text-2xl font-bold">초대 링크 보내기</h2>
+      <div className={`mt-3 ${CARD} px-5 py-4 ring-2 ring-brand-200`}>
+        {saved ? (
+          <>
+            <p role="status" className="rounded-2xl bg-emerald-50 px-4 py-3 text-base font-semibold text-emerald-800">
+              새 가입 코드: {saved}
+            </p>
+            <InviteLinkBox code={saved} />
+          </>
+        ) : (
+          <MakeInviteLink />
         )}
-        {saved && <InviteLinkBox code={saved} />}
-        <form onSubmit={submit} className="mt-4 flex flex-col gap-3" noValidate>
-          <Field label="새 가입 코드" help={`${INVITE_CODE_MIN}~40자. 대문자·소문자는 가리지 않아요.`}>
-            {({ id, describedBy }) => (
-              <input
-                id={id}
-                aria-describedby={describedBy}
-                type="text"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                autoComplete="off"
-                maxLength={40}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                className={TEXT_INPUT}
-              />
-            )}
-          </Field>
-          <FormError message={error} />
-          <button type="submit" disabled={busy || !code.trim()} className={PRIMARY_BUTTON}>
-            {busy ? "바꾸는 중…" : "가입 코드 바꾸기"}
-          </button>
-        </form>
-        {!saved && <MakeInviteLink />}
+        <details className="mt-6 border-t border-slate-200 pt-4">
+          <summary className={`flex min-h-12 cursor-pointer items-center text-lg font-bold text-brand-800`}>
+            가입 코드 바꾸기 (지금 코드를 잊었을 때)
+          </summary>
+          <p className="mt-2 text-base text-slate-700">
+            {updatedAt === undefined
+              ? "불러오는 중…"
+              : updatedAt
+                ? `지금 코드는 ${DAY.format(new Date(updatedAt))}에 정했어요. 코드는 안전하게 바꿔서 저장해서 다시 볼 수 없어요. 잊었으면 새로 정해 주세요. 정하면 그 코드로 된 초대 링크가 바로 나와요.`
+                : "아직 가입 코드가 없어요. 코드를 정해야 회원이 가입할 수 있어요."}
+          </p>
+          <form onSubmit={submit} className="mt-4 flex flex-col gap-3" noValidate>
+            <Field label="새 가입 코드" help={`${INVITE_CODE_MIN}~40자. 대문자·소문자는 가리지 않아요.`}>
+              {({ id, describedBy }) => (
+                <input
+                  id={id}
+                  aria-describedby={describedBy}
+                  type="text"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoComplete="off"
+                  maxLength={40}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  className={TEXT_INPUT}
+                />
+              )}
+            </Field>
+            <FormError message={error} />
+            <button type="submit" disabled={busy || !code.trim()} className={SECONDARY_BUTTON}>
+              {busy ? "바꾸는 중…" : "가입 코드 바꾸기"}
+            </button>
+          </form>
+        </details>
       </div>
     </section>
   );
@@ -118,10 +131,9 @@ function MakeInviteLink() {
   const [code, setCode] = useState("");
   const ready = code.trim().length >= INVITE_CODE_MIN;
   return (
-    <div className="mt-6 border-t border-slate-200 pt-5">
-      <h3 className="text-lg font-bold">초대 링크 만들기</h3>
-      <p className="mt-1 text-base text-slate-600">
-        지금 가입 코드를 넣으면, 누르기만 하면 코드 없이 가입되는 링크를 만들어 줘요. 위에서 새 코드를 정해도 링크가 바로 나와요.
+    <div>
+      <p className="text-base text-slate-700">
+        지금 가입 코드를 넣으면 <b>누르기만 하면 코드 없이 가입되는 링크</b>가 나와요. 그 링크를 [카톡 등으로 보내기]로 보내 주세요.
       </p>
       <Field label="지금 가입 코드">
         {({ id, describedBy }) => (
@@ -174,17 +186,17 @@ function InviteLinkBox({ code }: { code: string }) {
       <p className="text-base font-semibold text-brand-900">초대 링크</p>
       <p className="mt-1 break-all font-mono text-base text-slate-800">{link}</p>
       <div className="mt-3 flex flex-col gap-2">
-        <button type="button" onClick={copy} className={SECONDARY_BUTTON}>
-          {copied ? "복사했어요 ✓" : "링크 복사"}
-        </button>
         {canShare && (
-          <button type="button" onClick={share} className={SECONDARY_BUTTON}>
+          <button type="button" onClick={share} className={PRIMARY_BUTTON}>
             카톡 등으로 보내기
           </button>
         )}
+        <button type="button" onClick={copy} className={canShare ? SECONDARY_BUTTON : PRIMARY_BUTTON}>
+          {copied ? "복사했어요 ✓" : "링크 복사"}
+        </button>
       </div>
       <p className="mt-3 text-base text-slate-600">
-        링크를 받은 사람은 누구나 가입할 수 있어요. 다 가입한 뒤나 링크가 퍼졌을 때는 위에서 가입 코드를 바꾸면 이 링크는 더 쓸 수 없어요. 코드를 틀리게 넣으면 링크로 가입이 안 되니, 새 코드를 정해서 나온 링크를 쓰는 게 가장 확실해요.
+        링크를 받은 사람은 누구나 가입할 수 있어요. 다 가입한 뒤나 링크가 퍼졌을 때는 아래 [가입 코드 바꾸기]로 코드를 바꾸면 이 링크는 더 쓸 수 없어요. 코드를 틀리게 넣으면 링크로 가입이 안 되니, 새 코드를 정해서 나온 링크를 쓰는 게 가장 확실해요.
       </p>
     </div>
   );

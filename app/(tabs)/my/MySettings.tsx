@@ -96,9 +96,9 @@ export default function MySettings() {
         <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-base text-slate-700">
           {isSupabaseConfigured() ? (
             <>
-              {/* Step 5: 이름 없는 사용자로 저장한다. 가입(Step 7) 전에는 이 휴대폰(브라우저)과 이어져 있다. */}
+              {/* Step 7부터 아이디로 가입한 계정에 저장한다 */}
               <li>진도와 단어장은 앱 저장소에 저장돼요. 지금 단어장에 {words.length}개가 있어요.</li>
-              <li>이름·연락처는 받지 않아요. 가입 기능이 생기기 전까지는 이 휴대폰 브라우저로만 이어서 볼 수 있어요.</li>
+              <li>이름·연락처는 받지 않아요. 같은 아이디로 로그인하면 다른 휴대폰에서도 이어서 볼 수 있어요.</li>
               <li>대화 전문과 말한 소리는 저장하지 않아요. MATE는 짧은 요약만 저장해요.</li>
             </>
           ) : (
