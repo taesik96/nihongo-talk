@@ -7,7 +7,7 @@ import { hasBinder } from "@/lib/binder";
 import { getAllChapters, getChapter, getItems } from "@/lib/content";
 import { withRuby } from "@/lib/furigana";
 import { recordingFor } from "@/lib/recordings";
-import { BACK_LINK, CARD_LINK } from "@/lib/ui";
+import { BACK_LINK, CARD_LINK, FOCUS_RING, PRESS } from "@/lib/ui";
 import BinderPractice from "../speak/BinderPractice";
 import LearnCards from "./LearnCards";
 
@@ -53,6 +53,7 @@ async function LearnContent({ params }: Pick<PageProps<"/chapters/[chapterId]/le
           ← {ptBackLabel(chapter.id)}
         </Link>
         <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
+        <DrillLink chapterId={chapter.id} binder />
         <BinderPractice chapter={chapter} items={rawItems} backHref={backHref} />
       </>
     );
@@ -65,6 +66,7 @@ async function LearnContent({ params }: Pick<PageProps<"/chapters/[chapterId]/le
         ← {ptBackLabel(chapter.id)}
       </Link>
       <h1 className="mt-1 text-3xl font-bold">{chapter.title}</h1>
+      {items.length > 0 && <DrillLink chapterId={chapter.id} />}
       {/* 사람 발표 녹음이 있는 챕터: 따라 하기 화면 바로가기 (2026-12-18) */}
       {recordingFor(chapter.id) && (
         <Link href={`/chapters/${chapter.id}/shadow`} prefetch className={`mt-4 ${CARD_LINK} border-2 border-violet-200`}>
@@ -81,5 +83,20 @@ async function LearnContent({ params }: Pick<PageProps<"/chapters/[chapterId]/le
         </p>
       )}
     </>
+  );
+}
+
+/** 챕터 안 단어·문장 공부와 시험 입구 (2026-12-26 관리자: 챕터를 누르면 안에서 공부·시험, 바인더는 쪽별로).
+ * 배우기 카드가 한 화면에 들어오도록 한 줄짜리 버튼으로 둔다. */
+function DrillLink({ chapterId, binder = false }: { chapterId: string; binder?: boolean }) {
+  return (
+    <Link
+      href={`/chapters/${chapterId}/drill`}
+      prefetch
+      className={`mt-3 flex min-h-12 items-center justify-between gap-2 rounded-2xl border-2 border-gold-300 bg-white px-4 py-2 text-base font-bold text-brand-900 ${PRESS} active:bg-gold-50 ${FOCUS_RING}`}
+    >
+      <span>단어·문장 공부와 시험{binder ? " (쪽별)" : ""}</span>
+      <span aria-hidden="true" className="text-gold-700">›</span>
+    </Link>
   );
 }

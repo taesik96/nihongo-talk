@@ -12,11 +12,13 @@ import { primeSpeech, stopSpeaking, useJapaneseVoice } from "@/lib/speech";
 import { canRecognize, listenUntilStopped } from "@/lib/speech-recognition";
 import { BOTTOM_BAR, CARD, FOCUS_RING, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 
-// 선교 일본어 단어·문장 공부와 시험 (2026-12-26 관리자).
-// ① 단어 / 문장 고르기 ② 범위(전체 또는 챕터 하나) ③ [공부하기] 카드 한 장씩 보기 / [시험 보기] 한국어 뜻을 보고 일본어로 말하기.
+
+// 챕터 안 단어·문장 공부와 시험 (2026-12-26 관리자: 처음엔 선교 일본어 전체를 한 화면에 모았다가,
+// "따로 빼지 말고 챕터를 누르면 안에서, 바인더는 페이지별로"로 바꿨다).
+// ① 단어 / 문장 고르기 ② (바인더만) 쪽 고르기 ③ [공부하기] 카드 한 장씩 보기 / [시험 보기] 한국어 뜻을 보고 일본어로 말하기.
 // 시험 판정은 말하기와 같은 /api/speak/check (카드 문장과 80% 넘게 같으면 통과). 점수는 처음 말한 것만,
 // 힌트(한글 발음)를 보고 맞힌 것은 따로 센다. 음성 인식이 안 되는 브라우저는 정답을 보고 스스로 채점한다.
-// 고른 것(단어/문장, 범위)은 이 기기에 기억한다. 점수는 저장하지 않는다.
+// 고른 것(단어/문장, 바인더 쪽)은 이 기기에 기억한다. 점수는 저장하지 않는다.
 
 export type DrillCard = {
   id: string;
@@ -27,9 +29,10 @@ export type DrillCard = {
   meaning_ko: string;
 };
 
-export type DrillChapter = { id: string; step: string; title: string; cards: DrillCard[] };
+/** 카드 묶음: 바인더는 쪽 하나, 다른 챕터는 챕터 전체 하나 */
+export type DrillGroup = { id: string; label: string; cards: DrillCard[] };
 
-/** 화면에서 쓰는 카드: 어느 챕터 카드인지 붙인다 */
+/** 화면에서 쓰는 카드: 바인더면 어느 쪽 카드인지(step), 단어장에 적을 챕터 이름을 붙인다 */
 type Card = DrillCard & { step: string; chapterTitle: string };
 
 type Part = "word" | "sentence";
@@ -51,79 +54,101 @@ function subscribeNothing() {
   return () => {};
 }
 
-export default function DrillClient({ chapters }: { chapters: DrillChapter[] }) {
-  const [part, setPart] = useChoicePref<Part>("nt_drill_part", PARTS, "word");
-  const rangeChoices = ["all", ...chapters.map((c) => c.id)] as const;
-  const [rangePref, setRange] = useChoicePref<string>("nt_drill_range", rangeChoices, "all");
+export default function DrillClient({
+  chapterId,
+  chapterTitle,
+  groups,
+  byPage,
+}: {
+  chapterId: string;
+  chapterTitle: string;
+  groups: DrillGroup[];
+  /** 바인더 챕터: 쪽을 고르게 한다 */
+  byPage: boolean;
+}) {
+  const [partPref, setPart] = useChoicePref<Part>("nt_drill_part", PARTS, "word");
+  const rangeChoices = ["all", ...groups.map((g) => g.id)] as const;
+  const [rangePref, setRange] = useChoicePref<string>(`nt_drill_range_${chapterId}`, rangeChoices, "all");
   const [mode, setMode] = useState<{ kind: "study" | "test"; round: number } | null>(null);
 
-  const cardsOf = (kind: Part, chapterId: string): Card[] =>
-    chapters
-      .filter((c) => chapterId === "all" || c.id === chapterId)
-      .flatMap((c) => c.cards.filter((card) => card.kind === kind).map((card) => ({ ...card, step: c.step, chapterTitle: c.title })));
+  const cardsOf = (kind: Part, groupId: string): Card[] =>
+    groups
+      .filter((g) => groupId === "all" || g.id === groupId)
+      .flatMap((g) => g.cards.filter((card) => card.kind === kind).map((card) => ({ ...card, step: byPage ? g.label : "", chapterTitle })));
 
-  // 고른 챕터에 이 종류 카드가 없으면 전체로
+  // 이 챕터에 고른 종류 카드가 없으면 다른 종류로, 고른 쪽에 없으면 전체로
+  const part: Part = cardsOf(partPref, "all").length === 0 && cardsOf(partPref === "word" ? "sentence" : "word", "all").length > 0
+    ? (partPref === "word" ? "sentence" : "word")
+    : partPref;
   const range = rangePref !== "all" && cardsOf(part, rangePref).length === 0 ? "all" : rangePref;
   const cards = cardsOf(part, range);
-  const rangeName = range === "all" ? "선교 일본어 전체" : (chapters.find((c) => c.id === range)?.step ?? "");
+  const rangeName = !byPage ? "" : range === "all" ? " · 모든 쪽" : ` · ${groups.find((g) => g.id === range)?.label ?? ""}`;
 
   if (mode?.kind === "study") {
-    return <Study key={mode.round} cards={cards} title={`${PART_LABEL[part]} 공부 · ${rangeName}`} onExit={() => setMode(null)} onTest={() => setMode({ kind: "test", round: mode.round + 1 })} />;
+    return <Study key={mode.round} cards={cards} title={`${PART_LABEL[part]} 공부${rangeName}`} onExit={() => setMode(null)} onTest={() => setMode({ kind: "test", round: mode.round + 1 })} />;
   }
   if (mode?.kind === "test") {
-    return <Test key={mode.round} cards={cards} title={`${PART_LABEL[part]} 시험 · ${rangeName}`} onExit={() => setMode(null)} />;
+    return <Test key={mode.round} cards={cards} title={`${PART_LABEL[part]} 시험${rangeName}`} onExit={() => setMode(null)} />;
   }
 
   return (
     <>
-      <h1 className="mt-1 text-3xl font-bold">단어·문장 공부와 시험</h1>
-      <p className="mt-2 text-base text-slate-600">선교 일본어의 단어와 문장을 따로 모아 공부하고, 한국어 뜻을 보고 일본어로 말하는 시험을 봐요.</p>
+      <h1 className="mt-1 text-3xl font-bold">공부와 시험</h1>
+      <p className="mt-2 text-base text-slate-600">
+        {chapterTitle}의 단어와 문장을 따로 공부하고, 한국어 뜻을 보고 일본어로 말하는 시험을 봐요.
+      </p>
 
       <h2 className="mt-6 text-lg font-bold">① 무엇을 할까요?</h2>
       <div className="mt-2 grid grid-cols-2 gap-3" role="radiogroup" aria-label="단어 또는 문장">
         {PARTS.map((p) => {
           const on = p === part;
+          const count = cardsOf(p, "all").length;
           return (
             <button
               key={p}
               type="button"
               role="radio"
               aria-checked={on}
+              disabled={count === 0}
               onClick={() => setPart(p)}
-              className={`flex min-h-20 flex-col items-center justify-center rounded-3xl border-2 px-3 py-2 ${FOCUS_RING} ${
+              className={`flex min-h-20 flex-col items-center justify-center rounded-3xl border-2 px-3 py-2 disabled:opacity-50 ${FOCUS_RING} ${
                 on ? "border-brand-600 bg-brand-50 text-brand-900" : "border-brand-100 bg-white text-slate-700"
               }`}
             >
               <span className="text-xl font-bold">{on ? "✓ " : ""}{PART_LABEL[p]}</span>
-              <span className="text-base">{cardsOf(p, "all").length}개</span>
+              <span className="text-base">{count}개</span>
             </button>
           );
         })}
       </div>
 
-      <h2 className="mt-6 text-lg font-bold">② 범위</h2>
-      <div className="mt-2 flex flex-col gap-2" role="radiogroup" aria-label="범위">
-        {[{ id: "all", label: "선교 일본어 전체" }, ...chapters.map((c) => ({ id: c.id, label: c.step }))].map(({ id, label }) => {
-          const count = cardsOf(part, id).length;
-          if (count === 0) return null;
-          const on = id === range;
-          return (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => setRange(id)}
-              className={`flex min-h-12 items-center justify-between gap-3 rounded-2xl border-2 px-4 py-2 text-left text-base ${FOCUS_RING} ${
-                on ? "border-brand-600 bg-brand-50 font-bold text-brand-900" : "border-brand-100 bg-white text-slate-700"
-              }`}
-            >
-              <span>{on ? "✓ " : ""}{label}</span>
-              <span className="shrink-0 text-slate-600">{count}개</span>
-            </button>
-          );
-        })}
-      </div>
+      {byPage && (
+        <>
+          <h2 className="mt-6 text-lg font-bold">② 바인더 쪽</h2>
+          <div className="mt-2 flex flex-col gap-2" role="radiogroup" aria-label="바인더 쪽">
+            {[{ id: "all", label: "모든 쪽" }, ...groups.map((g) => ({ id: g.id, label: g.label }))].map(({ id, label }) => {
+              const count = cardsOf(part, id).length;
+              if (count === 0) return null;
+              const on = id === range;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setRange(id)}
+                  className={`flex min-h-12 items-center justify-between gap-3 rounded-2xl border-2 px-4 py-2 text-left text-base ${FOCUS_RING} ${
+                    on ? "border-brand-600 bg-brand-50 font-bold text-brand-900" : "border-brand-100 bg-white text-slate-700"
+                  }`}
+                >
+                  <span>{on ? "✓ " : ""}{label}</span>
+                  <span className="shrink-0 text-slate-600">{count}개</span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
 
       <div className={BOTTOM_BAR}>
         <button
@@ -197,7 +222,7 @@ function Study({ cards, title, onExit, onTest }: { cards: Card[]; title: string;
       </p>
 
       <section className={`mt-2 ${CARD} px-5 py-6`}>
-        <p className="text-sm font-semibold text-slate-500">{card.step}</p>
+        {card.step && <p className="text-sm font-semibold text-slate-500">{card.step}</p>}
         <p lang="ja" className={`mt-2 font-bold ${isWord ? "text-4xl" : [...card.ja].length > 16 ? "text-2xl" : "text-3xl"}`}>
           <JaRuby segments={card.ruby} />
         </p>
@@ -439,7 +464,7 @@ function Test({ cards, title, onExit }: { cards: Card[]; title: string; onExit: 
       <section aria-live="polite" className={`mt-2 ${CARD} px-5 py-6`}>
         <p className="text-base text-slate-600">이 뜻을 일본어로 말해 보세요.</p>
         <p className={`mt-2 font-bold text-brand-950 ${isWord ? "text-3xl" : "text-2xl"}`}>{question.meaning_ko}</p>
-        <p className="mt-1 text-sm font-semibold text-slate-500">{question.step}</p>
+        {question.step && <p className="mt-1 text-sm font-semibold text-slate-500">{question.step}</p>}
         {hint && !revealed && <p className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-lg text-brand-800">힌트: {question.pron_ko}</p>}
         {!hint && !revealed && (
           <button

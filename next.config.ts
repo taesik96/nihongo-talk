@@ -35,8 +35,6 @@ const nextConfig: NextConfig = {
     // HOME 오늘의 한 문장 (2026-12-25): 문장 후리가나를 서버에서 만든다. 연습 화면(/today)도.
     "/": ["./node_modules/kuromoji/dict/**/*"],
     "/today": ["./node_modules/kuromoji/dict/**/*"],
-    // 선교 일본어 단어·문장 공부와 시험 (2026-12-26)
-    "/pt/drill": ["./node_modules/kuromoji/dict/**/*"],
   },
   turbopack: {
     rules: {
