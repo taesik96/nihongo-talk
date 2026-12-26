@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Field, FormError } from "@/components/auth/AuthFields";
 import { INVITE_CODE_MIN, PASSWORD_MAX, PASSWORD_MIN } from "@/lib/login-id";
-import { inviteLink } from "@/lib/invite-link";
+import { PUBLIC_ORIGIN, inviteLink, shareOrigin } from "@/lib/invite-link";
 import { getBrowserClient } from "@/lib/supabase/browser";
 import { CARD, PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_INPUT } from "@/lib/ui";
 
@@ -185,6 +185,11 @@ function InviteLinkBox({ code }: { code: string }) {
     <div className="mt-4 rounded-2xl bg-brand-50 px-4 py-4">
       <p className="text-base font-semibold text-brand-900">초대 링크</p>
       <p className="mt-1 break-all font-mono text-base text-slate-800">{link}</p>
+      {shareOrigin(window.location.origin) !== window.location.origin && window.location.origin !== PUBLIC_ORIGIN && (
+        <p className="mt-2 text-base text-gold-800">
+          지금 연 주소({window.location.host})는 Vercel 회원만 열 수 있어서, 링크는 누구나 열 수 있는 공개 주소로 만들었어요. 앱도 이 공개 주소로 여는 게 좋아요.
+        </p>
+      )}
       <div className="mt-3 flex flex-col gap-2">
         {canShare && (
           <button type="button" onClick={share} className={PRIMARY_BUTTON}>
